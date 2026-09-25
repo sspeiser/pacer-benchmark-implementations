@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"pacer/models"
@@ -558,7 +559,12 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the best registration per test across all
+// course runs a user has been enrolled in. "Best" means: registrations with
+// results are preferred, and among those, passed results rank highest. This
+// enables cross-run progress aggregation — a participant who passed test 1 in
+// run X and test 2 in run Y shows both as passed regardless of which run's
+// overview is open.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -569,13 +575,21 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations per test, ordered so the best result comes first:
+	// 1. Passed results (res.passed = 1)
+	// 2. Other results with a grade/res exists (res.passed = 0 or res.attended = 1)
+	// 3. Any registration that has a test_result row (even if ungraded)
+	// 4. Fall back to most recent registration date
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
 		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		ORDER BY
+			COALESCE(res.passed, 0) DESC,
+			CASE WHEN res.id IS NOT NULL THEN COALESCE(res.passed, 0) ELSE 0 END DESC,
+			tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
@@ -588,7 +602,7 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
 			return
 		}
-		// Only keep most recent per test
+		// Only keep best per test (first one wins due to ordering)
 		if _, exists := regMap[r.TestID]; !exists {
 			copy := r
 			regMap[r.TestID] = &copy
@@ -634,17 +648,97 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 
 // RunParticipantStats holds per-participant figures for a single run's overview.
 type RunParticipantStats struct {
-	UserID      int64
-	Username    string
-	Email       string
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string // "Unit N: title" or "" if none
-	NextTest    string // "Test N: title" or "" if none
-	Status      string // GREEN, YELLOW, RED
+	UserID         int64
+	Username       string
+	Email          string
+	UnitsDone      int
+	TotalUnits     int
+	TestsDone      int
+	TotalTests     int
+	Failed         int
+	CourseRunsCount int // number of non-demo course runs the user is enrolled in
+	NextUnit       string // "Unit N: title" or "" if none
+	NextTest       string // "Test N: title" or "" if none
+	Status         string // GREEN, YELLOW, RED
+}
+
+// GetCrossRunUserIDs returns all non-staff user IDs who have at least one
+// non-demo enrollment in the course. For a specific run (runID != 0), it
+// further filters to users enrolled in that run, excluding users who only
+// have demo enrollments across all of their enrollments.
+func (p *ProgressCalculator) GetCrossRunUserIDs(runID int64) ([]int64, error) {
+	query := `
+		SELECT DISTINCT cre.user_id FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		JOIN users u ON u.id = cre.user_id
+		WHERE cr.course_id = ? AND u.is_staff = 0
+		  AND cre.user_id IN (
+			SELECT cre2.user_id FROM course_run_enrollments cre2
+			JOIN course_runs cr2 ON cr2.id = cre2.course_run_id
+			WHERE cr2.course_id = ? AND cr2.status != 'demo'
+		)`
+	args := []any{p.course.ID, p.course.ID}
+
+	if runID != 0 {
+		query += ` AND cre.course_run_id = ?`
+		args = append(args, runID)
+	}
+
+	query += ` ORDER BY cre.user_id`
+
+	rows, err := p.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// GetNonDemoEnrollmentCounts returns the number of non-demo course runs
+// each user is enrolled in for this course.
+func (p *ProgressCalculator) GetNonDemoEnrollmentCounts(userIDs []int64) (map[int64]int, error) {
+	counts := make(map[int64]int)
+	if len(userIDs) == 0 {
+		return counts, nil
+	}
+
+	placeholders := make([]string, len(userIDs))
+	args := make([]any, len(userIDs))
+	for i, uid := range userIDs {
+		placeholders[i] = "?"
+		args[i] = uid
+	}
+
+	rows, err := p.db.Query(`
+		SELECT cre.user_id, COUNT(*) FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id IN (`+strings.Join(placeholders, ",")+`)
+		  AND cr.course_id = ? AND cr.status != 'demo'
+		GROUP BY cre.user_id`,
+		append(args, p.course.ID)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var uid int64
+		var cnt int
+		if err := rows.Scan(&uid, &cnt); err != nil {
+			return nil, err
+		}
+		counts[uid] = cnt
+	}
+	return counts, rows.Err()
 }
 
 // GetRunEnrolledUserIDs returns the user IDs enrolled in a specific course run.
@@ -669,10 +763,14 @@ func (p *ProgressCalculator) GetRunEnrolledUserIDs(runID int64) ([]int64, error)
 	return ids, rows.Err()
 }
 
-// ComputeRunParticipantStats computes per-participant progress figures scoped to a single run.
-func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int64) (*RunParticipantStats, error) {
+// ComputeRunParticipantStats computes per-participant progress figures for a
+// single run's overview. Test results are aggregated by test number across
+// every run the participant has ever been enrolled in, so the completed and
+// failed counts read the same on each run's overview.
+func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int64, courseRunsCount int) (*RunParticipantStats, error) {
 	stats := &RunParticipantStats{
-		UserID: userID,
+		UserID:          userID,
+		CourseRunsCount: courseRunsCount,
 	}
 
 	// Load user info
@@ -740,7 +838,7 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 		}
 	}
 
-	// Load tests and compute status scoped to this run
+	// Load tests and compute status — cross-run aggregated
 	tests, err := p.loadTests()
 	if err != nil {
 		return nil, err
@@ -753,36 +851,74 @@ func (p *ProgressCalculator) ComputeRunParticipantStats(userID int64, runID int6
 		testDueDateByID[u.ID] = dueDates[u.ID]
 	}
 
-	regMap, resultMap, _, err := p.loadTestRegistrationData(userID)
-	if err != nil {
-		return nil, err
+	// Cross-run: count tests that have any recorded result across all runs
+	// Tests done = number of distinct tests with a graded result (passed IS NOT NULL)
+	p.db.QueryRow(`
+		SELECT COUNT(DISTINCT tr.test_id) FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ? AND res.passed IS NOT NULL`,
+		userID, p.course.ID).Scan(&stats.TestsDone)
+
+	// Failed = number of distinct tests where the best result is a failure
+	// Best result: if any registration has passed=1, it's not failed;
+	// otherwise check if any graded result has passed=0
+	stats.Failed = 0
+	failedRows, ferr := p.db.Query(`
+		SELECT DISTINCT tr.test_id FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND res.passed IS NOT NULL AND res.passed = 0
+		  AND tr.test_id NOT IN (
+			SELECT tr2.test_id FROM test_registrations tr2
+			LEFT JOIN test_results res2 ON res2.test_registration_id = tr2.id
+			WHERE tr2.user_id = ? AND res2.passed = 1
+		)`, userID, p.course.ID, userID)
+	if ferr == nil {
+		defer failedRows.Close()
+		for failedRows.Next() {
+			stats.Failed++
+		}
 	}
 
-	stats.NextTest = ""
+	// Next test: first test (by running_number) that has no result anywhere
+	nextTestRows, nterr := p.db.Query(`
+		SELECT t.running_number, t.title FROM tests t
+		WHERE t.course_id = ?
+		  AND t.id NOT IN (
+			SELECT tr.test_id FROM test_registrations tr
+			JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ?
+		  )
+		ORDER BY t.running_number ASC LIMIT 1`, p.course.ID, userID)
+	if nterr == nil && nextTestRows != nil {
+		defer nextTestRows.Close()
+		if nextTestRows.Next() {
+			var rn int
+			var title string
+			nextTestRows.Scan(&rn, &title)
+			stats.NextTest = fmt.Sprintf("Test %d: %s", rn, title)
+		}
+		nextTestRows.Close()
+	}
+
+	// Cross-run overdue test count for RAG status
 	overdueTestsCount := 0
 	for _, test := range tests {
 		due := testDueDateByID[test.AfterUnitID]
-		reg := regMap[test.ID]
-		var res *models.TestResult
-		if reg != nil {
-			res = resultMap[reg.ID]
+		if due == nil || now.Before(*due) {
+			continue
 		}
-
-		hasResult := res != nil && res.Passed != nil
-		if hasResult {
-			stats.TestsDone++
-			if !*res.Passed {
-				stats.Failed++
-			}
-		} else if stats.NextTest == "" {
-			stats.NextTest = fmt.Sprintf("Test %d: %s", test.RunningNumber, test.Title)
-		}
-
-		// Overdue check
-		if due != nil && now.After(*due) {
-			if reg == nil || (res == nil || res.Passed == nil || !*res.Passed) {
-				overdueTestsCount++
-			}
+		// Overdue if no passing result exists across all runs
+		var hasPassingResult int
+		p.db.QueryRow(`
+			SELECT COUNT(*) FROM test_registrations tr
+			JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND tr.test_id = ? AND res.passed = 1`,
+			userID, test.ID).Scan(&hasPassingResult)
+		if hasPassingResult == 0 {
+			overdueTestsCount++
 		}
 	}
 
