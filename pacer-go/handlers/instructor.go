@@ -15,8 +15,15 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// canManageCourse reports whether a user may make instructor-level changes to
+// a course. Staff have the same rights even when they have no course_users row.
+func canManageCourse(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// requireInstructor checks that the current user is an instructor for the
+// course or a staff user. Returns course and courseUser or writes an error and
+// returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,8 +31,26 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !canManageCourse(user, cu) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
+// requireEnrollmentManager protects enrollment mutations. Unlike the other
+// instructor endpoints, denied enrollment changes return to the visible roster
+// so the participant gets the same explanation shown on that page.
+func requireEnrollmentManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, runID int64) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if !canManageCourse(user, cu) {
+		SetFlash(w, FlashMessage{Type: "warning", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusSeeOther)
 		return nil, nil
 	}
 	return course, cu
@@ -889,10 +914,16 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+		if err != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
+		if !user.IsStaff && (cu == nil || (!cu.IsParticipant && !cu.IsInstructor)) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		canManage := canManageCourse(user, cu)
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
 			http.NotFound(w, r)
@@ -907,21 +938,23 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			User         models.User
 			MoveRuns     []models.CourseRun
 		}
-		rows, err := db.Query(`SELECT cu.id, u.id, u.username, u.email FROM course_users cu JOIN users u ON u.id=cu.user_id WHERE cu.course_id=? AND cu.is_participant=1 AND NOT EXISTS (SELECT 1 FROM course_run_enrollments cre WHERE cre.course_run_id=? AND cre.user_id=u.id) ORDER BY u.username`, course.ID, runID)
-		if err != nil {
-			http.Error(w, "db error", 500)
-			return
-		}
 		var candidates []candidate
-		for rows.Next() {
-			var c candidate
-			if rows.Scan(&c.CourseUserID, &c.User.ID, &c.User.Username, &c.User.Email) == nil {
-				candidates = append(candidates, c)
+		if canManage {
+			rows, err := db.Query(`SELECT cu.id, u.id, u.username, u.email FROM course_users cu JOIN users u ON u.id=cu.user_id WHERE cu.course_id=? AND cu.is_participant=1 AND NOT EXISTS (SELECT 1 FROM course_run_enrollments cre WHERE cre.course_run_id=? AND cre.user_id=u.id) ORDER BY u.username`, course.ID, runID)
+			if err != nil {
+				http.Error(w, "db error", 500)
+				return
 			}
+			for rows.Next() {
+				var c candidate
+				if rows.Scan(&c.CourseUserID, &c.User.ID, &c.User.Username, &c.User.Email) == nil {
+					candidates = append(candidates, c)
+				}
+			}
+			rows.Close()
 		}
-		rows.Close()
 
-		rows, err = db.Query(`
+		rows, err := db.Query(`
 			SELECT cu.id, u.id, u.username, u.email
 			FROM course_run_enrollments cre
 			JOIN users u ON u.id = cre.user_id
@@ -937,27 +970,29 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			if rows.Scan(&p.CourseUserID, &p.User.ID, &p.User.Username, &p.User.Email) != nil {
 				continue
 			}
-			moveRows, queryErr := db.Query(`
-				SELECT cr.id, cr.title FROM course_runs cr
-				WHERE cr.course_id = ? AND cr.id <> ?
-				  AND NOT EXISTS (SELECT 1 FROM course_run_enrollments held WHERE held.course_run_id = cr.id AND held.user_id = ?)
-				ORDER BY cr.start_date, cr.title`, course.ID, runID, p.User.ID)
-			if queryErr != nil {
-				rows.Close()
-				http.Error(w, "db error", 500)
-				return
-			}
-			for moveRows.Next() {
-				var destination models.CourseRun
-				if moveRows.Scan(&destination.ID, &destination.Title) == nil {
-					p.MoveRuns = append(p.MoveRuns, destination)
+			if canManage {
+				moveRows, queryErr := db.Query(`
+					SELECT cr.id, cr.title FROM course_runs cr
+					WHERE cr.course_id = ? AND cr.id <> ?
+					  AND NOT EXISTS (SELECT 1 FROM course_run_enrollments held WHERE held.course_run_id = cr.id AND held.user_id = ?)
+					ORDER BY cr.start_date, cr.title`, course.ID, runID, p.User.ID)
+				if queryErr != nil {
+					rows.Close()
+					http.Error(w, "db error", 500)
+					return
 				}
+				for moveRows.Next() {
+					var destination models.CourseRun
+					if moveRows.Scan(&destination.ID, &destination.Title) == nil {
+						p.MoveRuns = append(p.MoveRuns, destination)
+					}
+				}
+				moveRows.Close()
 			}
-			moveRows.Close()
 			participants = append(participants, p)
 		}
 		rows.Close()
-		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor", Data: map[string]any{"Run": run, "Participants": participants, "Candidates": candidates}})
+		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{User: user, Course: course, CourseUser: cu, Flash: ConsumeFlash(w, r), ActiveTab: "instructor", Data: map[string]any{"Run": run, "Participants": participants, "Candidates": candidates, "CanManage": canManage}})
 	}
 }
 
@@ -965,7 +1000,7 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, runID)
 		if course == nil {
 			return
 		}
@@ -998,7 +1033,7 @@ func CourseRunMoveEnrollment(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		cuID, _ := strconv.ParseInt(r.PathValue("courseUserID"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, runID)
 		if course == nil {
 			return
 		}
@@ -1037,7 +1072,7 @@ func CourseRunRemoveEnrollment(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		cuID, _ := strconv.ParseInt(r.PathValue("courseUserID"), 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireEnrollmentManager(w, r, db, slug, runID)
 		if course == nil {
 			return
 		}
