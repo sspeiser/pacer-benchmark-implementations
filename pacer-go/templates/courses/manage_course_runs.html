@@ -1,57 +1,69 @@
 {{define "courses/manage_course_runs.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Course Runs – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Course runs – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
-<h1>Course Runs</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+    <h1>Course runs</h1>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+</div>
 
-{{$courseRuns := index .Data "CourseRuns"}}
-{{if not $courseRuns}}
-<div class="alert alert-info">No course runs defined.</div>
-{{else}}
-{{range $courseRuns}}
-<div class="card mb">
-    <h3>{{.Run.Title}}</h3>
-    <p class="muted">{{.Run.StartDate}} – {{.Run.EndDate}}</p>
-    <p>{{len .TestDates}} test date{{if ne (len .TestDates) 1}}s{{end}}</p>
+{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
-    <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule" class="btn-primary">View Schedule</a>
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn-secondary">Create test dates</a>
-    </div>
+<form method="GET" style="display:flex;gap:1rem;margin-bottom:1rem;align-items:center;">
+    <label>Status:
+        <select name="status" onchange="this.form.submit()">
+            <option value="all" {{if eq (index .Data "StatusFilter") "all"}}selected{{else if eq (index .Data "StatusFilter") ""}}selected{{end}}>All</option>
+            <option value="active" {{if eq (index .Data "StatusFilter") "active"}}selected{{end}}>Active</option>
+            <option value="completed" {{if eq (index .Data "StatusFilter") "completed"}}selected{{end}}>Completed</option>
+            <option value="demo" {{if eq (index .Data "StatusFilter") "demo"}}selected{{end}}>Demo</option>
+        </select>
+    </label>
+    <label>Scope:
+        <select name="scope" onchange="this.form.submit()">
+            <option value="all" {{if eq (index .Data "ScopeFilter") "all"}}selected{{else if eq (index .Data "ScopeFilter") ""}}selected{{end}}>All runs</option>
+            <option value="my" {{if eq (index .Data "ScopeFilter") "my"}}selected{{end}}>My runs</option>
+        </select>
+    </label>
+</form>
 
-    {{if .TestDates}}
-    <h4>Test Dates</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Date &amp; Time</th>
-                <th>Registration Deadline</th>
-                <th>Registrations</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range .TestDates}}
+<table class="table">
+    <thead>
         <tr>
-            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
-            <td>{{.RegistrationCount}}</td>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{range .Data.CourseRuns}}
+        <tr>
+            <td>{{if .Run.Semester}}{{.Run.Semester}}{{else}}Needs review{{end}}</td>
+            <td>{{if .Run.StudyProgram}}{{.Run.StudyProgram}}{{else}}Needs review{{end}}</td>
+            <td>{{if .Run.CourseLevel}}{{.Run.CourseLevel}}{{else}}Needs review{{end}}</td>
+            <td>{{.Run.Title}}</td>
+            <td>{{if .InstructorName}}{{.InstructorName}}{{else}}Needs review{{end}}</td>
             <td>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record Results</a>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
+                <span class="status {{if eq .Run.Status "active"}}status-blue{{else if eq .Run.Status "completed"}}status-green{{else}}status-grey{{end}}">
+                    {{if eq .Run.Status "active"}}Active{{else if eq .Run.Status "completed"}}Completed{{else if eq .Run.Status "demo"}}Demo{{end}}
+                </span>
+            </td>
+            <td>{{.TestDatesCount}}</td>
+            <td>{{.EnrolledCount}}</td>
+            <td style="display:flex;gap:0.5rem;">
+                <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn btn-small">Create test dates</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit/" class="btn btn-small">Edit</a>
             </td>
         </tr>
+        {{else}}
+        <tr><td colspan="9" class="text-center">No course runs found.</td></tr>
         {{end}}
-        </tbody>
-    </table>
-    {{end}}
-</div>
-{{end}}
-{{end}}
-
-<div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
-</div>
+    </tbody>
+</table>
 {{end}}

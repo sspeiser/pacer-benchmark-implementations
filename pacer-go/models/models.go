@@ -145,6 +145,11 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       string // e.g., 2026-WS
+	StudyProgram   string // BIF or BWI
+	CourseLevel    string // PRO-1 or PRO-2
+	InstructorID   int64  // Foreign key to users(id)
+	Status         string // active, completed, demo
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int

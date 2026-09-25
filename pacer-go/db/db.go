@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,10 @@ func Open(path string) (*sql.DB, error) {
 
 	if err := migrateScorePercentage(database); err != nil {
 		return nil, fmt.Errorf("migrate score percentage: %w", err)
+	}
+
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
@@ -103,6 +108,41 @@ func migrateScorePercentage(db *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("update result %d: %w", err)
 		}
+	}
+
+	return nil
+}
+
+func migrateCourseRunIdentity(db *sql.DB) error {
+	columnsToAdd := []struct {
+		name string
+		def  string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id)"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	for _, col := range columnsToAdd {
+		var count int
+		err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('course_runs') WHERE name=?`, col.name).Scan(&count)
+		if err != nil {
+			return fmt.Errorf("check column %s: %w", col.name, err)
+		}
+		if count == 0 {
+			_, err = db.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s %s`, col.name, col.def))
+			if err != nil {
+				return fmt.Errorf("add column %s: %w", col.name, err)
+			}
+		}
+	}
+
+	today := time.Now().Format("2006-01-02")
+	_, err := db.Exec(`UPDATE course_runs SET status = 'completed' WHERE end_date < ?`, today)
+	if err != nil {
+		return fmt.Errorf("update status: %w", err)
 	}
 
 	return nil
