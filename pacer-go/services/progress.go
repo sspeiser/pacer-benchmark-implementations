@@ -358,7 +358,7 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	}
 
 	// Load tests
-	tests, err := p.loadTests()
+	tests, err := p.LoadTests()
 	if err != nil {
 		return nil, err
 	}
@@ -463,8 +463,8 @@ func (p *ProgressCalculator) loadUnits() ([]models.Unit, error) {
 	return units, rows.Err()
 }
 
-// loadTests loads all tests for the course ordered by running_number.
-func (p *ProgressCalculator) loadTests() ([]models.Test, error) {
+// LoadTests loads all tests for the course ordered by running_number.
+func (p *ProgressCalculator) LoadTests() ([]models.Test, error) {
 	rows, err := p.db.Query(`
 		SELECT id, course_id, running_number, title, description, after_unit_id
 		FROM tests WHERE course_id = ? ORDER BY running_number ASC`, p.course.ID)
@@ -672,4 +672,103 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 		weeks = append(weeks, we)
 	}
 	return weeks, nil
+}
+
+// CrossRunTestAgg holds aggregated per-test results for a user across all runs.
+type CrossRunTestAgg struct {
+	TotalTests   int // number of distinct test running numbers in the course
+	Completed    int // tests with at least one passing result anywhere
+	Failed       int // tests where every recorded result is a failure (no pass found)
+	BestByNum    map[int]*bool // best pass/fail per running_number: true=passed, false=failed/none
+}
+
+// ComputeCrossRunTestAggregates aggregates test results by test running-number
+// across every run the user has been enrolled in. For each test number, if any
+// recorded result is a pass, the test counts as completed. If all recorded
+// results are failures, it counts as failed.
+func (p *ProgressCalculator) ComputeCrossRunTestAggregates(userID int64) (*CrossRunTestAgg, error) {
+	// Load course tests to know total distinct numbers
+	rows, err := p.db.Query(`
+		SELECT running_number FROM tests WHERE course_id = ? ORDER BY running_number`, p.course.ID)
+	if err != nil {
+		return nil, err
+	}
+	var testNums []int
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		testNums = append(testNums, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	agg := &CrossRunTestAgg{
+		TotalTests: len(testNums),
+		BestByNum:  make(map[int]*bool),
+	}
+
+	for _, num := range testNums {
+		// Find ALL recorded results for this user for this test number, across all runs.
+		resRows, err := p.db.Query(`
+			SELECT res.passed FROM test_results res
+			JOIN test_registrations tr ON tr.id = res.test_registration_id
+			JOIN tests t ON t.id = tr.test_id
+			WHERE tr.user_id = ? AND t.running_number = ? AND t.course_id = ?`,
+			userID, num, p.course.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		var hasPass bool
+		var hasResult bool
+		for resRows.Next() {
+			var passed sql.NullInt64
+			if err := resRows.Scan(&passed); err != nil {
+				continue
+			}
+			if passed.Valid && passed.Int64 == 1 {
+				hasPass = true
+				hasResult = true
+				break // found a pass – best outcome for this test number
+			} else if passed.Valid {
+				hasResult = true
+			}
+		}
+		resRows.Close()
+
+		if hasPass {
+			t := true
+			agg.BestByNum[num] = &t
+			agg.Completed++
+		} else if hasResult {
+			f := false
+			agg.BestByNum[num] = &f
+			agg.Failed++
+		}
+	}
+
+	return agg, nil
+}
+
+// CountUserRunEnrollments counts the number of non-demo course runs a user is
+// enrolled in for the given course. This is used for the "Course runs" column.
+func (p *ProgressCalculator) CountUserRunEnrollments(userID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM course_run_enrollments cre
+		JOIN course_runs cr ON cr.id = cre.course_run_id
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'`,
+		userID, p.course.ID).Scan(&count)
+	return count, err
+}
+
+// IsStaffUser returns whether a user has the staff role.
+func IsStaffUser(db *sql.DB, userID int64) (bool, error) {
+	var isStaff bool
+	err := db.QueryRow(`SELECT is_staff FROM users WHERE id = ?`, userID).Scan(&isStaff)
+	return isStaff, err
 }
