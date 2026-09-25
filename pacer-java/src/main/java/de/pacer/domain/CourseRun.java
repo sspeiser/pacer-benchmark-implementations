@@ -18,6 +18,22 @@ public class CourseRun {
     @Column(nullable = false)
     private String title;
 
+    @Column(length = 20)
+    private String semester;
+
+    @Column(name = "study_program", length = 10)
+    private String studyProgram;
+
+    @Column(name = "course_level", length = 10)
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    @Column(name = "status", length = 20)
+    private String status;
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
@@ -48,6 +64,21 @@ public class CourseRun {
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
 
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
 
@@ -65,4 +96,27 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    /**
+     * Returns the display label for status: Active, Completed, or Demo.
+     */
+    public String getStatusLabel() {
+        if (status == null) return "Active";
+        return switch (status.toLowerCase()) {
+            case "completed" -> "Completed";
+            case "demo" -> "Demo";
+            default -> "Active";
+        };
+    }
+
+    /**
+     * Returns the CSS class for the status badge.
+     */
+    public String getStatusBadgeClass() {
+        return switch (status != null ? status.toLowerCase() : "active") {
+            case "completed" -> "status-completed";
+            case "demo" -> "status-grey";
+            default -> "status-progress";
+        };
+    }
 }
