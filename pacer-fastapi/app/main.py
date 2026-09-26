@@ -105,10 +105,11 @@ app.add_middleware(AuthConsentMiddleware)
 
 # --- Include routers ---
 
-from app.routers import accounts, courses, instructor, legal  # noqa: E402
+from app.routers import accounts, courses, course_runs, instructor, legal  # noqa: E402
 
 app.include_router(accounts.router)
 app.include_router(courses.router)
+app.include_router(course_runs.router)
 app.include_router(instructor.router)
 app.include_router(legal.router)
 

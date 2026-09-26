@@ -1,0 +1,71 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{% if mode == "create" %}Create Course Run – {% endif %}{% if mode == "edit" %}Edit Course Run – {% endif %}{{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{% if mode == "create" %}Create new Course Run{% elif mode == "edit" %}Edit Course Run: {{ run.title }}{% endif %}</h1>
+
+<div class="container-md">
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" name="title" id="title" required value="{% if mode == 'edit' and run %}{{ run.title }}{% endif %}" />
+  </div>
+
+  <div class="field">
+    <label for="semester">Semester <span class="muted">(YYYY-SS or YYYY-WS; skipped when status=Demo)</span></label>
+    <input type="text" name="semester" id="semester" value="{% if mode == 'edit' and run %}{{ run.semester }}{% endif %}" />
+  </div>
+
+  <div class="field">
+    <label for="study_program">Study Program</label>
+    <input type="text" name="study_program" id="study_program" value="{% if mode == 'edit' and run %}{{ run.study_program }}{% endif %}" />
+  </div>
+
+  <div class="field">
+    <label for="course_level">Course Level</label>
+    <input type="text" name="course_level" id="course_level" value="{% if mode == 'edit' and run %}{{ run.course_level }}{% endif %}" />
+  </div>
+
+  <div class="field">
+    <label for="instructor_id">Instructor</label>
+    <select name="instructor" id="instructor_id">
+      <option value="">— select —</option>
+      {% for cand in instructor_candidates %}
+        <option value="{{ cand.id }}"
+                {% if mode == 'edit' and run and run.instructor_id == cand.id %} selected{% endif %}>
+          {{ cand.full_name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="status">Status</label>
+    <select name="status" id="status">
+      <option value="active"{% if mode == 'create' or (mode == 'edit' and run and run.status == 'active') %} selected{% endif %}>Active</option>
+      <option value="completed"{% if mode == 'edit' and run and run.status == 'completed' %} selected{% endif %}>Completed</option>
+      <option value="demo"{% if mode == 'create' and not run or (mode == 'edit' and run and run.status == 'demo') %} selected{% endif %}>Demo</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="start_date">Start Date</label>
+    <input type="date" name="start_date" id="start_date" value="{% if mode == 'edit' and run %}{{ run.start_date.isoformat() }}{% endif %}" />
+  </div>
+
+  <div class="field">
+    <label for="end_date">End Date</label>
+    <input type="date" name="end_date" id="end_date" value="{% if mode == 'edit' and run %}{{ run.end_date.isoformat() }}{% endif %}" />
+  </div>
+
+  {% if mode == "create" %}
+    <button class="btn btn-primary">Create Course Run</button>
+  {% elif mode == "edit" %}
+    <button class="btn btn-primary">Save Course Run</button>
+  {% endif %}
+</form>
+</div>
+{% endblock %}

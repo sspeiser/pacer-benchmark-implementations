@@ -318,26 +318,8 @@ async def change_pace(
     return redirect
 
 
-# ---- Course runs ----
-
-@router.get("/{slug}/instructor/courseruns", response_class=HTMLResponse)
-def manage_course_runs(
-    request: Request,
-    response: Response,
-    ctx: CourseContext = Depends(require_instructor),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    course_runs = (
-        db.query(CourseRun)
-        .filter(CourseRun.course_id == ctx.course.id)
-        .order_by(CourseRun.start_date)
-        .all()
-    )
-    base["course_runs"] = course_runs
-    return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
-
+# Note: manage_course_runs is now handled by app.routers.course_runs
+# The course-run list, create, and edit pages live in a dedicated router.
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/schedule", response_class=HTMLResponse)
 def course_run_schedule_detail(
@@ -480,11 +462,12 @@ async def create_test_dates_post(
     return redirect
 
 
-# ---- Test date export (CSV) ----
+# ---- Test date export (CSV) – relocated under run scope ----
 
-@router.get("/{slug}/instructor/test-dates/{test_date_id}/export")
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/export")
 def export_test_date(
     slug: str,
+    course_run_id: int,
     test_date_id: int,
     request: Request,
     response: Response,
@@ -493,7 +476,7 @@ def export_test_date(
     db: Session = Depends(get_db),
 ):
     test_date = db.get(TestDate, test_date_id)
-    if not test_date or test_date.course_run.course_id != ctx.course.id:
+    if not test_date or test_date.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
 
     registrations = (
@@ -525,11 +508,12 @@ def export_test_date(
     )
 
 
-# ---- Test results ----
+# ---- Test results – relocated under run scope ----
 
-@router.get("/{slug}/instructor/test-dates/{test_date_id}/results/", response_class=HTMLResponse)
+@router.get("/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/results/", response_class=HTMLResponse)
 def test_results_get(
     slug: str,
+    course_run_id: int,
     test_date_id: int,
     request: Request,
     response: Response,
@@ -538,7 +522,7 @@ def test_results_get(
     db: Session = Depends(get_db),
 ):
     test_date = db.get(TestDate, test_date_id)
-    if not test_date or test_date.course_run.course_id != ctx.course.id:
+    if not test_date or test_date.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
 
     registrations = (
@@ -553,9 +537,10 @@ def test_results_get(
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 
-@router.post("/{slug}/instructor/test-dates/{test_date_id}/results/")
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/results/")
 async def test_results_post(
     slug: str,
+    course_run_id: int,
     test_date_id: int,
     request: Request,
     csrf_token: str = Form(...),
@@ -567,7 +552,7 @@ async def test_results_post(
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
     test_date = db.get(TestDate, test_date_id)
-    if not test_date or test_date.course_run.course_id != ctx.course.id:
+    if not test_date or test_date.course_run_id != course_run_id:
         raise HTTPException(status_code=404)
 
     form = await request.form()
@@ -592,7 +577,7 @@ async def test_results_post(
             value = None
         if value is None or value < 0 or value > 100:
             redirect = RedirectResponse(
-                url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/",
+                url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/results/",
                 status_code=302,
             )
             add_flash(
@@ -643,7 +628,7 @@ async def test_results_post(
     db.commit()
 
     redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/testdates/{test_date_id}/results/", status_code=302
     )
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect

@@ -38,6 +38,12 @@ button:hover, .btn:hover { background: var(--bg); }
 .muted { color: var(--muted); } .small { font-size: 0.85rem; } .inline { display: inline; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
 .grid { display: grid; gap: 1rem; } .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+.badge-success { background: #dcfce7; color: var(--success); }
+.badge-info { background: #dbeafe; color: var(--accent); }
+.badge-warning { background: #fef3c7; color: var(--warning); }
+.badge-danger { background: #fee2e2; color: var(--danger); }
+.badge-secondary { background: var(--bg); color: var(--muted); }
 .flex { display: flex; gap: 0.5rem; align-items: center; } .flex-between { justify-content: space-between; }
 .mb { margin-bottom: 1rem; } .mb-2 { margin-bottom: 2rem; } .mt { margin-top: 1rem; }
 .container-sm { max-width: 400px; margin: 2rem auto; } .container-md { max-width: 600px; margin: 0 auto; }
