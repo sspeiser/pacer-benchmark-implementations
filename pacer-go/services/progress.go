@@ -494,6 +494,11 @@ func (p *ProgressCalculator) loadTests() ([]models.Test, error) {
 	return tests, rows.Err()
 }
 
+// LoadAllTests loads all tests for the course ordered by running_number.
+func (p *ProgressCalculator) LoadAllTests() ([]models.Test, error) {
+	return p.loadTests()
+}
+
 // loadUnitProgressMap returns a map from unitID to UnitProgress for a user.
 func (p *ProgressCalculator) loadUnitProgressMap(userID int64) (map[int64]*models.UnitProgress, error) {
 	rows, err := p.db.Query(`
