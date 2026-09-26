@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,31 +789,72 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # First pass: validate all input
+        errors = []
+        parsed_data = {}
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage = None
+            if percentage_str:
+                try:
+                    percentage = float(percentage_str)
+                    if percentage < 0 or percentage > 100:
+                        errors.append(
+                            f"{reg.user.get_full_name() or reg.user.username} ({reg.test.title}): "
+                            f"score must be between 0 and 100"
+                        )
+                        continue
+                except ValueError:
+                    errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username} ({reg.test.title}): "
+                        f"not a valid number"
+                    )
+                    continue
 
-            passed = None
             if passed_str == "true":
                 passed = True
             elif passed_str == "false":
                 passed = False
+            else:
+                passed = None
 
+            parsed_data[reg.id] = {
+                "attended": attended,
+                "percentage": percentage,
+                "passed": passed,
+                "notes": notes,
+            }
+
+        if errors:
+            messages.warning(request, "; ".join(errors))
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "form_errors": errors,
+                },
+            )
+
+        # Second pass: save all results (validation passed)
+        for reg in registrations:
+            data = parsed_data[reg.id]
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
+                    "attended": data["attended"],
+                    "percentage": data["percentage"],
+                    "passed": data["passed"],
+                    "notes": data["notes"],
                     "recorded_by": request.user,
                 },
             )
