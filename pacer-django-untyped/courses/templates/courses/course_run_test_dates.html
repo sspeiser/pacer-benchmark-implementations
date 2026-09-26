@@ -1,0 +1,61 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>Test dates</h1>
+
+<p class="muted mb">
+    {{ course_run.title }} &mdash; {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
+</p>
+
+<div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+    <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}"
+       class="btn-primary" name="Create test dates">Create test dates</a>
+    <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+</div>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+{% if test_dates %}
+<table>
+    <thead>
+        <tr>
+            <th>Date & Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for test_date in test_dates %}
+        <tr>
+            <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                {% if test_date.registration_deadline %}
+                    {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                {% else %}
+                    <span class="muted">&mdash;</span>
+                {% endif %}
+            </td>
+            <td>{{ test_date.num_registrations }}</td>
+            <td>
+                <div class="flex" style="gap: 0.5rem;">
+                    <a href="{% url 'courses:record_test_results' course.slug course_run.id test_date.id %}"
+                       class="btn-primary" name="Record results">Record results</a>
+                    <a href="{% url 'courses:export_test_date_registrations' course.slug course_run.id test_date.id %}"
+                       class="btn-secondary" name="Export CSV">Export CSV</a>
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No test dates for this run yet.</p>
+{% endif %}
+
+{% endblock %}
