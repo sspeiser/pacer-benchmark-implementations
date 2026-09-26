@@ -10,14 +10,18 @@ import org.springframework.web.util.pattern.PathPatternParser;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final PrivacyConsentInterceptor privacyConsentInterceptor;
+    private final CourseMenuInterceptor courseMenuInterceptor;
 
-    public WebMvcConfig(PrivacyConsentInterceptor privacyConsentInterceptor) {
+    public WebMvcConfig(PrivacyConsentInterceptor privacyConsentInterceptor,
+                        CourseMenuInterceptor courseMenuInterceptor) {
         this.privacyConsentInterceptor = privacyConsentInterceptor;
+        this.courseMenuInterceptor = courseMenuInterceptor;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(privacyConsentInterceptor);
+        registry.addInterceptor(courseMenuInterceptor);
     }
 
     // Spring 6's PathPatternParser stopped matching an optional trailing slash by
