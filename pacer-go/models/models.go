@@ -151,6 +151,90 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity attributes (spec 002)
+	Semester      *string `json:"semester,omitempty"`
+	StudyProgram  *string `json:"study_program,omitempty"`
+	CourseLevel   *string `json:"course_level,omitempty"`
+	InstructorID  *int64  `json:"instructor_id,omitempty"` // assigned instructor
+	Status        string  `json:"status"`                   // active, completed, demo
+}
+
+// SemesterValue returns the semester as a string (or empty).
+func (cr *CourseRun) SemesterValue() string {
+	if cr.Semester == nil {
+		return ""
+	}
+	return *cr.Semester
+}
+
+// StudyProgramValue returns the study program as a string (or empty).
+func (cr *CourseRun) StudyProgramValue() string {
+	if cr.StudyProgram == nil {
+		return ""
+	}
+	return *cr.StudyProgram
+}
+
+// CourseLevelValue returns the course level as a string (or empty).
+func (cr *CourseRun) CourseLevelValue() string {
+	if cr.CourseLevel == nil {
+		return ""
+	}
+	return *cr.CourseLevel
+}
+
+// InstructorIDValue returns the instructor ID or 0.
+func (cr *CourseRun) InstructorIDValue() int64 {
+	if cr.InstructorID == nil {
+		return 0
+	}
+	return *cr.InstructorID
+}
+
+// NeedsReview checks if any of the key identity attributes are missing.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.Semester == nil || cr.StudyProgram == nil ||
+		cr.CourseLevel == nil || cr.InstructorID == nil
+}
+
+// SemesterNeedsReview returns true if semester is not set.
+func (cr *CourseRun) SemesterNeedsReview() bool { return cr.Semester == nil }
+
+// StudyProgramNeedsReview returns true if study program is not set.
+func (cr *CourseRun) StudyProgramNeedsReview() bool { return cr.StudyProgram == nil }
+
+// CourseLevelNeedsReview returns true if course level is not set.
+func (cr *CourseRun) CourseLevelNeedsReview() bool { return cr.CourseLevel == nil }
+
+// InstructorNeedsReview returns true if instructor is not set.
+func (cr *CourseRun) InstructorNeedsReview() bool { return cr.InstructorID == nil }
+
+// StatusBadge returns the display version of the status.
+func (cr *CourseRun) StatusBadge() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// StatusClass returns a CSS class for the status badge.
+func (cr *CourseRun) StatusClass() string {
+	switch cr.Status {
+	case "active":
+		return "status-active"
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-demo"
+	default:
+		return "status-grey"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

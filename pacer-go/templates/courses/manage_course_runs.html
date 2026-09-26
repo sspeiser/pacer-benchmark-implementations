@@ -1,54 +1,78 @@
 {{define "courses/manage_course_runs.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Course Runs – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Course runs – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
-<h1>Course Runs</h1>
+<h1>Course runs</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{$statusFilter := index .Data "StatusFilter"}}
+{{$scope := index .Data "Scope"}}
+
+<div class="card mb" style="padding:0.75rem;">
+    <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns">
+    <div class="grid grid-3" style="align-items:end;">
+        <div class="field" style="margin-bottom:0">
+            <label for="status-filter">Status</label>
+            <select id="status-filter" name="status" onchange="this.form.requestSubmit()">
+                <option value="" {{if eq $statusFilter ""}}selected{{end}}>All</option>
+                <option value="active" {{if eq $statusFilter "active"}}selected{{end}}>Active</option>
+                <option value="completed" {{if eq $statusFilter "completed"}}selected{{end}}>Completed</option>
+                <option value="demo" {{if eq $statusFilter "demo"}}selected{{end}}>Demo</option>
+            </select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+            <label for="scope-filter">Scope</label>
+            <select id="scope-filter" name="scope" onchange="this.form.requestSubmit()">
+                <option value="" {{if eq $scope ""}}selected{{end}}>All runs</option>
+                <option value="mine" {{if eq $scope "mine"}}selected{{end}}>My runs</option>
+            </select>
+        </div>
+        <div style="margin-bottom:0">
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new" class="btn-primary">Create course run</a>
+        </div>
+    </div>
+    </form>
+</div>
 
 {{$courseRuns := index .Data "CourseRuns"}}
 {{if not $courseRuns}}
 <div class="alert alert-info">No course runs defined.</div>
 {{else}}
-{{range $courseRuns}}
-<div class="card mb">
-    <h3>{{.Run.Title}}</h3>
-    <p class="muted">{{.Run.StartDate}} – {{.Run.EndDate}}</p>
-    <p>{{len .TestDates}} test date{{if ne (len .TestDates) 1}}s{{end}}</p>
-
-    <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule" class="btn-primary">View Schedule</a>
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn-secondary">Create test dates</a>
-    </div>
-
-    {{if .TestDates}}
-    <h4>Test Dates</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Date &amp; Time</th>
-                <th>Registration Deadline</th>
-                <th>Registrations</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range .TestDates}}
+<table>
+    <thead>
         <tr>
-            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
-            <td>{{.RegistrationCount}}</td>
-            <td>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record Results</a>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
-            </td>
+            <th>Semester</th>
+            <th>Study program</th>
+            <th>Course level</th>
+            <th>Title</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Test dates</th>
+            <th>Enrolled</th>
+            <th>Actions</th>
         </tr>
-        {{end}}
-        </tbody>
-    </table>
+    </thead>
+    <tbody>
+    {{range $courseRuns}}
+    {{$run := .Run}}
+    <tr>
+        <td>{{if $run.SemesterNeedsReview}}<span class="status status-grey">Needs review</span>{{else}}{{$run.SemesterValue}}{{end}}</td>
+        <td>{{if $run.StudyProgramNeedsReview}}<span class="status status-grey">Needs review</span>{{else}}{{$run.StudyProgramValue}}{{end}}</td>
+        <td>{{if $run.CourseLevelNeedsReview}}<span class="status status-grey">Needs review</span>{{else}}{{$run.CourseLevelValue}}{{end}}</td>
+        <td><a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates">{{$run.Title}}</a></td>
+        <td>{{if $run.InstructorNeedsReview}}<span class="status status-grey">Needs review</span>{{else}}{{.InstructorName}}{{end}}</td>
+        <td><span class="status {{$run.StatusClass}}">{{$run.StatusBadge}}</span></td>
+        <td>{{.TestDateCount}}</td>
+        <td>{{.EnrollmentCount}}</td>
+        <td>
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn-secondary" style="font-size:0.8rem;">Create test dates</a>
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit" class="btn-secondary" style="font-size:0.8rem;">Edit</a>
+        </td>
+    </tr>
     {{end}}
-</div>
-{{end}}
+    </tbody>
+</table>
 {{end}}
 
 <div class="mt">
