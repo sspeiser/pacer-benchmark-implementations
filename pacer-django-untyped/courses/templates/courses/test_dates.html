@@ -1,0 +1,77 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<div class="panel panel-default">
+    <div class="panel-heading" style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>Test dates</h2>
+        <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-primary">Generate test dates</a>
+    </div>
+    <div class="panel-body">
+        {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <p class="muted mb"><strong>{{ course_run.title }}</strong>: {{ course_run.start_date|date }} – {{ course_run.end_date|date }}</p>
+
+        {% if test_dates %}
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Date & Time</th>
+                    <th>Registration deadline</th>
+                    <th>Registrations</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for td in test_dates %}
+                <tr>
+                    <td>{{ td.scheduled_at|date:"d.m.Y H:i" }}</td>
+                    <td>
+                        {% if td.registration_deadline %}
+                            {{ td.registration_deadline|date:"d.m.Y H:i" }}
+                        {% else %}
+                            <span class="muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ td.registrations.all|length }}</td>
+                    <td class="actions-cell">
+                        <a href="{% url 'courses:record_test_results' course.slug course_run.id td.id %}" class="btn-primary btn-sm">Record results</a>
+                        <a href="{% url 'courses:export_test_date_registrations' course.slug td.id %}" class="btn-secondary btn-sm">Export CSV</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No test dates yet.</p>
+        {% endif %}
+
+        <div style="margin-top: 1rem;">
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to course runs</a>
+        </div>
+    </div>
+</div>
+
+<style>
+.badge { display: inline-block; padding: 0.25em 0.6em; font-size: 0.75em; font-weight: 700; line-height: 1; text-align: center; white-space: nowrap; vertical-align: middle; border-radius: 0.25rem; }
+.badge-success { background-color: #d4edda; color: #155724; }
+.badge-secondary { background-color: #e2e3e5; color: #383d41; }
+.badge-info { background-color: #d1ecf1; color: #0c5460; }
+.badge-warning { background-color: #fff3cd; color: #856404; }
+.table-striped tbody tr:nth-child(odd) { background-color: #f9f9f9; }
+.actions-cell a { margin-right: 0.25rem; }
+.actions-cell a:last-child { margin-right: 0; }
+.btn-sm { font-size: 0.875em; padding: 0.25rem 0.5rem; }
+.panel-default { border: 1px solid #ddd; border-radius: 4px; margin-bottom: 1rem; }
+.panel-heading { padding: 0.75rem 1rem; background-color: #f5f5f5; border-bottom: 1px solid #ddd; border-radius: 3px 3px 0 0; }
+.panel-body { padding: 1rem; }
+.btn-primary { display: inline-block; padding: 0.5rem 1rem; background: #007bff; color: white; text-decoration: none; border: none; border-radius: 4px; cursor: pointer; }
+.btn-secondary { display: inline-block; padding: 0.5rem 1rem; background: #6c757d; color: white; text-decoration: none; border: none; border-radius: 4px; margin-left: 0.5rem; cursor: pointer; }
+.muted { color: #6c757d; }
+.mb { margin-bottom: 0.5rem; }
+.alert { padding: 0.5rem 1rem; border-radius: 4px; margin-bottom: 0.5rem; }
+</style>
+{% endblock %}

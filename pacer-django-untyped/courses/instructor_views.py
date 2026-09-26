@@ -19,12 +19,12 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Case, When, Value, CharField
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -315,26 +315,148 @@ def manage_course_runs(
     request, slug, ctx = None
 ):
     """
-    View and manage course runs.
+    Course-run list page.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Shows all course runs in a sortable table with filtering options.
+    Presents identity attributes, status badges, and actions per run.
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
-    )
+    # Get status filter
+    status_filter = request.GET.get("status", "all")
+
+    # Get scope filter (My runs / All runs)
+    scope = request.GET.get("scope", "all")
+
+    # Build base queryset
+    runs_qs = CourseRun.objects.filter(course=course).annotate(
+        num_test_dates=Count("test_dates"),
+        num_enrolled=Count("enrollments"),
+    ).select_related("instructor")
+
+    # Apply status filter
+    if status_filter and status_filter != "all":
+        runs_qs = runs_qs.filter(status=status_filter)
+
+    # Apply scope filter - My runs means runs assigned to current user
+    if scope == "my":
+        runs_qs = runs_qs.filter(instructor=request.user)
+
+    # Sort: semester descending, study_program ascending, course_level ascending
+    # Runs with no semester sort last
+    runs_qs = runs_qs.annotate(
+        _semester_sort=Case(
+            When(semester__isnull=True, then=Value("")),
+            When(semester="", then=Value("")),
+            default="zz",  # Non-empty semesters get "zz" to sort before empty
+            output_field=CharField(),
+        ),
+    ).order_by("-_semester_sort", "-semester", "study_program", "course_level")
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": runs_qs,
+            "status_filter": status_filter,
+            "scope": scope,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request, slug, ctx = None
+):
+    """
+    Create a new course run.
+
+    Shows form for creating a course run with identity attributes.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            # Parse excluded_weeks from hidden input
+            excluded = request.POST.get("excluded_weeks", "[]")
+            try:
+                run.excluded_weeks = json.loads(excluded)
+            except (json.JSONDecodeError, TypeError):
+                run.excluded_weeks = []
+
+            form.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/create_course_run.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Edit an existing course run.
+
+    Shows form for updating course run attributes.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, course=course)
+        if form.is_valid():
+            # Parse excluded_weeks from hidden input
+            excluded = request.POST.get("excluded_weeks", "[]")
+            try:
+                parsed_excluded = json.loads(excluded)
+            except (json.JSONDecodeError, TypeError):
+                parsed_excluded = []
+
+            form.save()
+            course_run.excluded_weeks = parsed_excluded
+            course_run.save(update_fields=["excluded_weeks"])
+
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=course)
+
+    return render(
+        request,
+        "courses/edit_course_run.html",
+        {
+            "form": form,
+            "course_run": course_run,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
         },
     )
 
@@ -364,9 +486,11 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect("courses:view_test_dates", slug=slug, course_run_id=course_run.id)
     else:
         form = CreateTestDatesForm()
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
 
     return render(
         request,
@@ -376,6 +500,43 @@ def create_test_dates(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "course_run": course_run,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def view_test_dates(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    View test dates for a specific course run.
+
+    Shows the run's test dates with actions to record results and export CSV.
+    Also offers creating new test dates from this page.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    test_dates = (
+        TestDate.objects.filter(course_run=course_run)
+        .prefetch_related("registrations")
+        .order_by("scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "test_dates": test_dates,
         },
     )
 
@@ -409,14 +570,14 @@ def export_test_date_registrations(
 
     # Get all user IDs to fetch their past registrations
     user_ids = [reg.user_id for reg in registrations]
-    
+
     # Fetch all past registrations for all users in a single query to avoid N+1
     past_registrations_qs = TestRegistration.objects.filter(
         user_id__in=user_ids,
         test__course=course,
         test_date__scheduled_at__lt=test_date.scheduled_at,
     ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
-    
+
     # Group past registrations by user_id
     past_registrations_by_user = {}
     for past_reg in past_registrations_qs:
@@ -430,7 +591,7 @@ def export_test_date_registrations(
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
     writer = csv.writer(response)
-    
+
     # Write header
     writer.writerow([
         "User ID",
@@ -447,10 +608,10 @@ def export_test_date_registrations(
     # Write data rows
     for reg in registrations:
         user = reg.user
-        
+
         # Get user's test history from prefetched data
         past_registrations = past_registrations_by_user.get(user.id, [])
-        
+
         history = []
         for past_reg in past_registrations:
             history_entry = {
@@ -463,9 +624,9 @@ def export_test_date_registrations(
                 history_entry["passed"] = past_reg.result.passed
                 history_entry["score"] = past_reg.result.score
             history.append(history_entry)
-        
+
         history_json = json.dumps(history)
-        
+
         writer.writerow([
             user.id,
             user.username,
