@@ -9,6 +9,8 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
 
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info">Only instructors can change enrollments.</div>
+
         <div class="flex flex-between mb">
             <h1>Enrollments — <span th:text="${run.title}">Course run</span></h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
@@ -23,7 +25,7 @@
                     <th>Name</th>
                     <th>Email</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${ctx.canInstruct()}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -31,7 +33,7 @@
                     <td th:text="${row.enrollment.user.displayName}">–</td>
                     <td th:text="${row.enrollment.user.email}">–</td>
                     <td th:text="${#temporals.format(row.enrollment.enrolledAt, 'dd.MM.yyyy')}">–</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{runId}/enrollments/{courseUserId}/remove/(slug=${course.slug},runId=${run.id},courseUserId=${row.courseUser.id})}"
                               method="post" style="display:inline;">
                             <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Remove from run</button>
@@ -51,6 +53,7 @@
             </tbody>
         </table>
 
+        <div th:if="${ctx.canInstruct()}">
         <h2 class="mt">Enroll participant</h2>
         <div th:if="${candidates.isEmpty()}" class="muted">All course participants are already enrolled in this run.</div>
         <form th:if="${!candidates.isEmpty()}"
@@ -66,6 +69,7 @@
             </div>
             <button type="submit" class="btn btn-primary">Enroll</button>
         </form>
+        </div>
     </main>
 </div>
 
