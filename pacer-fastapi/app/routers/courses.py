@@ -18,7 +18,6 @@ from app.models import (
     CourseRunEnrollment,
     LearningGoalProgress,
     Material,
-    Test,
     TestDate,
     TestRegistration,
     Unit,
