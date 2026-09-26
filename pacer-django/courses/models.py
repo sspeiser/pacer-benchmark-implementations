@@ -680,14 +680,17 @@ class TestResult(models.Model):
     """
     Results of a test taken by a user.
 
-    Links to the registration and tracks attendance, points, pass/fail.
+    Links to the registration and tracks attendance, percentage (0-100), pass/fail.
+    Scores after migration are stored as percentages (0-100).
+    Historical data was migrated by converting points using per-test divisors:
+    tests 1,2,4,5 → divisor 60; tests 3,6 → divisor 30.
     """
 
     test_registration = models.OneToOneField(
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    percentage = models.FloatField(null=True, blank=True)
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
