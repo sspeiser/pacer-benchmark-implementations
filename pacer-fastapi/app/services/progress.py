@@ -124,6 +124,7 @@ class TestInfo:
 @dataclass
 class ParticipantInfo:
     user_id: int
+    username: str
     email: str
     full_name: str
     pace: str
@@ -602,6 +603,7 @@ class ProgressCalculator:
 
         return ParticipantInfo(
             user_id=user.id,
+            username=user.username or user.email,
             email=user.email,
             full_name=user.full_name,
             pace=pace,
