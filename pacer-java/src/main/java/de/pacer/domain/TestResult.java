@@ -18,8 +18,12 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
+    /**
+     * Score expressed as a percentage (0-100). May be fractional e.g. 71.67.
+     * Null when not yet graded.
+     */
     @Column
-    private Integer points;
+    private Double percentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +49,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }
