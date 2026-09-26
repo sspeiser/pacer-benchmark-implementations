@@ -35,6 +35,15 @@ button:hover, .btn:hover { background: var(--bg); }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); } .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }
+
+/* Badges for course run status */
+.badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 0.8rem; font-weight: 600; }
+.badge-active { background: #dcfce7; color: var(--success); }
+.badge-completed { background: var(--bg); color: var(--muted); }
+.badge-demo { background: #fef3c7; color: var(--warning); }
+
+/* Needs review indicator */
+.needs-review { font-style: italic; color: var(--danger); }
 .muted { color: var(--muted); } .small { font-size: 0.85rem; } .inline { display: inline; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
 .grid { display: grid; gap: 1rem; } .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
