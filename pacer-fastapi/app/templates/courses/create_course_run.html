@@ -1,0 +1,105 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Create course run – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Create course run</h1>
+
+<div style="max-width:600px;">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    {% if errors.semester %}
+      <div class="alert alert-error">{{ errors.get('semester') }}</div>
+    {% endif %}
+
+    {% if errors.dates %}
+      <div class="alert alert-error">{{ errors.get('dates') }}</div>
+    {% endif %}
+
+    <div class="field">
+      <label for="title">Title</label>
+      <input type="text" id="title" name="title" required value="{{ form_data.get('title', '') | default('') }}">
+    </div>
+
+    <div class="field">
+      <label for="semester">Semester</label>
+      <input type="text" id="semester" name="semester" placeholder="e.g. 2026-WS or 2026-SS" value="{{ form_data.get('semester', '') | default('') }}">
+      <p class="small muted">Format: YYYY-SS or YYYY-WS (e.g. 2026-WS). Demo runs may use any format.</p>
+    </div>
+
+    <div class="field">
+      <label for="study_program">Study program</label>
+      <select id="study_program" name="study_program">
+        <option value="">— None —</option>
+        {% for sp in STUDY_PROGRAMS %}
+          <option value="{{ sp }}"{% if form_data.get('study_program') == sp %} selected{% endif %}>{{ sp }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="course_level">Course level</label>
+      <select id="course_level" name="course_level">
+        <option value="">— None —</option>
+        {% for cl in COURSE_LEVELS %}
+          <option value="{{ cl }}"{% if form_data.get('course_level') == cl %} selected{% endif %}>{{ cl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="instructor">Instructor</label>
+      <select id="instructor" name="instructor_id">
+        <option value="">— None —</option>
+        {% for instructor in instructor_candidates %}
+          <option value="{{ instructor.id }}"{% if form_data.get('instructor_id') == instructor.id | string %} selected{% endif %}>
+            {{ instructor.username }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        {% for s in STATUSES %}
+          <option value="{{ s }}"{% if form_data.get('status', 'active') == s or (not form_data and s == 'active') %} selected{% endif %}>
+            {{ s | capitalize if s != 'demo' else 'Demo' }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" required value="{{ form_data.get('start_date', '') | default('') }}">
+      </div>
+      <div class="field">
+        <label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" required value="{{ form_data.get('end_date', '') | default('') }}">
+      </div>
+    </div>
+
+    <div class="grid grid-3">
+      <div class="field">
+        <label for="weeks">Weeks</label>
+        <input type="number" id="weeks" name="weeks" value="{{ form_data.get('weeks', 12) | default(12) }}" min="1">
+      </div>
+      <div class="field">
+        <label for="excluded_weeks">Excluded weeks</label>
+        <input type="text" id="excluded_weeks" name="excluded_weeks" placeholder="e.g. [3, 7]" value="{{ form_data.get('excluded_weeks', '[]') | default('[]') }}">
+      </div>
+      <div class="field">
+        <label for="test_date_count">Test date count</label>
+        <input type="number" id="test_date_count" name="test_date_count" value="{{ form_data.get('test_date_count', 6) | default(6) }}" min="0">
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary mt">Create course run</button>
+  </form>
+
+  <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+</div>
+{% endblock %}
