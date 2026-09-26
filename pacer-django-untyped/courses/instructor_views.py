@@ -39,6 +39,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import (
     ProgressCalculator,
@@ -899,6 +900,81 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for one student, over their whole history in the course.
+
+    Gathers the headline statistics the run overview shows for this student,
+    the course runs they are enrolled in, their finished and in-progress
+    units, and their full test history. It changes nothing; it only shows.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, course=course, user_id=user_id, is_participant=True
+    )
+    student = course_user.user
+
+    # Reuse the run-overview calculation so the headline figures match exactly.
+    calc = ProgressCalculator(course)
+    overview = calc.get_instructor_overview()
+    row = next((p for p in overview if p.user_id == user_id), None)
+
+    # Course runs the student is or was enrolled in, in sequence order.
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Unit progress: finished units (with finish date) and in-progress units.
+    progress_records = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit")
+    progress_by_unit = {p.unit_id: p for p in progress_records}
+    finished_units = []
+    in_progress_units = []
+    for unit in Unit.objects.filter(course=course).order_by("running_number"):
+        progress = progress_by_unit.get(unit.id)
+        if progress is not None and progress.finished_at:
+            finished_units.append(
+                {"unit": unit, "date": progress.finished_at}
+            )
+        elif progress is not None and progress.started_at:
+            in_progress_units.append(
+                {"unit": unit, "date": progress.started_at}
+            )
+
+    # Full test history: every registration with its recorded result, if any.
+    registrations = list(
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "student": student,
+            "course_user": course_user,
+            "row": row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
         },
     )
 
