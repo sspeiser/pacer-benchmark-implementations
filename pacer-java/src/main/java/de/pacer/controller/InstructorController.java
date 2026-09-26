@@ -39,6 +39,7 @@ public class InstructorController {
     private final TestResultRepository testResultRepository;
     private final TestRepository testRepository;
     private final UserRepository userRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final ProgressService progressService;
 
     public InstructorController(CourseRepository courseRepository,
@@ -52,6 +53,7 @@ public class InstructorController {
                                 TestResultRepository testResultRepository,
                                 TestRepository testRepository,
                                 UserRepository userRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
         this.courseUserRepository = courseUserRepository;
@@ -64,6 +66,7 @@ public class InstructorController {
         this.testResultRepository = testResultRepository;
         this.testRepository = testRepository;
         this.userRepository = userRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.progressService = progressService;
     }
 
@@ -999,6 +1002,95 @@ public class InstructorController {
                     reg.getRegisteredAt().format(fmt),
                     percentage == null ? "" : percentage.toString());
         }
+    }
+
+    // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Resolve student (must be a participant of this course)
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Get course user entry for pace and access check
+        de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Student is not a participant of this course"));
+
+        if (!cu.isParticipant()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "User is not a participant of this course");
+        }
+
+        // Build a one-element list for the existing progress methods
+        List<de.pacer.domain.CourseUser> studentList = List.of(cu);
+
+        // Participant overview row (statistics)
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, studentList);
+        ProgressService.ParticipantOverviewRow overviewRow = rows.isEmpty() ? null : rows.get(0);
+
+        // Course runs the student is enrolled in
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+        // Sort by sequence (the order they're enrolled)
+        enrollments.sort(Comparator.comparingInt(CourseRunEnrollment::getSequence));
+
+        // Unit progress – all units of the course with their progress
+        List<Unit> allUnits = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<de.pacer.domain.UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseId(
+                student, course.getId());
+        Map<Long, de.pacer.domain.UnitProgress> progressByUnitId = new HashMap<>();
+        for (de.pacer.domain.UnitProgress up : unitProgresses) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+
+        // Test history – all registrations with their results (use eager-loaded variant)
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdWithDetails(
+                student, course.getId());
+        // Sort by scheduled date
+        registrations.sort(Comparator.comparing(r -> r.getTestDate().getScheduledAt()));
+
+        Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            testResultRepository.findByTestRegistration(reg)
+                    .ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+        }
+
+        // Next test info
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Set<Integer> passedTestNumbers = testResultRepository.findPassedTestNumbersByUser(student, course.getId());
+        Test nextTest = null;
+        for (Test t : tests) {
+            if (!passedTestNumbers.contains(t.getRunningNumber())) {
+                nextTest = t;
+                break;
+            }
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", cu.getPace());
+        model.addAttribute("overviewRow", overviewRow);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("allUnits", allUnits);
+        model.addAttribute("unitProgresses", unitProgresses);
+        model.addAttribute("progressByUnitId", progressByUnitId);
+        model.addAttribute("registrations", registrations);
+        model.addAttribute("resultByRegistrationId", resultByRegistrationId);
+        model.addAttribute("nextTest", nextTest);
+        model.addAttribute("passedTestNumbers", passedTestNumbers);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     // =========================================================================
