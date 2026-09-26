@@ -13,6 +13,7 @@ The ctx object provides:
 from __future__ import annotations
 
 import contextlib
+from decimal import Decimal, InvalidOperation
 import csv
 import json
 import math
@@ -468,7 +469,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["points_percentage"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,6 +802,8 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        validation_errors = []
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -808,10 +811,59 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
+            # Parse and validate percentage score (0-100, fractional allowed)
+            points: Decimal | None = None
             if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                try:
+                    points = Decimal(points_str)
+                except InvalidOperation:
+                    validation_errors.append(
+                        f"Invalid score for "
+                        f"{reg.user.get_full_name() or reg.user.username}: '")
+
+            # Range check only when we got a valid number
+            if points is not None:
+                if points < Decimal("0") or points > Decimal("100"):
+                    validation_errors.append(
+                        f"Score for "
+                        f"{reg.user.get_full_name() or reg.user.username}"
+                        f" must be between 0 and 100 (got {points})."
+                    )
+
+            passed: bool | None = None
+            if passed_str == "true":
+                passed = True
+            elif passed_str == "false":
+                passed = False
+
+        # If any validation errors, re-render the form with messages
+        if validation_errors:
+            for err in validation_errors:
+                messages.error(request, err)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
+        # All validations passed — persist results
+        for reg in registrations:
+            prefix = f"reg_{reg.id}"
+            attended = request.POST.get(f"{prefix}_attended") == "on"
+            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            passed_str = request.POST.get(f"{prefix}_passed", "")
+            notes = request.POST.get(f"{prefix}_notes", "").strip()
+
+            points: Decimal | None = None
+            if points_str:
+                with contextlib.suppress(InvalidOperation):
+                    points = Decimal(points_str)
 
             passed: bool | None = None
             if passed_str == "true":
