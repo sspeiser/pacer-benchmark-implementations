@@ -1142,8 +1142,224 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
-// CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove controls.
+
+
+// StudentDetail shows a read-only detail page for one student across their whole
+// history in the course.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		studentID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		// Load the student user record (must be a participant of this course).
+		var student models.User
+		err := db.QueryRow(`SELECT u.id, u.email, u.username, '', u.first_name, u.last_name, 0, 0, u.is_active, u.date_joined FROM users u JOIN course_users cu ON cu.user_id = u.id WHERE u.id = ? AND cu.course_id = ? AND cu.is_participant = 1`, studentID, course.ID).Scan(
+			&student.ID, &student.Email, &student.Username, &student.Password,
+			&student.FirstName, &student.LastName, &student.IsStaff, &student.IsSuperuser,
+			&student.IsActive, &student.DateJoined,
+		)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Load the student's pace from course_users.
+		var pace string
+		err = db.QueryRow(`SELECT pace FROM course_users WHERE user_id = ? AND course_id = ?`, studentID, course.ID).Scan(&pace)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		pc := services.NewProgressCalculator(db, *course)
+
+		// Course runs count (excluding demo runs – consistent with run overview).
+		var runCount int
+		db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments cre JOIN course_runs cr ON cr.id = cre.course_run_id WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'`, studentID, course.ID).Scan(&runCount)
+
+		// Unit stats.
+		unitsWithStatus, _ := pc.ComputeUnitsWithStatus(studentID, pace)
+		totalUnits := len(unitsWithStatus)
+		unitsDone := 0
+		for _, u := range unitsWithStatus {
+			if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
+				unitsDone++
+			}
+		}
+
+		// Test stats.
+		testsWithStatus, _ := pc.ComputeTestsWithStatus(studentID, pace)
+		totalTests := len(testsWithStatus)
+		testsDone := 0
+		for _, t := range testsWithStatus {
+			passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
+			if passed {
+				testsDone++
+			}
+		}
+
+		// Next test — the lowest-numbered test with no recorded passing result.
+		nextTestID := nextNotYetPassedTestID(db, course.ID, studentID)
+		hasNextTest := nextTestID != 0
+
+		// Per-student test figures over whole history in the course.
+		metrics, _ := pc.ComputeParticipantTestMetrics(studentID)
+		testFailures := metrics.TotalFailures
+		var openFailures int
+		if hasNextTest {
+			openFailures = metrics.FailuresByTest[nextTestID]
+		}
+		var daysSinceAttended int
+		hasAttended := false
+		if metrics.LastAttended != nil {
+			hasAttended = true
+			daysSinceAttended = int(time.Since(*metrics.LastAttended).Hours()) / 24
+		}
+		registeredAhead := metrics.RegisteredAhead
+
+		// Overall status.
+		status, _ := pc.ParticipantStatus(studentID, pace)
+		statusLabel, statusClass := participantStatusBadge(status)
+
+		// Next test title (for display).
+		var nextTestTitle string
+		if hasNextTest {
+			db.QueryRow(`SELECT title FROM tests WHERE id = ?`, nextTestID).Scan(&nextTestTitle)
+		}
+
+		// Course runs the student is enrolled in (excluding demo).
+		type runDetail struct {
+			Run      models.CourseRun
+			Sequence int
+		}
+		var courseRuns []runDetail
+		runRows, err := db.Query(`SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date, cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open, cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status, cre.sequence FROM course_runs cr JOIN course_run_enrollments cre ON cre.course_run_id = cr.id WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo' ORDER BY cre.sequence ASC`, studentID, course.ID)
+		if err == nil {
+			for runRows.Next() {
+				var rd runDetail
+				var excludedJSON string
+				if err := runRows.Scan(
+					&rd.Run.ID, &rd.Run.CourseID, &rd.Run.Title,
+					&rd.Run.StartDate, &rd.Run.EndDate,
+					&rd.Run.Weeks, &excludedJSON, &rd.Run.TestDateCount,
+					&rd.Run.EnrollmentOpen, &rd.Run.Semester, &rd.Run.StudyProgram,
+					&rd.Run.CourseLevel, &rd.Run.InstructorID, &rd.Run.Status,
+					&rd.Sequence,
+				); err == nil {
+					json.Unmarshal([]byte(excludedJSON), &rd.Run.ExcludedWeeks)
+				}
+				courseRuns = append(courseRuns, rd)
+			}
+			runRows.Close()
+		}
+
+		// Unit progress — finished and in-progress units.
+		type unitRow struct {
+			Unit       models.Unit
+			Status     string
+			FinishedAt *time.Time
+			StartedAt  *time.Time
+		}
+		var finishedUnits []unitRow
+		var inProgressUnits []unitRow
+		for _, uw := range unitsWithStatus {
+			ur := unitRow{
+				Unit:       uw.Unit,
+				Status:     uw.Status,
+				FinishedAt: nil,
+				StartedAt:  nil,
+			}
+			if uw.Progress != nil {
+				ur.FinishedAt = uw.Progress.FinishedAt
+				ur.StartedAt = uw.Progress.StartedAt
+			}
+			if uw.Status == services.StatusCompleted || uw.Status == services.StatusCompletedLate {
+				finishedUnits = append(finishedUnits, ur)
+			} else if uw.Status == services.StatusInProgress || uw.Status == services.StatusBehind {
+				inProgressUnits = append(inProgressUnits, ur)
+			}
+		}
+
+		// Test history — all registrations for this student in the course.
+		type testSitting struct {
+			Test       models.Test
+			TestDate   time.Time
+			Attended   *bool // nil = no result recorded
+			Percentage *float64
+			Passed     *bool
+			Note       string
+		}
+		var testSittings []testSitting
+		sitRows, err := db.Query(`SELECT tr.id, t.running_number, t.title, td.scheduled_at, res.attended, res.percentage, res.passed, res.notes FROM test_registrations tr JOIN tests t ON t.id = tr.test_id JOIN test_dates td ON td.id = tr.test_date_id LEFT JOIN test_results res ON res.test_registration_id = tr.id WHERE tr.user_id = ? AND t.course_id = ? ORDER BY tr.registered_at ASC`, studentID, course.ID)
+		if err == nil {
+			for sitRows.Next() {
+				var sitting testSitting
+				var _id int64
+				var attended sql.NullBool
+				var passed sql.NullInt64 // stored as INTEGER in SQLite: NULL, 0, or 1
+				var percentage sql.NullFloat64
+				if err := sitRows.Scan(
+					&_id, &sitting.Test.RunningNumber, &sitting.Test.Title,
+					&sitting.TestDate,
+					&attended, &percentage, &passed, &sitting.Note,
+				); err == nil {
+					if attended.Valid {
+						sitting.Attended = &attended.Bool
+					}
+					if percentage.Valid {
+						sitting.Percentage = &percentage.Float64
+					}
+					if passed.Valid && passed.Int64 != 0 {
+						b := true
+						sitting.Passed = &b
+					} else if passed.Valid {
+						b := false
+						sitting.Passed = &b
+					}
+					testSittings = append(testSittings, sitting)
+				}
+			}
+			sitRows.Close()
+		}
+
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Student":           student,
+				"Pace":              pace,
+				"RunCount":          runCount,
+				"UnitsDone":         unitsDone,
+				"TotalUnits":        totalUnits,
+				"TestsDone":         testsDone,
+				"TotalTests":        totalTests,
+				"TestFailures":      testFailures,
+				"OpenFailures":      openFailures,
+				"HasNextTest":       hasNextTest,
+				"NextTestTitle":     nextTestTitle,
+				"DaysSinceAttended": daysSinceAttended,
+				"HasAttended":       hasAttended,
+				"RegisteredAhead":   registeredAhead,
+				"StatusLabel":       statusLabel,
+				"StatusClass":       statusClass,
+				"CourseRuns":        courseRuns,
+				"FinishedUnits":     finishedUnits,
+				"InProgressUnits":   inProgressUnits,
+				"TestSittings":      testSittings,
+			},
+		})
+	}
+}
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
