@@ -400,7 +400,23 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Identity attributes (semester, study_program, course_level, instructor)
+    distinguish one run from another.
     """
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -408,6 +424,35 @@ class CourseRun(models.Model):
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=7,
+        blank=True,
+        help_text="e.g., 2026-SS or 2026-WS",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=StudyProgram.choices,
+        blank=True,
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=CourseLevel.choices,
+        blank=True,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="supervised_course_runs",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -438,6 +483,31 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def display_status(self) -> str:
+        """Return the human-readable status label."""
+        return self.get_status_display()
+
+    @property
+    def has_instructor(self) -> bool:
+        """Check if an instructor is assigned."""
+        return self.instructor_id is not None
+
+    @property
+    def has_study_program(self) -> bool:
+        """Check if study program is set."""
+        return bool(self.study_program)
+
+    @property
+    def has_course_level(self) -> bool:
+        """Check if course level is set."""
+        return bool(self.course_level)
+
+    @property
+    def needs_review(self) -> bool:
+        """Check if any identity attribute is missing."""
+        return not self.has_instructor or not self.has_study_program or not self.has_course_level
 
     def generate_test_dates(
         self,
