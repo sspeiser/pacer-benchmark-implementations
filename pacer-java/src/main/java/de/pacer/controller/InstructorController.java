@@ -678,22 +678,29 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Course Runs Count,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                String openFailures = row.nextTestRunningNumber() == null ? "—" : String.valueOf(row.openFailures());
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s,%d,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.testsRegistered(), row.testsPassed(),
+                        row.testFailures(), openFailures,
+                        row.daysSinceLastAttended(), String.valueOf(row.registeredAhead()),
+                        row.courseRunsCount(), row.status().label());
             }
             return null;
         }
+
+        // Compute summary of next-test distribution for this run's participants
+        List<ProgressService.NextTestSummaryRow> summaryRows = progressService.getNextTestSummary(course, participants);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }

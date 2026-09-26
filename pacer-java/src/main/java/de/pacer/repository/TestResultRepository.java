@@ -36,6 +36,40 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
     Set<Integer> findFailedTestNumbersByUser(@Param("user") User user, @Param("courseId") Long courseId);
 
     /**
+     * Returns the total count of failed sittings for a user across all course runs.
+     * Each time a student attended and was graded as failing counts once,
+     * even if it's the same test failed multiple times.
+     */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration reg " +
+           "JOIN reg.testDate td " +
+           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId AND tr.attended = true AND tr.passed = false")
+    long countFailedSittingsByUser(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /**
+     * Returns the count of failed sittings of a specific test (by running number)
+     * for a user across all course runs.
+     */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration reg " +
+           "JOIN reg.testDate td " +
+           "WHERE reg.user = :user AND td.courseRun.course.id = :courseId " +
+           "AND reg.test.runningNumber = :runningNumber AND tr.attended = true AND tr.passed = false")
+    long countFailedSittingsByUserAndTestRunningNumber(@Param("user") User user, @Param("courseId") Long courseId, @Param("runningNumber") Integer runningNumber);
+
+    /**
+     * Returns the maximum scheduled_at timestamp of any attended test for a user across all course runs.
+     * Returns null if the user has never attended a test.
+     */
+    @Query(value = "SELECT MAX(td.scheduled_at) FROM test_results tr " +
+           "JOIN test_registrations reg ON reg.id = tr.test_registration_id " +
+           "JOIN test_dates td ON td.id = reg.test_date_id " +
+           "JOIN course_runs cr ON cr.id = td.course_run_id " +
+           "WHERE reg.user_id = :userId AND cr.course_id = :courseId AND tr.attended = true"
+           , nativeQuery = true)
+    String findMaxAttendedTestDateByUser(@Param("userId") Long userId, @Param("courseId") Long courseId);
+
+    /**
      * Returns the minimum running number of a test in the course that the user has NOT passed.
      * This is used to determine the next test a student should be registered for.
      * Returns null if the user has passed every test in the course.
