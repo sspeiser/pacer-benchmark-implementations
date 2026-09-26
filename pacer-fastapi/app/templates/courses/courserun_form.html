@@ -1,0 +1,130 @@
+{% extends "courses/course_base.html" %}
+{% block title %}{% if course_run %}Edit{% else %}Create{% endif %} Course Run | Pacer{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>{% if course_run %}Edit{% else %}Create Course run{% endif %}</h1>
+  {% if current_user.is_staff or (course_course_user and course_course_user.is_instructor) %}
+  <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/">Back to course runs</a>
+  {% endif %}
+</div>
+
+{% if errors|length > 0 %}
+<div class="alert alert-error">
+  {% for field, msg in errors.items() %}
+    <p>{{ msg }}</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+<form method="post" class="card" action="{% if course_run %}/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/edit/{% else %}/courses/{{ course.slug }}/instructor/courseruns/new/{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ get_csrf_token(request) }}" />
+
+  <!-- Title -->
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title"
+           value="{{ title_val if 'title_val' in context else (course_run.title if course_run else '') }}" required />
+  </div>
+
+  <!-- Semester -->
+  <div class="field">
+    <label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester"
+           value="{{ semester_val if 'semester_val' in context else (course_run.semester if course_run and course_run.semester else '') }}"
+           placeholder="e.g. 2026-WS" />
+  </div>
+
+  <!-- Study Program -->
+  <div class="field">
+    <label for="study_program">Study program</label>
+    <select id="study_program" name="study_program">
+      <option value="">— select —</option>
+      {% for prog in study_programs %}
+        <option value="{{ prog }}"
+          {% if (course_run and course_run.study_program == prog) or ('study_program_val' in context and study_program_val == prog) %}selected{% endif %}>
+          {{ prog }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Course Level -->
+  <div class="field">
+    <label for="course_level">Course level</label>
+    <select id="course_level" name="course_level">
+      <option value="">— select —</option>
+      {% for lv in course_levels %}
+        <option value="{{ lv }}"
+          {% if (course_run and course_run.course_level == lv) or ('course_level_val' in context and course_level_val == lv) %}selected{% endif %}>
+          {{ lv }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Instructor -->
+  <div class="field">
+    <label for="instructor_id">Instructor</label>
+    <select id="instructor_id" name="instructor_id">
+      <option value="">— select —</option>
+      {% for u in instructors %}
+        <option value="{{ u.id }}"
+          {% if (course_run and course_run.instructor_id == u.id) or ('instructor_id_val' in context and instructor_id_val|string == u.id|string) %}selected{% endif %}>
+          {{ u.full_name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Status -->
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      {% for val, label in status_options %}
+        <option value="{{ val }}"
+          {% if (course_run and course_run.status == val) or ('status_val' in context and status_val == val) or ('status_val' not in context and not course_run and val == 'active') %}selected{% endif %}>
+          {{ label }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Start Date -->
+  <div class="field">
+    <label for="start_date">Start date</label>
+    <input type="date" id="start_date" name="start_date"
+           value="{{ start_date_val if 'start_date_val' in context else (course_run.start_date.strftime('%Y-%m-%d') if course_run and course_run.start_date else '') }}" required />
+  </div>
+
+  <!-- End Date -->
+  <div class="field">
+    <label for="end_date">End date</label>
+    <input type="date" id="end_date" name="end_date"
+           value="{{ end_date_val if 'end_date_val' in context else (course_run.end_date.strftime('%Y-%m-%d') if course_run and course_run.end_date else '') }}" required />
+  </div>
+
+  <!-- Weeks -->
+  <div class="field">
+    <label for="weeks">Weeks</label>
+    <input type="number" id="weeks" name="weeks" value="{{ weeks|default(12) }}" min="1" />
+  </div>
+
+  <!-- Test Date Count (only shown on create) -->
+  {% if not course_run %}
+  <div class="field">
+    <label for="test_date_count">Test dates</label>
+    <input type="number" id="test_date_count" name="test_date_count" value="{{ test_date_count|default(6) }}" min="0" />
+  </div>
+  {% endif %}
+
+  <!-- Excluded Weeks -->
+  <div class="field">
+    <label for="excluded_weeks">Excluded weeks (JSON array: [[year, month]])</label>
+    <textarea id="excluded_weeks" name="excluded_weeks_json" rows="2">[]</textarea>
+  </div>
+
+  <!-- Submit -->
+  <button type="submit" class="btn-primary">{% if course_run %}Update{% else %}Create{% endif %}</button>
+</form>
+{% endblock %}

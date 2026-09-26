@@ -189,6 +189,13 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity attributes (added in 003)
+    semester: Mapped[str | None] = mapped_column(Text, nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
@@ -196,6 +203,36 @@ class CourseRun(Base):
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+    instructor_rel: Mapped[User | None] = relationship("User", foreign_keys=[instructor_id])
+
+    @property
+    def instructor(self) -> User | None:
+        return self.instructor_rel
+
+    @property
+    def display_status(self) -> str:
+        """Return the human-readable status text."""
+        if not self.status:
+            return "Active"
+        status_map = {
+            "active": "Active",
+            "completed": "Completed",
+            "demo": "Demo",
+        }
+        return status_map.get(self.status, self.status)
+
+    def needs_review_fields(self) -> set[str]:
+        """Return set of field names that need review (are unset)."""
+        fields: set[str] = set()
+        if not self.semester:
+            fields.add("semester")
+        if not self.study_program:
+            fields.add("study_program")
+        if not self.course_level:
+            fields.add("course_level")
+        if self.instructor_id is None:
+            fields.add("instructor")
+        return fields
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"

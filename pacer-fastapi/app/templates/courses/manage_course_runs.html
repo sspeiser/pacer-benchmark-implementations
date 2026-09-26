@@ -1,51 +1,180 @@
 {% extends "courses/course_base.html" %}
-
-{% block title %}Course Runs – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Manage course runs | Pacer{% endblock %}
 
 {% block content %}
-<h1>Course Runs</h1>
+<div class="page-header">
+  <h1>{{ course.title }} – Manage course runs</h1>
+  {% if current_user.is_staff or (course_course_user and course_course_user.is_instructor) %}
+  <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/new/">Create course run</a>
+  {% endif %}
+</div>
 
-{% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+  {% if messages %}
+    {% for msg in messages %}
+      <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
+    {% endfor %}
+  {% endif %}
 
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
-      </div>
-
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </div>
-  {% endfor %}
-{% else %}
-  <p class="muted">No course runs yet.</p>
+<!-- Needs-review reminder: pre-compute before iterating -->
+{% set needs_review = namespace(found=false) %}
+{% for run in course_runs %}
+  {% if run.semester is none or run.study_program is none or run.course_level is none or run.instructor_rel is none %}
+    {% set needs_review.found = true %}
+    {% break %}
+  {% endif %}
+{% endfor %}
+{% if needs_review.found %}
+<div class="alert alert-warning mt">
+  <strong>⚠ Review: </strong>
+  One or more course runs need to be reviewed. Click "Edit" on those runs to set the missing details (semester, study program, course level, instructor).
+</div>
 {% endif %}
+
+<!-- Filters -->
+<div class="card mb">
+  <form method="get" class="flex flex-wrap gap-2" style="gap:1rem;">
+    <div class="field" style="margin-bottom:0;">
+      <label for="status_filter">Status</label>
+      <select name="status_filter" id="status_filter">
+        {% for val, label in status_options %}
+          <option value="{{ val }}" {% if status_filter|lower == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+        <option value="all"{% if status_filter|lower == "all" %} selected{% endif %}>All</option>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="scope">Scope</label>
+      <select name="scope" id="scope">
+        <option value="all"{% if scope == "all" %} selected{% endif %}>All runs</option>
+        <option value="my"{% if scope == "my" %} selected{% endif %}>My runs</option>
+      </select>
+    </div>
+    <div style="margin-top:1.75rem;">
+      <button type="submit">Apply</button>
+    </div>
+  </form>
+</div>
+
+<!-- Course Runs Table -->
+<table>
+  <thead>
+    <tr>
+      <th>Semester</th>
+      <th>Study program</th>
+      <th>Course level</th>
+      <th>Title</th>
+      <th>Instructor</th>
+      <th>Status</th>
+      <th>Test dates</th>
+      <th>Enrolled</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
+    <tr>
+      <td>
+        {% if run.semester %}
+          {{ run.semester }}
+        {% else %}
+          <span class="muted">—</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if run.study_program %}
+          {{ run.study_program }}
+        {% else %}
+          <span class="muted">—</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if run.course_level %}
+          {{ run.course_level }}
+        {% else %}
+          <span class="muted">—</span>
+        {% endif %}
+      </td>
+      <td>{{ run.title }}{% if not run.semester or not run.study_program or not run.course_level or run.instructor_rel is none %} <span class="needs-review-badge">Needs review</span>{% endif %}</td>
+      <td>
+        {% if run.instructor_rel %}
+          {{ run.instructor_rel.full_name }}
+        {% else %}
+          <strong class="text-warning">Needs review</strong>
+        {% endif %}
+      </td>
+      <td>
+        {% set status_text = run.display_status %}
+        {% if status_text == 'Active' %}
+          <span class="status status-blue">{{ status_text }}</span>
+        {% elif status_text == 'Completed' %}
+          <span class="status status-green">{{ status_text }}</span>
+        {% elif status_text == 'Demo' %}
+          <span class="status status-yellow">{{ status_text }}</span>
+        {% else %}
+          <span class="status status-grey">{{ status_text }}</span>
+        {% endif %}
+      </td>
+      <td>{{ run.test_dates|length }}</td>
+      <td>{{ run.enrollments|length }}</td>
+      <td class="actions">
+        <div class="dropdown">
+          <button type="button" onclick="this.nextElementSibling.show()">☰</button>
+          <div class="dropdown-menu" hidden>
+            {% if current_user.is_staff or (course_course_user and course_course_user.is_instructor) %}
+            <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/">Edit</a>
+            {% endif %}
+            <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/">Manage test dates</a>
+            <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id}}/manage-enrollments">Manage enrollments</a>
+            {% if current_user.is_staff or (course_course_user and course_course_user.is_instructor) %}
+            <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/download-certificates" class="text-primary">Download certificates</a>
+            {% endif %}
+          </div>
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="9" class="muted">No course runs found.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<style>
+.dropdown {
+  position: relative;
+  display: inline-block;
+}
+.dropdown-menu {
+  position: absolute;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.1);
+  min-width: 160px;
+  z-index: 10;
+  padding: 0.25rem;
+}
+.dropdown-menu a {
+  display: block;
+  padding: 0.4em 0.75em;
+  font-size: 0.9rem;
+  color: var(--text);
+  text-decoration: none;
+}
+.dropdown-menu a:hover { background: var(--bg); }
+.text-primary { color: var(--accent) !important; }
+.text-warning { color: var(--warning) !important; }
+.needs-review-badge {
+  display: inline-block;
+  margin-left: 0.5em;
+  padding: 0.15em 0.5em;
+  font-size: 0.75em;
+  background: #fff3cd;
+  color: #856404;
+  border-radius: 0.25em;
+  font-weight: 600;
+}
+</style>
 {% endblock %}

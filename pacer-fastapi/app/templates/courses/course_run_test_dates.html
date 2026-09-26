@@ -1,0 +1,53 @@
+{% extends "courses/course_base.html" %}
+{% block title %}Test Dates – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Test Dates – {{ course_run.title }}</h1>
+  <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/">Back to course runs</a>
+</div>
+
+{% if messages %}
+  {% for msg in messages %}
+    <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
+  {% endfor %}
+{% endif %}
+
+{% if current_user.is_staff or (course_course_user and course_course_user.is_instructor) %}
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/create-test-dates/" class="btn">Create test dates</a></p>
+{% endif %}
+
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Time</th>
+      <th>Test</th>
+      <th>Registration Deadline</th>
+      <th>Registrations</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for td in test_dates %}
+    <tr>
+      <td>{{ td.scheduled_at.strftime('%d.%m.%Y') }}</td>
+      <td>{{ td.scheduled_at.strftime('%H:%M') }}</td>
+      <td>{{ td.test.title if td.test else "—" }}</td>
+      <td class="muted small">{{ td.registration_deadline.strftime('%d.%m.%Y %H:%M') if td.registration_deadline else "—" }}</td>
+      <td>{{ td.registrations|length }}</td>
+      <td>
+        <div class="flex">
+          <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">CSV</a>
+          <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="6" class="muted">No test dates for this run yet.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
