@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,9 +553,16 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for participants.
+
+        Without a course run: all participants of the course, using each
+        participant's enrolled runs for the schedule. With a course run:
+        exactly the participants enrolled in that run, scheduled against
+        only that run.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -567,7 +575,6 @@ class ProgressCalculator:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -576,27 +583,52 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        participants: list[User]
+        paces: dict[int, str]
+        user_runs_map: dict[int, list[CourseRun]]
+        if course_run is not None:
+            # Run-scoped overview: exactly this run's enrolled participants
+            enrollments = (
+                CourseRunEnrollment.objects.filter(course_run=course_run)
+                .select_related("user")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            participants = [e.user for e in enrollments]
+            participant_ids = [u.id for u in participants]
+            paces = {
+                cu.user_id: cu.pace
+                for cu in CourseUser.objects.filter(
+                    course=self.course, user_id__in=participant_ids
+                )
+            }
+            user_runs_map = {u.id: [course_run] for u in participants}
+        else:
+            # Get all participants
+            course_users = CourseUser.objects.filter(
+                course=self.course, is_participant=True
+            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+            if not course_users:
+                return []
+
+            participants = [cu.user for cu in course_users]
+            participant_ids = [cu.user_id for cu in course_users]
+            paces = {cu.user_id: cu.pace for cu in course_users}
+
+            # Get all enrollments for all participants
+            enrollments = CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=participant_ids
+            ).select_related("course_run").order_by("user_id", "sequence")
+
+            # Group runs by user
+            user_runs_map = {}
+            for enrollment in enrollments:
+                if enrollment.user_id not in user_runs_map:
+                    user_runs_map[enrollment.user_id] = []
+                user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
         if not participants:
             return []
-
-        participant_ids = [p.user_id for p in participants]
-
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
-
-        # Group runs by user
-        user_runs_map: dict[int, list[CourseRun]] = {}
-        for enrollment in enrollments:
-            if enrollment.user_id not in user_runs_map:
-                user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -635,9 +667,8 @@ class ProgressCalculator:
 
         results: list[ParticipantOverviewRow] = []
 
-        for participant in participants:
-            user = participant.user
-            pace = participant.pace or "normal"
+        for user in participants:
+            pace = paces.get(user.id) or "normal"
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])

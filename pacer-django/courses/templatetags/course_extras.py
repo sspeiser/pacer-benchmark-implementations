@@ -4,7 +4,26 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django import template
 
+from courses.models import Course, CourseRun
+
 register = template.Library()
+
+
+@register.simple_tag
+def my_active_runs(course: Course | None, user: object) -> list[CourseRun]:
+    """
+    Active course runs of the course the given user is the assigned
+    instructor of (for the sidebar menu).
+    """
+    from accounts.models import User
+
+    if not isinstance(user, User) or not user.is_authenticated or course is None:
+        return []
+    return list(
+        CourseRun.objects.filter(
+            course=course, instructor=user, status=CourseRun.Status.ACTIVE
+        ).order_by("-semester", "study_program", "course_level", "id")
+    )
 
 
 @register.filter
