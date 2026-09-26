@@ -15,10 +15,43 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+{# Add participant form (walk-in) - separate form #}
+{% if all_participants %}
+<form method="post" class="mb">
     {% csrf_token %}
-    <table>
+    <fieldset>
+        <legend>Add participant</legend>
+        <div style="display: flex; gap: 1rem; align-items: center;">
+            <div>
+                <label for="add_user_id">Participant</label><br>
+                <select name="add_user_id" id="add_user_id" required>
+                    <option value="">— select participant —</option>
+                    {% for cu in all_participants %}
+                    <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="add_test_id">Test</label><br>
+                <select name="add_test_id" id="add_test_id">
+                    <option value="">— default (next not-yet-passed) —</option>
+                    {% for test in all_tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="align-self: flex-end;">
+                <button type="submit" name="add_participant" value="1">Add participant</button>
+            </div>
+        </div>
+    </fieldset>
+</form>
+{% endif %}
+
+{% if registrations %}
+<form method="post" id="main_form">
+    {% csrf_token %}
+    <table class="mb">
         <thead>
             <tr>
                 <th>Student</th>
@@ -27,14 +60,14 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for reg_data in registrations_with_next_test %}
+            {% with reg=reg_data.reg next_test_id=reg_data.next_test_id %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{% if reg.user.first_name or reg.user.last_name %}{{ reg.user.get_full_name }}{% else %}{{ reg.user.username }}{% endif %}</td>
                 <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
@@ -52,7 +85,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="" {% if not reg.result or reg.result.passed is None %}selected{% endif %}>—</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -62,15 +95,80 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {# Change test for this row - uses JavaScript to submit #}
+                    <select name="new_test_{{ reg.id }}"
+                            class="change-test-select"
+                            data-reg-id="{{ reg.id }}">
+                        {% for test in all_tests %}
+                        <option value="{{ test.id }}"
+                                {% if next_test_id == test.id %}selected{% endif %}>
+                            {{ test.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button"
+                            class="btn-secondary change-test-btn"
+                            data-reg-id="{{ reg.id }}">Change test</button>
+                </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="_grade_action" value="1" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<script>
+(function() {
+    // Handle Change test button clicks via POST submission
+    var changeTestBtns = document.querySelectorAll('.change-test-btn');
+    changeTestBtns.forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var regId = this.getAttribute('data-reg-id');
+            
+            // Get CSRF token from the main form
+            var csrfInput = document.querySelector('#main_form [name=csrfmiddlewaretoken]');
+            var csrfToken = csrfInput ? csrfInput.value : '';
+            
+            // Build form data for change test
+            var formData = new FormData();
+            formData.append('change_test_for', regId);
+            if (csrfToken) {
+                formData.append('csrfmiddlewaretoken', csrfToken);
+            }
+            
+            var select = document.querySelector('.change-test-select[data-reg-id="' + regId + '"]');
+            if (select) {
+                formData.append('new_test_' + regId, select.value);
+            }
+            
+            // Submit via fetch and reload page on success
+            fetch(window.location.href, {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin'
+            })
+            .then(function(response) {
+                if (response.ok || response.redirected) {
+                    window.location.reload();
+                } else {
+                    alert('Error changing test. Please try again.');
+                }
+            })
+            .catch(function(error) {
+                console.error('Fetch error:', error);
+                window.location.reload();
+            });
+        });
+    });
+})();
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
