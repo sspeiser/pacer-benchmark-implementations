@@ -732,12 +732,13 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"run_overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Failed,Next Unit,Next Test,Status");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Failed,To Review,Next Unit,Next Test,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
                         csv(row.user().getDisplayName()), csv(row.user().getEmail()), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.testsRegistered(), row.testsPassed(), row.testsFailed(),
+                        row.inconsistentResults(),
                         csv(row.nextUnit()), csv(row.nextTest()),
                         row.status().label());
             }

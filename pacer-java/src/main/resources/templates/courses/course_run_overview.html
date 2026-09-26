@@ -45,6 +45,7 @@
                     <th>Units</th>
                     <th>Tests</th>
                     <th>Failed</th>
+                    <th title="Pass/fail results recorded without attendance — needs review">To review</th>
                     <th>Next unit</th>
                     <th>Next test</th>
                     <th>Status</th>
@@ -58,6 +59,11 @@
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
                     <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
                     <td th:text="${row.testsFailed()}">0</td>
+                    <td>
+                        <span th:if="${row.inconsistentResults() > 0}" class="needs-review"
+                              th:text="${row.inconsistentResults()}">1</span>
+                        <span th:unless="${row.inconsistentResults() > 0}" class="muted">—</span>
+                    </td>
                     <td th:text="${row.nextUnit() ?: '—'}">—</td>
                     <td th:text="${row.nextTest() ?: '—'}">—</td>
                     <td>

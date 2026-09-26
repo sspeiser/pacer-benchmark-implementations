@@ -445,7 +445,7 @@ public class CourseController {
             TestRegistration reg = agg != null && agg.registered() ? agg.anyRegistration() : null;
             TestResult result = agg != null ? agg.result() : null;
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
+            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, agg != null && agg.notTaken(), result, due, now);
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 

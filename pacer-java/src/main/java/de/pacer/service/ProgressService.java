@@ -214,7 +214,7 @@ public class ProgressService {
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
-                case REGISTERED -> "pending";
+                case REGISTERED -> "registered";
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -223,7 +223,7 @@ public class ProgressService {
         public String label() {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
-                case REGISTERED -> "Registered";
+                case REGISTERED -> "Pending grade";
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -242,8 +242,14 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
-    public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+    // A test is Failed only when the student attended and a failing result was
+    // recorded. A recorded absence means the test was not taken: not yet due
+    // until the due date, overdue after it. Registered/attended with no pass-or-fail
+    // recorded is awaiting a grade — never failed, never overdue (a bare score is
+    // not a pass-or-fail decision).
+    public TestStatus calculateTestStatus(TestRegistration registration, boolean notTaken,
+                                          TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        if (registration == null || notTaken) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
@@ -288,6 +294,7 @@ public class ProgressService {
             int testsRegistered,
             int testsPassed,
             int testsFailed,
+            int inconsistentResults,
             String nextUnit,
             String nextTest,
             ParticipantStatus status
@@ -303,6 +310,8 @@ public class ProgressService {
             boolean registered,
             boolean passed,
             boolean failed,
+            boolean notTaken,
+            boolean inconsistent,
             TestRegistration anyRegistration,
             TestResult result
     ) {}
@@ -345,11 +354,13 @@ public class ProgressService {
             int registered = 0;
             int passed = 0;
             int failed = 0;
+            int inconsistentResults = 0;
             for (TestAggregate agg : aggregates) {
                 aggregateByTestId.put(agg.test().getId(), agg);
                 if (agg.registered()) registered++;
                 if (agg.passed()) passed++;
                 else if (agg.failed()) failed++;
+                if (agg.inconsistent()) inconsistentResults++;
             }
 
             // Course runs enrolled in (Demo runs excluded from the count).
@@ -379,7 +390,7 @@ public class ProgressService {
                 if (nextTest == null && result == null) {
                     nextTest = test.getRunningNumber() + ". " + test.getTitle();
                 }
-                TestStatus status = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+                TestStatus status = calculateTestStatus(reg, agg != null && agg.notTaken(), result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
             }
 
@@ -393,7 +404,7 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, courseRuns, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, inconsistentResults, nextUnit, nextTest, overall));
         }
         return rows;
     }
@@ -420,11 +431,13 @@ public class ProgressService {
         for (Test test : tests) {
             List<TestRegistration> regs = byTestId.get(test.getId());
             if (regs == null || regs.isEmpty()) {
-                aggregates.add(new TestAggregate(test, false, false, false, null, null));
+                aggregates.add(new TestAggregate(test, false, false, false, false, false, null, null));
                 continue;
             }
             boolean passed = false;
             boolean failed = false;
+            boolean anyAbsent = false;
+            boolean inconsistent = false;
             TestResult passedResult = null;
             TestResult failedResult = null;
             TestRegistration noResult = null;
@@ -432,6 +445,13 @@ public class ProgressService {
                 TestResult r = testResultRepository.findByTestRegistration(reg).orElse(null);
                 if (r == null) {
                     if (noResult == null) noResult = reg;
+                    continue;
+                }
+                if (!r.isAttended()) {
+                    // Absence is reported as the test not being taken; an outcome
+                    // recorded without attendance is a data-quality signal.
+                    anyAbsent = true;
+                    if (r.getPassed() != null) inconsistent = true;
                     continue;
                 }
                 if (Boolean.TRUE.equals(r.getPassed())) {
@@ -442,12 +462,15 @@ public class ProgressService {
                     if (failedResult == null) failedResult = r;
                 }
             }
+            // Reported as not taken (not yet due / overdue) only when no attended
+            // pass-or-fail outcome exists for the test.
+            boolean notTaken = anyAbsent && !(passed || failed);
             // Prefer the registration without a result (used for the unregister
             // action); fall back to the first one otherwise.
             TestRegistration any = noResult != null ? noResult : regs.get(0);
             TestResult result = passed && passedResult != null ? passedResult
                     : (failed && failedResult != null ? failedResult : null);
-            aggregates.add(new TestAggregate(test, true, passed, failed, any, result));
+            aggregates.add(new TestAggregate(test, true, passed, failed, notTaken, inconsistent, any, result));
         }
         return aggregates;
     }
