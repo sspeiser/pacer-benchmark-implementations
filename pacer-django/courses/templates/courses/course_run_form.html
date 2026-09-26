@@ -11,6 +11,7 @@
 <section>
     <h1>{{ heading }}</h1>
 
+    {% if ctx.is_instructor %}
     <form method="post">
         {% csrf_token %}
         {{ form.as_table }}
@@ -19,6 +20,9 @@
             <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Back to Course runs</a>
         </p>
     </form>
+    {% else %}
+    <div class="alert alert-error">Only instructors can change enrollments.</div>
+    {% endif %}
 </section>
 
 {% endblock %}

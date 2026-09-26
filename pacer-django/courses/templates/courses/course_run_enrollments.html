@@ -16,6 +16,7 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn">Back to course run</a>
     </p>
 
+    {% if ctx.is_instructor %}
     <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}" class="enroll-form">
         {% csrf_token %}
         <label>
@@ -28,12 +29,17 @@
         </label>
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
+    {% else %}
+    <div class="alert alert-error">Only instructors can change enrollments.</div>
+    {% endif %}
 
     <table>
         <thead>
             <tr>
                 <th>Participant</th>
+                {% if ctx.is_instructor %}
                 <th>Actions</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -43,6 +49,7 @@
                     <strong>{{ enrollment.user.username }}</strong>
                     <span class="muted small">{{ enrollment.user.email }}</span>
                 </td>
+                {% if ctx.is_instructor %}
                 <td>
                     <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id enrollment.id %}" class="inline">
                         {% csrf_token %}
@@ -60,10 +67,11 @@
                     </form>
                     {% endif %}
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
             <tr>
-                <td colspan="2" class="muted">No participants enrolled in this course run yet.</td>
+                <td colspan="{% if ctx.is_instructor %}2{% else %}1{% endif %}" class="muted">No participants enrolled in this course run yet.</td>
             </tr>
             {% endfor %}
         </tbody>
