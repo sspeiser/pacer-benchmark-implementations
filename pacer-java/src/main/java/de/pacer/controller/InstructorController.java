@@ -425,6 +425,39 @@ public class InstructorController {
         return "courses/course_run_overview";
     }
 
+    // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/student/{userId}")
+    @Transactional(readOnly = true)
+    public String studentDetail(
+            @PathVariable String slug,
+            @PathVariable Long userId,
+            @AuthenticationPrincipal UserDetails principal,
+            Model model) {
+        User currentUser = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(currentUser, course);
+        requireInstructor(ctx);
+
+        User studentUser = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Verify the user is a participant of this course.
+        de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(studentUser, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String pace = cu.getPace();
+
+        ProgressService.StudentDetailData detail = progressService.getStudentDetailData(course, studentUser, pace);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("detail", detail);
+        model.addAttribute("currentUser", currentUser);
+        return "courses/student_detail";
+    }
+
     private static String safeCsv(String s) {
         if (s == null) return "";
         if (s.contains(",") || s.contains("\"") || s.contains("\n")) {
