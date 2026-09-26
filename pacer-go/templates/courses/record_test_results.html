@@ -5,18 +5,48 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$courseTests := index .Data "CourseTests"}}
+{{$walkInCandidates := index .Data "WalkInCandidates"}}
+{{$slug := .Course.Slug}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
 
+{{if .Flash}}
+<div class="messages">
+{{range .Flash}}
+<div class="alert alert-{{.Type}}">{{.Message}}</div>
+{{end}}
+</div>
+{{end}}
+
 <p>
-    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
+    <a href="/courses/{{$slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+<form method="post" action="/courses/{{$slug}}/instructor/test-dates/{{$testDate.ID}}/add-walk-in/">
+    <div style="margin-bottom:1rem;">
+        <label for="walkin_user_id"><strong>Add participant</strong></label>
+        <select name="walkin_user_id" id="walkin_user_id" onchange="updateWalkInTestDefault()" required>
+            <option value="">-- Select participant --</option>
+            {{range $walkInCandidates}}
+            <option value="{{.ID}}" data-default-test-id="{{if .DefaultTest}}{{.DefaultTest.ID}}{{end}}">{{.Username}}</option>
+            {{end}}
+        </select>
+        <select name="walkin_test_id" id="walkin_test_id">
+            <option value="">-- Select test --</option>
+            {{range $courseTests}}
+            <option value="{{.ID}}">{{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </div>
+</form>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{$slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
         <thead>
             <tr>
@@ -26,20 +56,23 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$currentTestID := .Reg.TestID}}
+        {{$changeAction := printf "/courses/%s/instructor/test-dates/%d/change-test/" $slug $testDate.ID}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
+                <strong>{{.User.Username}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{else}}selected{{end}}>No</option>
                     <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
@@ -58,6 +91,14 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <select id="change_test_select_{{$regID}}" style="width:auto;">
+                    {{range $courseTests}}
+                    <option value="{{.ID}}" {{if eq .ID $currentTestID}}selected{{end}}>{{.Title}}</option>
+                    {{end}}
+                </select>
+                <button type="button" id="change_test_btn_{{$regID}}" class="btn-primary">Change test</button>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -69,6 +110,56 @@
 {{end}}
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">&larr; Course Runs</a>
 </div>
+
+<script>
+function updateWalkInTestDefault() {
+    var userSelect = document.getElementById('walkin_user_id');
+    var testSelect = document.getElementById('walkin_test_id');
+    if (!userSelect || !testSelect) return;
+    var selectedOption = userSelect.options[userSelect.selectedIndex];
+    if (!selectedOption) return;
+    var defaultTestId = selectedOption.getAttribute('data-default-test-id');
+    if (defaultTestId) {
+        testSelect.value = defaultTestId;
+    } else {
+        testSelect.value = '';
+    }
+}
+
+var changeBaseUrl = '/courses/{{$slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/';
+
+function submitChangeTest(regId, testId) {
+    var f = document.createElement('form');
+    f.method = 'POST';
+    f.action = changeBaseUrl;
+    var r = document.createElement('input');
+    r.type = 'hidden';
+    r.name = 'change_reg_id';
+    r.value = regId;
+    f.appendChild(r);
+    var t = document.createElement('input');
+    t.type = 'hidden';
+    t.name = 'change_test_id';
+    t.value = testId;
+    f.appendChild(t);
+    document.body.appendChild(f);
+    f.submit();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var btns = document.querySelectorAll('[id^="change_test_btn_"]');
+    for (var i = 0; i < btns.length; i++) {
+        (function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = btn.id.replace('change_test_btn_', '');
+                var selectEl = document.getElementById('change_test_select_' + regId);
+                if (!selectEl) return;
+                submitChangeTest(regId, selectEl.value);
+            });
+        })(btns[i]);
+    }
+});
+</script>
 {{end}}
