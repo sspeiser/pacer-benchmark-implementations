@@ -96,6 +96,24 @@ public class CourseController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    /**
+     * Active runs the signed-in user is the assigned instructor of, for the
+     * instructor menu. Only meaningful on course pages (which have a slug).
+     */
+    @ModelAttribute("instructorRuns")
+    public List<CourseRun> instructorRuns(@PathVariable(required = false) String slug,
+                                          @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null || slug == null) {
+            return List.of();
+        }
+        User user = userRepository.findByEmail(principal.getUsername()).orElse(null);
+        Course course = courseRepository.findBySlug(slug).orElse(null);
+        if (user == null || course == null) {
+            return List.of();
+        }
+        return courseRunRepository.findActiveInstructorRuns(course, user.getId());
+    }
+
     // =========================================================================
     // Course list
     // =========================================================================

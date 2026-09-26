@@ -20,6 +20,6 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
 
-    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun")
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun ORDER BY e.sequence")
     List<CourseRunEnrollment> findByCourseRunWithUser(@Param("courseRun") CourseRun courseRun);
 }
