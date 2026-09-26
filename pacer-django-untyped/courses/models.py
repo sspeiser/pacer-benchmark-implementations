@@ -393,6 +393,21 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    STUDY_PROGRAM_CHOICES = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVEL_CHOICES = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
@@ -413,6 +428,44 @@ class CourseRun(models.Model):
     test_date_count = models.IntegerField(
         default=6,
         help_text="Number of test dates in this course run (default: 6)",
+    )
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester identifier, e.g., 2026-WS",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=STUDY_PROGRAM_CHOICES,
+        blank=True,
+        null=True,
+        help_text="Study program (BIF, BWI)",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=COURSE_LEVEL_CHOICES,
+        blank=True,
+        null=True,
+        help_text="Course level (PRO-1, PRO-2)",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="instructed_runs",
+        help_text="Assigned instructor for this run",
+    )
+
+    # Status
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Run status: Active, Completed, or Demo",
     )
 
     # Enrollment settings
