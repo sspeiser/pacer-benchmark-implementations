@@ -1,0 +1,70 @@
+{{define "courses/test_dates_page.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Test Dates – {{index .Data "Run".Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$testDates := index .Data "TestDates"}}
+
+<div class="page-header">
+    <h1>Test Dates</h1>
+    <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+</div>
+
+{{with .Flash}}<div class="alert alert-{{.Type}}">{{.Message}}</div>{{end}}
+
+<div class="card mb">
+    <h3>{{$run.Title}}</h3>
+    <p class="muted">{{formatDate $run.StartDate}} – {{formatDate $run.EndDate}}</p>
+    <p>
+        {{if $run.Semester}}
+        Semester: {{$run.Semester}} · 
+        {{end}}
+        Test Dates: {{len $testDates}} of {{$run.TestDateCount}} planned
+    </p>
+
+    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:0.5rem;">
+        {{if or (not $run.InstructorID) (not $run.StudyProgram) (not $run.CourseLevel)}}
+        ⚠️ Identity incomplete. <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit">Edit</a> to complete.
+        {{end}}
+    </div>
+
+    <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates/" class="btn-primary">Add Test Dates</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn-secondary">View Schedule</a>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit" class="btn">Edit Run Details</a>
+    </div>
+
+    {{if not $testDates}}
+    <p class="alert alert-info">No test dates created yet.</p>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $testDates}}
+        <tr>
+            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+            <td>{{.RegistrationCount}}</td>
+            <td>
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record Results</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Back to Course Runs</a>
+</div>
+{{end}}

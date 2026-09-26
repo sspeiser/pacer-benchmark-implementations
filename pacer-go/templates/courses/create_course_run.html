@@ -1,0 +1,87 @@
+{{define "courses/create_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Create Course Run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Create Course Run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Back to Course Runs</a>
+</div>
+
+{{with .Flash}}<div class="alert alert-{{.Type}}">{{.Message}}</div>{{end}}
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/new" class="form-grid">
+    <details open>
+        <summary><strong>Basic Information</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="title">Title (required)</label>
+                <input type="text" name="title" id="title" required placeholder="e.g. Fall 2025">
+            </div>
+        </fieldset>
+    </details>
+
+    <details open>
+        <summary><strong>Dates</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="start_date">Start Date (required)</label>
+                <input type="date" name="start_date" id="start_date" required>
+            </div>
+            <div class="form-row">
+                <label for="end_date">End Date (required)</label>
+                <input type="date" name="end_date" id="end_date" required>
+            </div>
+        </fieldset>
+    </details>
+
+    <details open>
+        <summary><strong>Semester &amp; Identity</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="semester">Semester (format: YYYY-SS or YYYY-WS, optional unless non-demo)</label>
+                <input type="text" name="semester" id="semester" placeholder="e.g. 2025-WS">
+            </div>
+            <div class="form-row">
+                <label for="study_program">Study Program</label>
+                <input type="text" name="study_program" id="study_program" placeholder="e.g. Software Engineering">
+            </div>
+            <div class="form-row">
+                <label for="course_level">Course Level</label>
+                <input type="text" name="course_level" id="course_level" placeholder="e.g. Bachelor, Master, PhD">
+            </div>
+        </fieldset>
+    </details>
+
+    <details open>
+        <summary><strong>Instructor &amp; Status</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="instructor_id">Instructor</label>
+                <select name="instructor_id" id="instructor_id">
+                    <option value="">None</option>
+                    {{$run := index .Data "Run"}}
+                    {{$instructors := index .Data "Instructors"}}
+                    {{range $instructors}}
+                    <option value="{{.ID}}"{{if and $run.InstructorID (eq .ID $run.InstructorID)}} selected{{end}}>
+                        {{if .LastName}}{{.LastName}}, {{.FirstName}}{{else if .FirstName}}{{.FirstName}}{{else}}{{.Username}}{{end}}
+                    </option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="form-row">
+                <label for="status">Status</label>
+                <select name="status" id="status">
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="demo">Demo</option>
+                </select>
+            </div>
+        </fieldset>
+    </details>
+
+    <button type="submit" class="btn-primary mt">Create Course Run</button>
+</form>
+{{end}}

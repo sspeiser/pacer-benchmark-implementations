@@ -1,0 +1,92 @@
+{{define "courses/edit_course_run.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Edit Course Run – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Edit Course Run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Back to Course Runs</a>
+</div>
+
+{{with .Flash}}<div class="alert alert-{{.Type}}">{{.Message}}</div>{{end}}
+
+{{$run := index .Data "Run"}}
+
+{{if $run.NeedsReview}}
+<div class="alert alert-warning">⚠️ This course run needs review: identity information is incomplete.</div>
+{{end}}
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/edit" class="form-grid">
+    <details open>
+        <summary><strong>Basic Information</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="title">Title (required)</label>
+                <input type="text" name="title" id="title" required value="{{$run.Title}}" placeholder="e.g. Fall 2025">
+            </div>
+        </fieldset>
+    </details>
+
+    <details open>
+        <summary><strong>Dates</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="start_date">Start Date (required)</label>
+                <input type="date" name="start_date" id="start_date" required value="{{$run.StartDate}}">
+            </div>
+            <div class="form-row">
+                <label for="end_date">End Date (required)</label>
+                <input type="date" name="end_date" id="end_date" required value="{{$run.EndDate}}">
+            </div>
+        </fieldset>
+    </details>
+
+    <details open>
+        <summary><strong>Semester &amp; Identity</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="semester">Semester (format: YYYY-SS or YYYY-WS, optional if Demo)</label>
+                <input type="text" name="semester" id="semester" value="{{with $run.Semester}}{{.}}{{end}}" placeholder="e.g. 2025-WS">
+            </div>
+            <div class="form-row">
+                <label for="study_program">Study Program</label>
+                <input type="text" name="study_program" id="study_program" value="{{with $run.StudyProgram}}{{.}}{{end}}" placeholder="e.g. Software Engineering">
+            </div>
+            <div class="form-row">
+                <label for="course_level">Course Level</label>
+                <input type="text" name="course_level" id="course_level" value="{{with $run.CourseLevel}}{{.}}{{end}}" placeholder="e.g. Bachelor, Master, PhD">
+            </div>
+        </fieldset>
+    </details>
+
+    <details open>
+        <summary><strong>Instructor &amp; Status</strong></summary>
+        <fieldset style="padding:1rem;border:none;margin-top:0.5rem;">
+            <div class="form-row">
+                <label for="instructor_id">Instructor</label>
+                {{$instructors := index .Data "Instructors"}}
+                <select name="instructor_id" id="instructor_id">
+                    <option value=""{{if not $run.InstructorID}} selected{{end}}>None</option>
+                    {{range $instructors}}
+                    <option value="{{.ID}}"{{if and $run.InstructorID (eq .ID $run.InstructorID)}} selected{{end}}>
+                        {{if .LastName}}{{.LastName}}, {{.FirstName}}{{else if .FirstName}}{{.FirstName}}{{else}}{{.Username}}{{end}}
+                    </option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="form-row">
+                <label for="status">Status</label>
+                <select name="status" id="status">
+                    <option value="active"{{if eq $run.Status "active"}} selected{{end}}>Active</option>
+                    <option value="completed"{{if eq $run.Status "completed"}} selected{{end}}>Completed</option>
+                    <option value="demo"{{if eq $run.Status "demo"}} selected{{end}}>Demo</option>
+                </select>
+            </div>
+        </fieldset>
+    </details>
+
+    <button type="submit" class="btn-primary mt">Update Course Run</button>
+</form>
+{{end}}

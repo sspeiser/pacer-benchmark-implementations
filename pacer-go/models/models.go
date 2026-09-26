@@ -151,6 +151,46 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity attributes
+	Semester     *string `db:"semester"`
+	StudyProgram *string `db:"study_program"`
+	CourseLevel  *string `db:"course_level"`
+	InstructorID *int64  `db:"instructor_id"`
+	Instructor   *User   // Populated on join
+	Status       string  `db:"status"` // "active", "completed", "demo"
+}
+
+// NeedsReview returns true if any of instructor, study_program, or course_level is unset.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.InstructorID == nil || cr.StudyProgram == nil || cr.CourseLevel == nil
+}
+
+// StatusLabel returns the display label for the status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// StatusBadgeClass returns the CSS class for the status badge.
+func (cr *CourseRun) StatusBadgeClass() string {
+	switch cr.Status {
+	case "active":
+		return "status-active"
+	case "completed":
+		return "status-completed"
+	case "demo":
+		return "status-demo"
+	default:
+		return "status-grey"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

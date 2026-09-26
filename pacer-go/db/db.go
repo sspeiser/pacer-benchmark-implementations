@@ -34,6 +34,9 @@ func Open(path string) (*sql.DB, error) {
 	// Run migration from points to percentage if needed.
 	migrateTestResults(database)
 
+	// Run migration for course_runs identity attributes if needed.
+	migrateCourseRunsIdentity(database)
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -137,4 +140,66 @@ func migrateTestResults(db *sql.DB) {
 
 	log.Printf("Migration complete: %d rows converted, %d unconvertible (unknown scale), %d out-of-range",
 		converted, warnedUnconvertible, warnedOutOfRange)
+}
+
+// migrateCourseRunsIdentity adds identity columns to course_runs and sets status.
+// It is idempotent — safe to run against a database that has already been migrated.
+func migrateCourseRunsIdentity(db *sql.DB) {
+	// Check whether migration is needed: if `semester` column exists, we are done.
+	var semesterExists bool
+	err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&semesterExists)
+	if err != nil {
+		log.Printf("WARN: failed to inspect course_runs schema: %v", err)
+		return
+	}
+	if semesterExists {
+		return // already migrated
+	}
+
+	log.Println("Migrating course_runs: adding identity columns")
+
+	// Add new columns one by one (each idempotent via ALTER TABLE only if not exists)
+	columns := []string{
+		"ALTER TABLE course_runs ADD COLUMN semester TEXT",
+		"ALTER TABLE course_runs ADD COLUMN study_program TEXT",
+		"ALTER TABLE course_runs ADD COLUMN course_level TEXT",
+		"ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)",
+		"ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
+	}
+
+	for _, stmt := range columns {
+		// Check if column exists first
+		colName := ""
+		switch {
+		case stmt == columns[0]:
+			colName = "semester"
+		case stmt == columns[1]:
+			colName = "study_program"
+		case stmt == columns[2]:
+			colName = "course_level"
+		case stmt == columns[3]:
+			colName = "instructor_id"
+		case stmt == columns[4]:
+			colName = "status"
+		}
+
+		exists := false
+		err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = ?`, colName).Scan(&exists)
+		if err == nil && !exists {
+			_, err = db.Exec(stmt)
+			if err != nil {
+				log.Printf("ERROR: could not add column %s: %v", colName, err)
+				return
+			}
+		}
+	}
+
+	// Set status for existing runs based on end_date
+	_, err = db.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE status IN ('active', '') AND end_date < date('now')`)
+	if err != nil {
+		log.Printf("ERROR: could not update course_runs status: %v", err)
+	}
+
 }
