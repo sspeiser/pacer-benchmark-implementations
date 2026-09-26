@@ -400,12 +400,73 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Identity attributes - what makes one run distinguishable from another:
+    - semester: academic semester in YYYY-SS or YYYY-WS format
+    - study_program: BIF or BWI
+    - course_level: PRO-1 or PRO-2
+    - instructor: assigned staff/instructor for this run
+    - status: Active, Completed, or Demo
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    STUDY_PROGRAM_CHOICES = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVEL_CHOICES = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester in format YYYY-SS or YYYY-WS (e.g. 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=STUDY_PROGRAM_CHOICES,
+        help_text="Study program for this course run",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=COURSE_LEVEL_CHOICES,
+        help_text="Course level for this course run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_course_runs",
+        help_text="Assigned instructor for this run",
+    )
+
+    # Status
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of the course run",
+    )
+
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -438,6 +499,20 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def needs_review(self) -> bool:
+        """
+        Check if the run is missing any key identity attributes.
+        
+        A run needs review when any of instructor, study_program, or
+        course_level is unset.
+        """
+        return not all([
+            self.instructor_id is not None,
+            self.study_program is not None,
+            self.course_level is not None,
+        ])
 
     def generate_test_dates(
         self,

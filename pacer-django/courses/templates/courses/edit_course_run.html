@@ -1,0 +1,25 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h2>Edit course run</h2>
+
+<form method="post">
+    {% csrf_token %}
+    
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">
+        {% for error in form.non_field_errors %}
+        <p>{{ error }}</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <table>
+        {{ form.as_table }}
+    </table>
+    
+    <button type="submit" class="btn btn-primary">Save course run</button>
+</form>
+
+{% endblock %}
