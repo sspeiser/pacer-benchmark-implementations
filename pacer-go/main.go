@@ -30,6 +30,11 @@ func main() {
 	}
 	defer database.Close()
 
+	// Run migrations (idempotent)
+	if err := db.RunMigrations(database); err != nil {
+		log.Fatalf("migrations: %v", err)
+	}
+
 	// Templates
 	tmpl, err := parseTemplates()
 	if err != nil {
@@ -303,6 +308,12 @@ func parseTemplates() (*template.Template, error) {
 				return 0
 			}
 			return *i
+		},
+		"derefFloat64Ptr": func(f *float64) float64 {
+			if f == nil {
+				return 0
+			}
+			return *f
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
