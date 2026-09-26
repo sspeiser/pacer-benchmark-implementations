@@ -1,0 +1,24 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<section>
+    <h1>{{ heading }}</h1>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_table }}
+        <p>
+            <button type="submit" class="btn-primary">Save</button>
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Back to Course runs</a>
+        </p>
+    </form>
+</section>
+
+{% endblock %}

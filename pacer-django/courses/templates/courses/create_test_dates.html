@@ -2,14 +2,25 @@
 
 {% block course_content %}
 
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
 <section>
-    <h2>Test dates</h2>
+    <h1>Create test dates</h1>
+    <p class="muted">Generate test dates for {{ course_run.title }}.</p>
+
     <form method="post">
         {% csrf_token %}
         <table>
             {{ form.as_table }}
         </table>
-        <button type="submit" class="btn btn-primary">Save Test Dates</button>
+        <p>
+            <button type="submit" class="btn-primary">Create test dates</button>
+            <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn">Back to Test dates</a>
+        </p>
     </form>
 </section>
 

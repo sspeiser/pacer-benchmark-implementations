@@ -199,3 +199,15 @@ body.sidebar-collapsed .app-sidebar { display: none; }
     body.sidebar-open .app-sidebar { transform: translateX(0); }
     .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Course run status badges */
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-completed { background: #dcfce7; color: var(--success); }
+.status.status-demo { background: #fef3c7; color: var(--warning); }
+
+/* Unset identity attributes on a course run */
+.needs-review { color: var(--warning); font-style: italic; }
+
+/* Filter rows (list page controls) */
+.filters { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
+.filters label { display: inline-flex; align-items: center; gap: 0.4rem; }
