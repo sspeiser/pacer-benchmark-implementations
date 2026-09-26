@@ -471,7 +471,7 @@ def course_run_overview(
 ):
     """
     A run's own overview: exactly the participants enrolled in this run,
-    with the same per-participant figures the course-wide overview shows.
+    with per-participant figures derived from their whole history.
 
     Supports CSV export via ?format=csv query parameter.
     """
@@ -483,6 +483,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+    summary = calc.get_next_test_summary(course_run)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -500,13 +501,17 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            open_val = p.open_failures if p.open_failures is not None else ""
+            days_val = p.days_since_last_attended if p.days_since_last_attended is not None else ""
+            ahead_val = "✓" if p.has_future_registration else ""
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -518,8 +523,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                open_val,
+                days_val,
+                ahead_val,
                 p.status.label,
             ])
 
@@ -540,6 +546,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "summary": summary,
             "stats": {
                 "total": total,
                 "green": green_count,
