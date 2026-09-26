@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +790,27 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
+        results_to_save = []
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
+            percentage = None
+            if percentage_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    val = float(percentage_str)
+                    if val < 0 or val > 100:
+                        errors.append(
+                            f"Score for {reg.user.get_full_name() or reg.user.username} "
+                            f"must be between 0 and 100 (got {val})."
+                        )
+                        continue
+                    percentage = val
 
             passed = None
             if passed_str == "true":
@@ -808,14 +818,41 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            results_to_save.append(
+                TestResult(
+                    test_registration=reg,
+                    attended=attended,
+                    percentage=percentage,
+                    passed=passed,
+                    notes=notes,
+                    recorded_by=request.user,
+                )
+            )
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
+        for result in results_to_save:
             TestResult.objects.update_or_create(
-                test_registration=reg,
+                test_registration=result.test_registration,
                 defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
+                    "attended": result.attended,
+                    "percentage": result.percentage,
+                    "passed": result.passed,
+                    "notes": result.notes,
+                    "recorded_by": result.recorded_by,
                 },
             )
 
