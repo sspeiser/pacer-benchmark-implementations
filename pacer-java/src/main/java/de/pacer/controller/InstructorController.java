@@ -460,17 +460,37 @@ public class InstructorController {
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
 
         response.setContentType("text/csv");
-        String filename = "testdate_" + id + "_registrations.csv";
+        String filename = "testdate_" + id + "_results.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score,Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
-                    reg.getUser().getDisplayName(),
-                    reg.getUser().getEmail(),
-                    reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            boolean attended = result != null ? result.isAttended() : false;
+            Double score = result != null ? result.getPercentage() : null;
+            Boolean passed = result != null ? result.getPassed() : null;
+            String notes = result != null ? result.getNotes() : "";
+            if (score != null) {
+                writer.printf("%s,%s,%s,%s,%s,%.2f,%s,%s%n",
+                        reg.getUser().getDisplayName(),
+                        reg.getUser().getEmail(),
+                        reg.getTest().getTitle(),
+                        reg.getRegisteredAt().format(fmt),
+                        attended ? "Yes" : "No",
+                        score,
+                        passed != null ? (passed ? "Passed" : "Failed") : "",
+                        notes);
+            } else {
+                writer.printf("%s,%s,%s,%s,%s,,%s,%s%n",
+                        reg.getUser().getDisplayName(),
+                        reg.getUser().getEmail(),
+                        reg.getTest().getTitle(),
+                        reg.getRegisteredAt().format(fmt),
+                        attended ? "Yes" : "No",
+                        passed != null ? (passed ? "Passed" : "Failed") : "",
+                        notes);
+            }
         }
     }
 
@@ -535,11 +555,25 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
+            String pointsStr = params.get(prefix + "percentage");
             if (pointsStr != null && !pointsStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double value = Double.parseDouble(pointsStr.trim());
+                    // Validate 0-100 range
+                    if (value < 0 || value > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score must be between 0 and 100. Input '" + pointsStr.trim() + "' for registration of "
+                                        + reg.getUser().getDisplayName() + " was rejected.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setPercentage(value);
+                } catch (NumberFormatException ignored) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Invalid score format for registration of " + reg.getUser().getDisplayName() + ".");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            } else {
+                // If blank, preserve existing or set null
             }
 
             String passedStr = params.get(prefix + "passed");
