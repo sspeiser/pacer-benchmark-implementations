@@ -15,6 +15,8 @@
                class="btn">Back to course run</a>
         </div>
 
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-info">Only instructors can change enrollments.</div>
+
         <h2 class="mt">Enrolled participants</h2>
         <div th:if="${enrolled.isEmpty()}" class="muted mb">No participants enrolled in this run yet.</div>
         <table th:unless="${enrolled.isEmpty()}" class="mb">
@@ -23,7 +25,7 @@
                     <th>Name</th>
                     <th>Email</th>
                     <th>Enrolled</th>
-                    <th>Actions</th>
+                    <th th:if="${ctx.canInstruct()}">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -31,7 +33,7 @@
                     <td th:text="${row.enrollment.user.displayName}">–</td>
                     <td th:text="${row.enrollment.user.email}">–</td>
                     <td th:text="${#temporals.format(row.enrollment.enrolledAt, 'dd.MM.yyyy')}">–</td>
-                    <td>
+                    <td th:if="${ctx.canInstruct()}">
                         <form th:action="@{/courses/{slug}/instructor/courseruns/{runId}/enrollments/{courseUserId}/remove/(slug=${course.slug},runId=${run.id},courseUserId=${row.courseUser.id})}"
                               method="post" style="display:inline;">
                             <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Remove from run</button>
@@ -51,9 +53,9 @@
             </tbody>
         </table>
 
-        <h2 class="mt">Enroll participant</h2>
-        <div th:if="${candidates.isEmpty()}" class="muted">All course participants are already enrolled in this run.</div>
-        <form th:if="${!candidates.isEmpty()}"
+        <h2 class="mt" th:if="${ctx.canInstruct()}">Enroll participant</h2>
+        <div th:if="${ctx.canInstruct() and candidates.isEmpty()}" class="muted">All course participants are already enrolled in this run.</div>
+        <form th:if="${ctx.canInstruct() and !candidates.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/(slug=${course.slug},id=${run.id})}"
               method="post" class="flex mb" style="gap:1rem; align-items:flex-end; flex-wrap:wrap;">
             <div class="field">

@@ -772,7 +772,9 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
 
         CourseRun run = loadRunForCourse(id, course);
 
@@ -818,6 +820,16 @@ public class InstructorController {
     public record EnrolledRow(CourseRunEnrollment enrollment, CourseUser courseUser,
                               List<CourseRun> moveCandidates) {}
 
+    /** Refuses a mutating attempt by someone who cannot instruct, redirecting back
+     *  to the enrollments page with the explanation. */
+    private String refuseNonInstructor(CourseContext ctx, String slug, Long runId, RedirectAttributes redirectAttributes) {
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + runId + "/enrollments";
+        }
+        return null;
+    }
+
     @PostMapping("/courseruns/{id}/enrollments")
     @Transactional
     public String enrollInRun(@PathVariable String slug,
@@ -828,7 +840,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+        String refused = refuseNonInstructor(ctx, slug, id, redirectAttributes);
+        if (refused != null) return refused;
 
         CourseRun run = loadRunForCourse(id, course);
         CourseUser target = courseUserRepository.findById(courseUserId)
@@ -859,7 +875,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+        String refused = refuseNonInstructor(ctx, slug, id, redirectAttributes);
+        if (refused != null) return refused;
 
         CourseRun run = loadRunForCourse(id, course);
         CourseUser target = courseUserRepository.findById(courseUserId)
@@ -884,7 +904,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+        String refused = refuseNonInstructor(ctx, slug, id, redirectAttributes);
+        if (refused != null) return refused;
 
         CourseRun run = loadRunForCourse(id, course);
         CourseRun target = courseRunRepository.findWithCourseById(targetRunId)
