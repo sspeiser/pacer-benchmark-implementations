@@ -18,7 +18,16 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    /** Primary score field: percentage (0-100). */
+    @Column(nullable = true)
+    private Double percentage;
+
+    /** 
+     * Legacy column kept for migration compatibility. Hibernate manages both columns until the
+     * old data has been fully converted and no new writes touch 'points'. After migration, all
+     * scores are read/written via 'percentage'.
+     */
+    @Column(nullable = true)
     private Integer points;
 
     @Column
@@ -45,7 +54,15 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
+
+    /** Legacy accessor — only used by migration code. */
+    @Deprecated
     public Integer getPoints() { return points; }
+
+    /** Legacy accessor — only used by migration code. */
+    @Deprecated
     public void setPoints(Integer points) { this.points = points; }
 
     public Boolean getPassed() { return passed; }
