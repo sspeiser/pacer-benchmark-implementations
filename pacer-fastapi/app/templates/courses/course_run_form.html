@@ -1,0 +1,120 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ 'Edit course run' if course_run else 'Create course run' }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{{ 'Edit course run' if course_run else 'Create course run' }}</h1>
+
+{% if errors and 'semester' in errors %}
+  <div class="alert alert-error">{{ errors.semester }}</div>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" required
+           value="{{ title if title is defined else (course_run.title if course_run else '') }}">
+  </div>
+
+  <div class="field">
+    <label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester"
+           placeholder="e.g. 2026-WS or 2026-SS"
+           value="{{ semester if semester is defined else (course_run.semester if course_run else '') }}">
+    <p class="small muted">Format: YYYY-SS or YYYY-WS (e.g. 2026-WS). Exempt for Demo runs.</p>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="study_program">Study program</label>
+      <select id="study_program" name="study_program">
+        <option value="">— None —</option>
+        {% for sp in study_programs %}
+          <option value="{{ sp }}"
+            {% if (study_program is defined and study_program == sp) or
+                  (course_run and course_run.study_program == sp) %}selected{% endif %}>
+            {{ sp }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="course_level">Course level</label>
+      <select id="course_level" name="course_level">
+        <option value="">— None —</option>
+        {% for cl in course_levels %}
+          <option value="{{ cl }}"
+            {% if (course_level is defined and course_level == cl) or
+                  (course_run and course_run.course_level == cl) %}selected{% endif %}>
+            {{ cl }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="instructor">Instructor</label>
+    <select id="instructor" name="instructor">
+      <option value="">— None —</option>
+      {% for inst in instructors %}
+        <option value="{{ inst.id }}"
+          {% if (instructor is defined and instructor == inst.id) or
+                (course_run and course_run.instructor_id == inst.id) %}selected{% endif %}>
+          {{ inst.username }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="active"
+        {% if (status is defined and status == 'active') or
+              (course_run and course_run.status == 'active') %}selected{% endif %}>Active</option>
+      <option value="completed"
+        {% if (status is defined and status == 'completed') or
+              (course_run and course_run.status == 'completed') %}selected{% endif %}>Completed</option>
+      <option value="demo"
+        {% if (status is defined and status == 'demo') or
+              (course_run and course_run.status == 'demo') %}selected{% endif %}>Demo</option>
+    </select>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="start_date">Start date</label>
+      <input type="date" id="start_date" name="start_date" required
+             value="{{ start_date if start_date is defined else (course_run.start_date.isoformat() if course_run else '') }}">
+    </div>
+
+    <div class="field">
+      <label for="end_date">End date</label>
+      <input type="date" id="end_date" name="end_date" required
+             value="{{ end_date if end_date is defined else (course_run.end_date.isoformat() if course_run else '') }}">
+    </div>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" min="1" max="52"
+             value="{{ weeks if weeks is defined else (course_run.weeks if course_run else 12) }}">
+    </div>
+
+    <div class="field">
+      <label for="test_date_count">Test date count</label>
+      <input type="number" id="test_date_count" name="test_date_count" min="0" max="50"
+             value="{{ course_run.test_date_count if course_run else 6 }}">
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary">{{ 'Save changes' if course_run else 'Create course run' }}</button>
+</form>
+
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+{% endblock %}

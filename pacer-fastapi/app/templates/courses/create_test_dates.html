@@ -28,7 +28,7 @@
           <td>
             <div class="flex">
               <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">CSV</a>
-              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
+              <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Results</a>
             </div>
           </td>
         </tr>
@@ -67,9 +67,9 @@
     <div class="field">
       <label>Skip dates (optional, format: YYYY-MM-DD)</label>
       <div class="grid grid-2" style="gap:0.5rem">
-        <input type="date" name="skip_date_1" placeholder="Skip date 1">
-        <input type="date" name="skip_date_2" placeholder="Skip date 2">
-        <input type="date" name="skip_date_3" placeholder="Skip date 3">
+        <input type="date" id="skip_date_1" name="skip_date_1" placeholder="Skip date 1">
+        <input type="date" id="skip_date_2" name="skip_date_2" placeholder="Skip date 2">
+        <input type="date" id="skip_date_3" name="skip_date_3" placeholder="Skip date 3">
       </div>
     </div>
 
@@ -84,5 +84,5 @@
   </form>
 </div>
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
+<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}
