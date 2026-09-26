@@ -11,7 +11,7 @@
       <p class="muted small">Test: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
-  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ test_date.course_run.id }}/testdates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
 {% if registrations %}

@@ -1,0 +1,99 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Create course run – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Create course run</h1>
+
+<form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/" class="form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  {% if messages %}
+    {% for msg in messages %}
+      <div class="alert alert-{{ msg.type }}">{{ msg.message }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Title -->
+  <div class="form-group">
+    <label for="title">Title</label>
+    <input type="text" id="title" name="title" required placeholder="e.g. Python Basics Summer" value="{{ request.form.get('title', '') }}">
+  </div>
+
+  <!-- Semester -->
+  <div class="form-group">
+    <label for="semester">Semester</label>
+    <input type="text" id="semester" name="semester" placeholder="e.g. 2026-WS" value="{{ request.form.get('semester', '') }}">
+    <span class="help-text">Format: YYYY-SS or YYYY-WS (optional for Demo status)</span>
+  </div>
+
+  <!-- Study program -->
+  <div class="form-group">
+    <label for="study_program">Study program</label>
+    <select id="study_program" name="study_program">
+      <option value="">— not set —</option>
+      {% for sp in study_programs %}
+        <option value="{{ sp }}" {% if request.form.get('study_program') == sp %}selected{% endif %}>{{ sp }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Course level -->
+  <div class="form-group">
+    <label for="course_level">Course level</label>
+    <select id="course_level" name="course_level">
+      <option value="">— not set —</option>
+      {% for cl in course_levels %}
+        <option value="{{ cl }}" {% if request.form.get('course_level') == cl %}selected{% endif %}>{{ cl }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Instructor -->
+  <div class="form-group">
+    <label for="instructor">Instructor</label>
+    <select id="instructor" name="instructor">
+      <option value="">— not assigned —</option>
+      {% for u in candidates %}
+        <option value="{{ u.username }}" {% if request.form.get('instructor') == u.username %}selected{% endif %}>{{ u.full_name or u.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <!-- Status -->
+  <div class="form-group">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="active" selected>Active</option>
+      <option value="completed">Completed</option>
+      <option value="demo">Demo</option>
+    </select>
+  </div>
+
+  <!-- Start date -->
+  <div class="form-group">
+    <label for="start_date">Start date</label>
+    <input type="date" id="start_date" name="start_date" required value="{{ request.form.get('start_date', '') }}">
+  </div>
+
+  <!-- End date -->
+  <div class="form-group">
+    <label for="end_date">End date</label>
+    <input type="date" id="end_date" name="end_date" required value="{{ request.form.get('end_date', '') }}">
+  </div>
+
+  <!-- Weeks -->
+  <div class="form-group">
+    <label for="weeks">Weeks</label>
+    <input type="number" id="weeks" name="weeks" value="{{ request.form.get('weeks', '12') }}" min="1">
+  </div>
+
+  <!-- Test date count -->
+  <div class="form-group">
+    <label for="test_date_count">Test dates</label>
+    <input type="number" id="test_date_count" name="test_date_count" value="{{ request.form.get('test_date_count', '6') }}" min="0">
+  </div>
+
+  <button class="btn btn-primary">Create</button>
+</form>
+{% endblock %}
