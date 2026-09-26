@@ -339,6 +339,10 @@ class Test(models.Model):
         related_name="tests_after",
         help_text="Unit that must be completed before taking this test",
     )
+    max_points = models.PositiveIntegerField(
+        default=100,
+        help_text="Maximum points for this test (used to calculate percentages)",
+    )
 
     class Meta:
         db_table = "tests"
@@ -687,7 +691,10 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    points = models.FloatField(
+        null=True, blank=True,
+        help_text="Score as a percentage (0-100)",
+    )
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)

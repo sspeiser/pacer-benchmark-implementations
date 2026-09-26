@@ -1,0 +1,100 @@
+# Example course template for testing
+# This is used to verify the import functionality
+
+course:
+  title: "Grundlagen der Programmierung"
+  slug: "grundlagen-der-programmierung"
+  description: "Eine Einführung in die Grundlagen der Programmierung"
+
+units:
+  - running_number: 1
+    title: "Einführung und Setup"
+    learning_goals:
+      - description: "Die Entwicklungs-Umgebung einrichten können"
+        display_order: 0
+      - description: "Grundlegende Python-Syntax verstehen"
+        display_order: 1
+      - description: "Einfache Programme schreiben können"
+        display_order: 2
+    materials:
+      - title: "Python-Dokumentation"
+        link: "https://docs.python.org/3/"
+        category: "REQUIRED"
+        material_type: "ARTICLE"
+        skill_level: "BASIC"
+      - title: "Installationsvideo"
+        link: "https://example.com/install-video"
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+      - title: "Übungsheft"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "WORKBOOK"
+        skill_level: "BASIC"
+      - title: "IDE-Empfehlungen"
+        link: "https://example.com/ides"
+        category: "OPTIONAL"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+  - running_number: 2
+    title: "Variablen und Datentypen"
+    learning_goals:
+      - description: "Verschiedene Datentypen kennen lernen"
+        display_order: 0
+      - description: "Variablen korrekt deklarieren können"
+        display_order: 1
+    materials:
+      - title: "Datentypen-Einführung"
+        link: "https://example.com/datentypen"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+      - title: "Übungen zu Variablen"
+        link: ""
+        category: "OPTIONAL"
+        material_type: "EXERCISE"
+        skill_level: "BASIC"
+
+  - running_number: 3
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "Bedingungen mit if/else verwenden können"
+        display_order: 0
+      - description: "Schleifen (for, while) anwenden können"
+        display_order: 1
+    materials:
+      - title: "Kontrollstrukturen Tutorial"
+        link: "https://example.com/control-structures"
+        category: "REQUIRED"
+        material_type: "VIDEO"
+        skill_level: "BASIC"
+
+  - running_number: 4
+    title: "Funktionen und Modularisierung"
+    learning_goals:
+      - description: "Funktionen definieren und aufrufen können"
+        display_order: 0
+      - description: "Parameter-Übergabe verstehen"
+        display_order: 1
+    materials:
+      - title: "Funktionen-Einführung"
+        link: "https://example.com/functions"
+        category: "REQUIRED"
+        material_type: "TEXT"
+        skill_level: "BASIC"
+
+tests:
+  - running_number: 1
+    title: "Test 1: Grundlagen"
+    description: "Erster Test über Variablen und Datentypen"
+    after_unit_number: 2
+  - running_number: 2
+    title: "Test 2: Kontrollstrukturen"
+    description: "Zweiter Test über Bedingungen und Schleifen"
+    after_unit_number: 3
+  - running_number: 3
+    title: "Test 3: Funktionen"
+    description: "Dritter Test über Funktionen und Modularisierung"
+    after_unit_number: 4

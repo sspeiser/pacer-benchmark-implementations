@@ -1,0 +1,209 @@
+# Java Programmierung course with 24 units
+# Tests after units 4, 8, 12, 16, 20, 24
+
+course:
+  title: "Java Programmierung"
+  slug: "java-programmierung"
+  description: "Umfassender Kurs zur Java-Programmierung von Grundlagen bis Advanced Patterns"
+
+units:
+  - running_number: 1
+    title: "Einführung"
+    learning_goals:
+      - description: "Java und die JVM verstehen"
+        display_order: 0
+      - description: "Erste Programme schreiben können"
+        display_order: 1
+    materials:
+      - title: "Java-Dokumentation"
+        link: "https://docs.oracle.com/javase/"
+        category: "REQUIRED"
+        material_type: "ARTICLE"
+        skill_level: "BASIC"
+
+  - running_number: 2
+    title: "Grundlegende Syntax"
+    learning_goals:
+      - description: "Variablen und Datentypen verwenden können"
+        display_order: 0
+    materials: []
+
+  - running_number: 3
+    title: "Kontrollstrukturen"
+    learning_goals:
+      - description: "Bedingungen und Schleifen anwenden"
+        display_order: 0
+    materials: []
+
+  - running_number: 4
+    title: "Methoden und Klassen"
+    learning_goals:
+      - description: "Einfache Klassen erstellen können"
+        display_order: 0
+    materials: []
+
+  - running_number: 5
+    title: "Objektorientierte Grundlagen"
+    learning_goals:
+      - description: "Kapselung verstehen"
+        display_order: 0
+    materials: []
+
+  - running_number: 6
+    title: "Vererbung"
+    learning_goals:
+      - description: "Vererbung und Polymorphismus anwenden können"
+        display_order: 0
+    materials: []
+
+  - running_number: 7
+    title: "Schnittstellen und Abstrakte Klassen"
+    learning_goals:
+      - description: "Interfaces definieren und implementieren können"
+        display_order: 0
+    materials: []
+
+  - running_number: 8
+    title: "Ausnahmen und Fehlerbehandlung"
+    learning_goals:
+      - description: "Exceptions korrekt handhaben können"
+        display_order: 0
+    materials: []
+
+  - running_number: 9
+    title: "Kollektionen I: Listen und Sets"
+    learning_goals:
+      - description: "ArrayList, LinkedList und Set verwenden können"
+        display_order: 0
+    materials: []
+
+  - running_number: 10
+    title: "Kollektionen II: Maps"
+    learning_goals:
+      - description: "HashMap und TreeMap anwenden können"
+        display_order: 0
+    materials: []
+
+  - running_number: 11
+    title: "Generics"
+    learning_goals:
+      - description: "Generische Klassen und Methoden schreiben können"
+        display_order: 0
+    materials: []
+
+  - running_number: 12
+    title: "Streams und Lambdas"
+    learning_goals:
+      - description: "Stream API effektiv nutzen können"
+        display_order: 0
+    materials: []
+
+  - running_number: 13
+    title: "Dateiein- und -ausgabe"
+    learning_goals:
+      - description: "Dateien lesen und schreiben können"
+        display_order: 0
+    materials: []
+
+  - running_number: 14
+    title: "Multithreading Grundlagen"
+    learning_goals:
+      - description: "Threads erstellen und verwalten können"
+        display_order: 0
+    materials: []
+
+  - running_number: 15
+    title: "Kommunikation zwischen Threads"
+    learning_goals:
+      - description: "Thread-sichere Programme schreiben können"
+        display_order: 0
+    materials: []
+
+  - running_number: 16
+    title: "Netzwerkprogrammierung"
+    learning_goals:
+      - description: "Klient-Server-Anwendungen entwickeln können"
+        display_order: 0
+    materials: []
+
+  - running_number: 17
+    title: "Graphische Benutzeroberflächen"
+    learning_goals:
+      - description: "Einfache GUIs mit JavaFX erstellen können"
+        display_order: 0
+    materials: []
+
+  - running_number: 18
+    title: "Datenbanken und JDBC"
+    learning_goals:
+      - description: "Datenbankanbindungen programmieren können"
+        display_order: 0
+    materials: []
+
+  - running_number: 19
+    title: "JUnit und Testgetriebene Entwicklung"
+    learning_goals:
+      - description: "Unit-Tests schreiben können"
+        display_order: 0
+    materials: []
+
+  - running_number: 20
+    title: "Build-Werkzeuge und Projektmanagement"
+    learning_goals:
+      - description: "Maven oder Gradle verwenden können"
+        display_order: 0
+    materials: []
+
+  - running_number: 21
+    title: "Dependency Injection"
+    learning_goals:
+      - description: "DI-Prinzipien verstehen und anwenden"
+        display_order: 0
+    materials: []
+
+  - running_number: 22
+    title: "RESTful APIs mit Spring Boot"
+    learning_goals:
+      - description: "Web-APIs entwickeln können"
+        display_order: 0
+    materials: []
+
+  - running_number: 23
+    title: "Microservices und Cloud Deployment"
+    learning_goals:
+      - description: "Microservice-Architekturen verstehen"
+        display_order: 0
+    materials: []
+
+  - running_number: 24
+    title: "Design Patterns und Best Practices"
+    learning_goals:
+      - description: "Häufige Design Patterns erkennen und anwenden können"
+        display_order: 0
+    materials: []
+
+tests:
+  - running_number: 1
+    title: "Test 1"
+    description: "Grundlagen der Java-Syntax"
+    after_unit_number: 4
+  - running_number: 2
+    title: "Test 2"
+    description: "Objektorientierung und Kollektionen"
+    after_unit_number: 8
+  - running_number: 3
+    title: "Test 3"
+    description: "Streams, Lambda-Ausdrücke und Generics"
+    after_unit_number: 12
+  - running_number: 4
+    title: "Test 4"
+    description: "Multithreading und Netzwerk"
+    after_unit_number: 16
+  - running_number: 5
+    title: "Test 5"
+    description: "Datenbanken und Testing"
+    after_unit_number: 20
+  - running_number: 6
+    title: "Test 6"
+    description: "Design Patterns und Best Practices"
+    after_unit_number: 24

@@ -12,7 +12,6 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
@@ -801,6 +800,7 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -808,10 +808,22 @@ def record_test_results(
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
+            points: float | None = None
+            has_error = False
             if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                try:
+                    points = float(points_str)
+                    if points < 0 or points > 100:
+                        full_name = reg.user.get_full_name() or reg.user.username
+                        errors.append(
+                            f"{full_name}: Score must be between 0 and 100. "
+                            f"Stored value unchanged."
+                        )
+                        has_error = True
+                except ValueError:
+                    full_name = reg.user.get_full_name() or reg.user.username
+                    errors.append(f"{full_name}: Invalid score format.")
+                    has_error = True
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,18 +831,24 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
+            # Only save registration data if no validation error for this one
+            if not has_error:
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults={
+                        "attended": attended,
+                        "points": points,
+                        "passed": passed,
+                        "notes": notes,
+                        "recorded_by": request.user,
+                    },
+                )
 
-        messages.success(request, "Test results saved successfully.")
+        if errors:
+            for error in errors:
+                messages.warning(request, error)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
