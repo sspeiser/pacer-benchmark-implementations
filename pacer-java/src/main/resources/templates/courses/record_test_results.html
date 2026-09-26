@@ -18,11 +18,40 @@
             </div>
         </div>
 
+        <!-- Add walk-in section -->
+        <div class="card mb" th:if="${!participants.isEmpty()}">
+            <h2>Add participant</h2>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="flex gap-sm items-center" id="add-walkin-form">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <label>
+                    Participant:
+                    <select name="participant_id" id="walkin-participant-select">
+                        <option value="">– Choose participant –</option>
+                        <option th:each="p : ${participants}"
+                                th:value="${p.user.id}"
+                                th:data-next-not-yet-passed-id="${nextNotYetPassedByUserId.get(p.user.id) != null ? nextNotYetPassedByUserId.get(p.user.id).id : ''}"
+                                th:text="${p.user.username}"></option>
+                    </select>
+                </label>
+                <label>
+                    Test:
+                    <select name="test_id" id="walkin-test-select">
+                        <option value="">– Default (next not-yet-passed) –</option>
+                        <option th:each="t : ${allTests}"
+                                th:value="${t.id}"
+                                th:text="${t.title}"></option>
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
-              method="post">
+              method="post" id="results-form">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 
             <table>
@@ -35,6 +64,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th style="width:160px;">Change test</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -69,6 +99,24 @@
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
                                    style="padding: 0.25rem;"/>
                         </td>
+                        <td>
+                            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/change-test/(slug=${course.slug},id=${testDate.id})}"
+                                  method="post" class="change-test-form">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <input type="hidden" name="registration_id" th:value="${reg.id}"/>
+                                <select name="test_id" class="change-test-select">
+                                    <!-- Default to next not-yet-passed test (empty = default) -->
+                                    <option th:with="nextTest=${nextNotYetPassedByUserId.get(reg.user.id)}" 
+                                            value="" 
+                                            th:selected="${nextTest == null}">– Default (next not-yet-passed) –</option>
+                                    <option th:each="t : ${allTests}"
+                                            th:value="${t.id}"
+                                            th:text="${t.title}"
+                                            th:selected="${nextTest != null and nextTest.id == t.id}"></option>
+                                </select>
+                                <button type="submit" class="btn btn-sm">Change test</button>
+                            </form>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -82,5 +130,37 @@
 
 <footer th:replace="~{base :: footer}"></footer>
 <script th:replace="~{base :: sidebar-script}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Walk-in form: when participant is selected, optionally set the default test
+    var walkinParticipantSelect = document.getElementById('walkin-participant-select');
+    var walkinTestSelect = document.getElementById('walkin-test-select');
+    
+    if (walkinParticipantSelect) {
+        walkinParticipantSelect.addEventListener('change', function() {
+            var selectedOption = this.options[this.selectedIndex];
+            var nextTestId = selectedOption ? selectedOption.dataset.nextNotYetPassedId : '';
+            
+            // Reset the test select to default
+            if (nextTestId && nextTestId.trim() !== '') {
+                for (var i = 0; i < walkinTestSelect.options.length; i++) {
+                    if (walkinTestSelect.options[i].value === nextTestId) {
+                        walkinTestSelect.selectedIndex = i;
+                        break;
+                    }
+                }
+            } else {
+                // No default available, select the "default" option
+                for (var i = 0; i < walkinTestSelect.options.length; i++) {
+                    if (walkinTestSelect.options[i].value === '') {
+                        walkinTestSelect.selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+        });
+    }
+});
+</script>
 </body>
 </html>
