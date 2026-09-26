@@ -18,7 +18,18 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    /**
+     * Percentage score from 0-100. Replaces the old "points" column after migration.
+     * Stored as REAL for fractional support (e.g., 71.67).
+     */
+    @Column(name = "percentage")
+    private Double percentage;
+
+    /**
+     * Legacy column kept only for the one-time historical migration.
+     * After migration populates 'percentage', this column is no longer used by the application.
+     */
+    @Column(name = "points")
     private Integer points;
 
     @Column
@@ -45,7 +56,21 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    /**
+     * Score as a percentage (0-100, may be fractional).
+     */
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
+
+    /**
+     * Legacy getter for the old points column.
+     * Kept only to support the one-time historical migration.
+     */
     public Integer getPoints() { return points; }
+    /**
+     * @deprecated Points are no longer used after migration. Use {@link #setPercentage(Double)} instead.
+     */
+    @Deprecated
     public void setPoints(Integer points) { this.points = points; }
 
     public Boolean getPassed() { return passed; }
