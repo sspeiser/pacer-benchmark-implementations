@@ -19,6 +19,7 @@ p { margin: 0 0 1rem; }
 .app-footer { padding: 1rem; text-align: center; font-size: 0.8rem; color: var(--muted); } .app-footer a { color: var(--muted); text-decoration: none; }
 table { width: 100%; border-collapse: collapse; } th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); }
 th { font-weight: 600; background: var(--bg); } tbody tr:hover { background: var(--bg); } tr.clickable { cursor: pointer; }
+.actions-cell { white-space: nowrap; } .btn-action { display: inline-block; padding: 0.25rem 0.5rem; margin-right: 0.25rem; font-size: 0.85rem; border: 1px solid var(--border); border-radius: 4px; text-decoration: none; color: var(--text); background: var(--surface); } .btn-action:hover { background: var(--bg); }
 label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
 input, select, textarea { width: 100%; padding: 0.5rem; font: inherit; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
@@ -32,6 +33,10 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: 500; background: #dbeafe; color: var(--accent); }
+.badge-active { background: #dbeafe; color: var(--accent); }
+.badge-completed { background: #dcfce7; color: var(--success); }
+.badge-demo { background: var(--bg); color: var(--muted); }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); } .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }

@@ -37,6 +37,25 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // ====== New identity attributes ======
+
+    @Column
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    /** Status: active, completed, or demo */
+    @Column(nullable = true)
+    private String status;
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +84,36 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    // ====== New identity attribute accessors ======
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    /** Display-friendly status label */
+    public String displayStatus() {
+        if (status == null) return "Active";
+        return switch (status.toLowerCase()) {
+            case "completed" -> "Completed";
+            case "demo" -> "Demo";
+            default -> "Active";
+        };
+    }
+
+    /** Whether this run needs review: any of instructor/studyProgram/courseLevel missing */
+    public boolean needsReview() {
+        return instructor == null || studyProgram == null || courseLevel == null;
+    }
 }

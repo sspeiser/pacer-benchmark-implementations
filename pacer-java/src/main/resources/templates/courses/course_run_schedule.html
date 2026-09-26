@@ -13,28 +13,9 @@
             <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
         </div>
 
-        <div class="grid grid-2 mb">
-            <div class="card">
-                <label>Start Date</label>
-                <p th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</p>
-            </div>
-            <div class="card">
-                <label>End Date</label>
-                <p th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</p>
-            </div>
-            <div class="card">
-                <label>Weeks</label>
-                <p th:text="${run.weeks}">12</p>
-            </div>
-            <div class="card">
-                <label>Enrollments</label>
-                <p th:text="${enrollments.size()}">0</p>
-            </div>
-        </div>
-
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+               class="btn btn-primary" name="Create test dates">Create test dates</a>
         </div>
 
         <h2>Test Dates</h2>
@@ -57,10 +38,12 @@
                               th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}">–</span>
                         <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
                     </td>
-                    <td>
+                    <td class="actions-cell">
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           name="Record results"
+                           class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
+                           name="Export CSV"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>
                 </tr>
