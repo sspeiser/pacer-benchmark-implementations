@@ -535,12 +535,33 @@ public class InstructorController {
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            Double convertedPercentage = null;
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    double val = Double.parseDouble(percentageStr.trim());
+                    // Reject values outside 0-100
+                    if (val < 0 || val > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score must be between 0 and 100. Value " + percentageStr + " was not saved.");
+                    } else {
+                        convertedPercentage = val;
+                    }
                 } catch (NumberFormatException ignored) {}
             }
+            
+            // If validation failed, still need to process other fields but skip score
+            if (percentageStr != null && !percentageStr.isBlank() && convertedPercentage == null) {
+                // Validation failed; don't update anything, continue to next row
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Invalid score value. Results could not be saved.");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+            
+            if (percentageStr == null || percentageStr.isBlank()) {
+                convertedPercentage = null;  // clear score
+            }
+            result.setPercentage(convertedPercentage);
 
             String passedStr = params.get(prefix + "passed");
             if (passedStr != null && !passedStr.isBlank()) {
