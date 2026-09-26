@@ -1,0 +1,139 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Course Runs{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>Course Runs</h1>
+    <a href="{% url 'courses:course_run_create' course.slug %}" class="btn btn-primary">Create New Run</a>
+</div>
+
+<!-- Filters -->
+<form method="get" action="" class="card mb-2" style="display: flex; gap: 1rem; align-items: end; flex-wrap: wrap;">
+    <div>
+        <label for="id_study_program" class="block muted small mb">Study Program</label>
+        <select name="study_program" id="id_study_program" class="select">
+            <option value="">All Programs</option>
+            {% for sp in study_programs %}
+                <option value="{{ sp }}" {% if filters.study_program == sp %}selected{% endif %}>{{ sp }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="id_status" class="block muted small mb">Status</label>
+        <select name="status" id="id_status" class="select">
+            <option value="">All Statuses</option>
+            {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="id_semester" class="block muted small mb">Semester</label>
+        <input type="text" name="semester" id="id_semester" class="input" placeholder="e.g., WS 2025/26" value="{{ filters.semester }}">
+    </div>
+    <button type="submit" class="btn">Filter</button>
+    <a href="{% url 'courses:course_run_list' course.slug %}" class="btn btn-outline">Clear</a>
+</form>
+
+<!-- Course Runs Table -->
+{% if course_runs %}
+<div style="overflow-x: auto;">
+<table id="courseruns-table">
+    <thead>
+        <tr>
+            <th>
+                <a href="?sort=semester&order={% if sort_field == 'semester' and order == 'asc' %}desc{% else %}asc{% endif %}&{% if filters.study_program %}study_program={{ filters.study_program }}&{% endif %}{% if filters.status %}status={{ filters.status }}&{% endif %}{% if filters.semester %}semester={{ filters.semester|urlencode }}&{% endif %}sort=semester">
+                    Semester {% if sort_field == 'semester' %}{% if order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                </a>
+            </th>
+            <th>
+                <a href="?sort=study_program&order={% if sort_field == 'study_program' and order == 'asc' %}desc{% else %}asc{% endif %}&{% if filters.study_program %}study_program={{ filters.study_program }}&{% endif %}{% if filters.status %}status={{ filters.status }}&{% endif %}{% if filters.semester %}semester={{ filters.semester|urlencode }}&{% endif %}sort=study_program">
+                    Study Program {% if sort_field == 'study_program' %}{% if order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                </a>
+            </th>
+            <th>
+                <a href="?sort=course_level&order={% if sort_field == 'course_level' and order == 'asc' %}desc{% else %}asc{% endif %}&{% if filters.study_program %}study_program={{ filters.study_program }}&{% endif %}{% if filters.status %}status={{ filters.status }}&{% endif %}{% if filters.semester %}semester={{ filters.semester|urlencode }}&{% endif %}sort=course_level">
+                    Level {% if sort_field == 'course_level' %}{% if order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                </a>
+            </th>
+            <th>
+                <a href="?sort=instructor&order={% if sort_field == 'instructor' and order == 'asc' %}desc{% else %}asc{% endif %}&{% if filters.study_program %}study_program={{ filters.study_program }}&{% endif %}{% if filters.status %}status={{ filters.status }}&{% endif %}{% if filters.semester %}semester={{ filters.semester|urlencode }}&{% endif %}sort=instructor">
+                    Instructor {% if sort_field == 'instructor' %}{% if order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                </a>
+            </th>
+            <th>
+                <a href="?sort=status&order={% if sort_field == 'status' and order == 'asc' %}desc{% else %}asc{% endif %}&{% if filters.study_program %}study_program={{ filters.study_program }}&{% endif %}{% if filters.status %}status={{ filters.status }}&{% endif %}{% if filters.semester %}semester={{ filters.semester|urlencode }}&{% endif %}sort=status">
+                    Status {% if sort_field == 'status' %}{% if order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                </a>
+            </th>
+            <th>Dates</th>
+            <th>Tests</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for run in course_runs %}
+        <tr>
+            <td>
+                {% if run.semester %}
+                    {{ run.semester }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+                {% if run.needs_identity_review %}
+                    <br><span class="status status-warning" title="Identity fields need review">Needs Review</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if run.study_program %}
+                    {{ run.study_program }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if run.course_level %}
+                    <span class="badge">{{ run.get_course_level_display }}</span>
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if run.instructor %}
+                    {{ run.instructor }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                <span class="status status-{{ run.status }}">
+                    {{ run.get_status_display }}
+                </span>
+            </td>
+            <td>
+                <div>{{ run.start_date }}</div>
+                <div class="muted small">to {{ run.end_date }}</div>
+            </td>
+            <td>
+                {{ run.num_test_dates|default:"0" }}
+            </td>
+            <td>
+                <div style="display: flex; gap: 0.5rem;">
+                    <a href="{% url 'courses:course_run_edit' course.slug run.id %}" class="btn btn-sm" title="Edit">✏️</a>
+                    <a href="{% url 'courses:create_test_dates' course.slug run.id %}" class="btn btn-sm" title="Manage Test Dates">📅</a>
+                    <a href="{% url 'courses:course_run_schedule' course.slug run.id %}" class="btn btn-sm" title="View Schedule">📋</a>
+                </div>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="card" style="text-align: center; padding: 3rem;">
+    <p class="muted">No course runs found.</p>
+    <a href="{% url 'courses:course_run_create' course.slug %}" class="btn btn-primary">Create Your First Course Run</a>
+</div>
+{% endif %}
+{% endblock %}

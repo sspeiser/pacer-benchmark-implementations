@@ -24,7 +24,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -318,23 +318,187 @@ def manage_course_runs(
     View and manage course runs.
 
     Lists all course runs with test date counts and allows CSV export.
+
+    Replaced by course_run_list for dedicated tabular view.
+    """
+    return redirect("courses:course_run_list", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_list(
+    request, slug, ctx = None
+):
+    """
+    List all course runs for a course in a table with sorting and filtering.
+
+    Sorting columns:
+    - Semester (primary default, ascending)
+    - Study Program
+    - Course Level
+    - Instructor
+    - Status
+
+    Filtering:
+    - By study program (dropdown)
+    - By status (dropdown)
+    - By semester (free text search)
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
+    # Base queryset with annotations
     course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
+        CourseRun.objects.filter(course=course)
         .annotate(num_test_dates=Count("test_dates"))
         .prefetch_related("test_dates__registrations")
     )
 
+    # Handle sorting
+    sort_fields = {
+        'semester': 'semester',
+        'study_program': 'study_program',
+        'course_level': 'course_level',
+        'instructor': 'instructor',
+        'status': 'status',
+        'start_date': 'start_date',
+        'end_date': 'end_date',
+    }
+    sort_param = request.GET.get('sort', 'semester')
+    order = request.GET.get('order', 'asc')  # asc or desc
+    
+    if sort_param in sort_fields:
+        order_prefix = '-' if order == 'desc' else ''
+        course_runs = course_runs.order_by(
+            f'{order_prefix}{sort_fields[sort_param]}',
+            'start_date',  # Secondary sort for stability
+        )
+
+    # Handle filtering
+    study_program_filter = request.GET.get('study_program')
+    status_filter = request.GET.get('status')
+    semester_filter = request.GET.get('semester')
+
+    if study_program_filter:
+        course_runs = course_runs.filter(study_program__icontains=study_program_filter)
+    if status_filter:
+        course_runs = course_runs.filter(status=status_filter)
+    if semester_filter:
+        course_runs = course_runs.filter(semester__icontains=semester_filter)
+
+    # Get unique values for filter dropdowns
+    study_programs = CourseRun.objects.filter(
+        course=course, study_program__isnull=False
+    ).values_list('study_program', flat=True).distinct().order_by('study_program')
+
     return render(
         request,
-        "courses/manage_course_runs.html",
+        "courses/course_run_list.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_runs": course_runs,
+            "study_programs": study_programs,
+            "sort_field": sort_param,
+            "order": order,
+            "filters": {
+                'study_program': study_program_filter,
+                'status': status_filter,
+                'semester': semester_filter,
+            },
+            "status_choices": CourseRun.Status.choices,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_create(
+    request, slug, ctx = None
+):
+    """
+    Create a new course run.
+
+    Validates semester format unless title contains 'Demo'.
+    Identity fields are optional (left as "Needs review" state).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            if not run.status:
+                # Infer status based on dates
+                now = timezone.now().date()
+                if run.end_date and run.end_date < now:
+                    run.status = CourseRun.Status.COMPLETED
+                else:
+                    run.status = CourseRun.Status.ACTIVE
+            run.save()
+            messages.success(request, f"Course run '{run.title}' created successfully.")
+            return redirect("courses:course_run_list", slug=slug)
+    else:
+        form = CourseRunForm()
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_create": True,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_edit(
+    request, slug, course_run_id, ctx = None
+):
+    """
+    Edit an existing course run.
+
+    Validates semester format unless title contains 'Demo'.
+    Preserves identity fields ("Needs review" if blank).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            if not run.status:
+                run.status = CourseRun.Status.ACTIVE
+            run.save()
+            messages.success(request, f"Course run '{run.title}' updated successfully.")
+            return redirect("courses:course_run_list", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_create": False,
+            "course_run": course_run,
         },
     )
 

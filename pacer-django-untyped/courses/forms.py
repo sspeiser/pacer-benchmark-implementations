@@ -5,9 +5,68 @@ This module contains Django forms for handling user input
 in course management views.
 """
 
-
+import re
+from datetime import timedelta
 
 from django import forms
+from django.utils import timezone
+
+from .models import CourseRun, TestDate
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing CourseRun instances.
+    
+    Validates semester format unless course run title contains 'Demo'.
+    Semester must match pattern like 'WS 2025/26' or 'SS 2025/26'.
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            'title', 'start_date', 'end_date', 'semester',
+            'study_program', 'course_level', 'instructor', 'status'
+        ]
+        widgets = {
+            'title': forms.TextInput(attrs={'class': 'input'}),
+            'start_date': forms.DateInput(attrs={'type': 'date', 'class': 'input'}),
+            'end_date': forms.DateInput(attrs={'type': 'date', 'class': 'input'}),
+            'semester': forms.TextInput(attrs={'class': 'input', 'placeholder': 'e.g., WS 2025/26'}),
+            'study_program': forms.TextInput(attrs={'class': 'input'}),
+            'course_level': forms.Select(attrs={'class': 'select'}),
+            'instructor': forms.TextInput(attrs={'class': 'input'}),
+            'status': forms.Select(attrs={'class': 'select'}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get('start_date')
+        end_date = cleaned_data.get('end_date')
+        semester = cleaned_data.get('semester')
+        title = cleaned_data.get('title', '')
+
+        # Validate date relationship: end_date must be after start_date
+        if start_date and end_date:
+            if end_date <= start_date:
+                raise forms.ValidationError(
+                    'End date must be after start date.'
+                )
+
+        # Validate semester format unless title contains 'demo' (case-insensitive)
+        if semester and 'demo' not in title.lower():
+            # Accept formats like "WS 2025/26", "SS 2025/26", "WiSe 2025/26", "SoSe 2025/26"
+            semester_pattern = re.compile(
+                r'^(WS|SS|WiSe|SoSe|Winter|Summer|winter|summer)\\s+\d{4}/\d{2,4}$'
+            )
+            if not semester_pattern.match(semester):
+                self.add_error(
+                    'semester',
+                    'Semester must follow format "WS 2025/26" or similar. '
+                    '(Demo runs are exempt from this validation.)'
+                )
+
+        return cleaned_data
 
 
 class CreateTestDatesForm(forms.Form):

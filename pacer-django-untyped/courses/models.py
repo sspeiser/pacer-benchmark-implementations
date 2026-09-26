@@ -391,7 +391,19 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    Identity-bearing: each CourseRun is an addressable entity with semester,
+    study program, level, instructor, and status attributes.
     """
+
+    class CourseLevel(models.TextChoices):
+        BEGINNER = "beginner", "Beginner"
+        INTERMEDIATE = "intermediate", "Intermediate"
+        ADVANCED = "advanced", "Advanced"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -420,15 +432,65 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity-bearing attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text='Academic semester (e.g., "WS 2025/26")',
+    )
+    study_program = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Study program name",
+    )
+    course_level = models.CharField(
+        max_length=20,
+        choices=CourseLevel.choices,
+        blank=True,
+        help_text="Level of the course",
+    )
+    instructor = models.CharField(
+        max_length=150,
+        blank=True,
+        help_text="Instructor name",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        help_text="Current status of the course run",
+    )
+
     class Meta:
         db_table = "course_runs"
-        ordering = ["course", "-start_date"]
+        ordering = ["-start_date", "start_date"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["semester"]),
+            models.Index(fields=["study_program"]),
         ]
 
     def __str__(self):
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def needs_identity_review(self):
+        """
+        Check if any identity-bearing fields are unset.
+        """
+        return not all([
+            self.semester,
+            self.study_program,
+            self.course_level,
+            self.instructor,
+        ])
+
+    @property
+    def num_test_dates(self):
+        """Number of test dates for this course run (cached)."""
+        if not hasattr(self, '_num_test_dates'):
+            self._num_test_dates = self.test_dates.count()
+        return self._num_test_dates
 
     def generate_test_dates(
         self,
