@@ -22,12 +22,12 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     Course,
     CourseAccessRequest,
@@ -324,24 +324,133 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Lists all course runs with identity attributes, test date counts, enrollment counts,
+    and allows filtering by status and scope (My runs / All runs).
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
+    user = request.user  # type: ignore[attr-defined]
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
+    # Build queryset with annotations
+    queryset = (
+        CourseRun.objects.filter(course=course)
         .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        .annotate(num_enrollments=Count("enrollments"))
     )
+
+    # Get filter values from request
+    status_filter = request.GET.get("status", "all")
+    scope_filter = request.GET.get("scope", "all")
+
+    # Apply status filter
+    if status_filter and status_filter != "all":
+        queryset = queryset.filter(status=status_filter)
+
+    # Apply scope filter - "my runs" shows only runs assigned to the current user as instructor
+    if scope_filter == "my":
+        queryset = queryset.filter(instructor=user)
+
+    # Sort: semester descending, study_program ascending, course_level ascending
+    # Runs without semester sort last
+    def run_sort_key(run):
+        """Generate a sort key for ordering."""
+        semester = run.semester or ""
+        if semester:
+            # Invert chars for descending order
+            inverted = "".join(chr(0x10FFFF - ord(c)) for c in semester)
+            return (0, inverted, run.study_program or "", run.course_level or "")
+        return (1, "", run.study_program or "", run.course_level or "")
+
+    course_runs = sorted(queryset.order_by(), key=run_sort_key)
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_runs": course_runs,
+            "status_filter": status_filter,
+            "scope_filter": scope_filter,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Create a new course run.
+
+    GET: Show empty form.
+    POST: Validate and create the run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            form.save()
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/create_course_run.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Edit an existing course run.
+
+    GET: Show form pre-filled with current values.
+    POST: Validate and update the run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=run, course=course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=run, course=course)
+
+    return render(
+        request,
+        "courses/edit_course_run.html",
+        {
+            "form": form,
+            "course_run": run,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
         },
     )
 
@@ -357,11 +466,13 @@ def create_test_dates(
     Handles form submission to bulk-create test dates with regular intervals.
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
     if request.method == "POST":
         form = CreateTestDatesForm(request.POST)
         if form.is_valid():
-            course_run = get_object_or_404(CourseRun, id=course_run_id)
+            course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
             course_run.generate_test_dates(
                 first_date=form.cleaned_data["first_date"],
@@ -380,9 +491,42 @@ def create_test_dates(
         "courses/create_test_dates.html",
         {
             "form": form,
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_test_dates(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Display test dates for a specific course run.
+
+    Lists all test dates with registration info and provides actions for:
+    - Recording results
+    - Exporting registrations (CSV)
+    - Creating new test dates
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    test_dates = TestDate.objects.filter(course_run=run).order_by("scheduled_at")
+
+    return render(
+        request,
+        "courses/course_run_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": run,
+            "test_dates": test_dates,
         },
     )
 
@@ -416,14 +560,14 @@ def export_test_date_registrations(
 
     # Get all user IDs to fetch their past registrations
     user_ids = [reg.user_id for reg in registrations]
-    
+
     # Fetch all past registrations for all users in a single query to avoid N+1
     past_registrations_qs = TestRegistration.objects.filter(
         user_id__in=user_ids,
         test__course=course,
         test_date__scheduled_at__lt=test_date.scheduled_at,
     ).select_related("test", "test_date", "result").order_by("user_id", "test_date__scheduled_at")
-    
+
     # Group past registrations by user_id
     past_registrations_by_user: dict[int, list[TestRegistration]] = {}
     for past_reg in past_registrations_qs:
@@ -437,7 +581,7 @@ def export_test_date_registrations(
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
     writer = csv.writer(response)
-    
+
     # Write header
     writer.writerow([
         "User ID",
@@ -454,10 +598,10 @@ def export_test_date_registrations(
     # Write data rows
     for reg in registrations:
         user = reg.user
-        
+
         # Get user's test history from prefetched data
         past_registrations = past_registrations_by_user.get(user.id, [])
-        
+
         history = []
         for past_reg in past_registrations:
             history_entry = {
@@ -470,9 +614,9 @@ def export_test_date_registrations(
                 history_entry["passed"] = past_reg.result.passed
                 history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
-        
+
         history_json = json.dumps(history)
-        
+
         writer.writerow([
             user.id,
             user.username,

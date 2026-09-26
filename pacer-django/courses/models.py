@@ -400,7 +400,23 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    
+    Each run carries identity attributes (semester, study program, course level),
+    an assigned instructor, and a status to distinguish it from other runs.
     """
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
+
+    class RunStatus(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -408,6 +424,41 @@ class CourseRun(models.Model):
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester identifier (e.g., 2026-WS)",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=StudyProgram.choices,
+        blank=True,
+        null=True,
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=CourseLevel.choices,
+        blank=True,
+        null=True,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_course_runs",
+        help_text="Assigned instructor for this run",
+    )
+
+    # Status
+    status = models.CharField(
+        max_length=20,
+        choices=RunStatus.choices,
+        default=RunStatus.ACTIVE,
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -438,6 +489,33 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def needs_review(self) -> bool:
+        """Check if the run is missing any identity attributes."""
+        return not all([
+            self.instructor,
+            self.study_program,
+            self.course_level,
+        ])
+
+    @property
+    def sort_key(self) -> tuple:
+        """
+        Generate a sort key for ordering: semester descending, then study_program ascending,
+        then course_level ascending. Runs with no semester sort last.
+        """
+        # Invert semester for descending order (use empty string which sorts before ")
+        semester_key = self.semester or ""
+        # For descending, we negate by inverting the string comparison
+        # Using a tuple: (has_semester, inverted_semester, study_program, course_level)
+        # has_semester=0 for runs WITH semester (sort first), 1 for without
+        # To sort descending within those with semesters, invert each char
+        if semester_key:
+            # Invert semester for descending (reversed string comparison)
+            inverted = "".join(chr(0x10FFFF - ord(c)) if c else c for c in semester_key)
+            return (0, inverted, self.study_program or "", self.course_level or "")
+        return (1, "", self.study_program or "", self.course_level or "")
 
     def generate_test_dates(
         self,
