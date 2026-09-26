@@ -1,0 +1,94 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Edit Course Run – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>Edit Course Run</h1>
+
+<div class="card">
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/edit">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    {% if messages %}
+      {% for msg in messages %}
+        <div class="alert alert-{{ msg.type }}">{{ msg.text }}</div>
+      {% endfor %}
+    {% endif %}
+
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required value="{{ course_run.title }}">
+      </div>
+      <div class="field">
+        <label for="semester">Semester</label>
+        <input type="text" id="semester" name="semester" value="{{ course_run.semester or '' }}" placeholder="e.g. 2024-WI or 2024-So">
+        <p class="small muted">Format: &lt;year&gt;-&lt;season&gt; (WI/So) — e.g. 2024-WI, 2025-So. Required unless status is Demo.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status" onchange="toggleSemesterRequired()">
+          {% for s in "Active Completed Demo Archived".split() %}
+            <option value="{{ s }}" {% if course_run.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="studyProgram">Study Program</label>
+        <input type="text" id="studyProgram" name="study_program" value="{{ course_run.study_program or '' }}" placeholder="e.g. BSc Computer Science">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="courseLevel">Course Level</label>
+        <select id="courseLevel" name="course_level">
+          <option value="">—</option>
+          {% for lvl in ["Introductory", "Intermediate", "Advanced"] %}
+            <option value="{{ lvl }}" {% if course_run.course_level == lvl %}selected{% endif %}>{{ lvl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="instructor">Instructor</label>
+        <input type="text" id="instructor" name="instructor" value="{{ course_run.instructor or '' }}" placeholder="e.g. Prof. Dr. Müller">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="startDate">Start Date</label>
+        <input type="date" id="startDate" name="start_date" required value="{{ course_run.start_date.isoformat() }}">
+      </div>
+      <div class="field">
+        <label for="endDate">End Date</label>
+        <input type="date" id="endDate" name="end_date" required value="{{ course_run.end_date.isoformat() }}">
+      </div>
+    </div>
+
+    <div class="flex mt">
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+      <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Cancel</a>
+    </div>
+  </form>
+</div>
+
+<script>
+function toggleSemesterRequired() {
+  const statusEl = document.getElementById("status");
+  const semesterEl = document.getElementById("semester");
+  if (statusEl.value === "Demo") {
+    semesterEl.removeAttribute("required");
+  } else {
+    semesterEl.setAttribute("required", "required");
+  }
+}
+// Initialize on page load
+document.addEventListener("DOMContentLoaded", toggleSemesterRequired);
+</script>
+{% endblock %}

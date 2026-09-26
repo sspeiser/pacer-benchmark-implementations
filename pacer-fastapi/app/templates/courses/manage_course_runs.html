@@ -5,47 +5,173 @@
 {% block content %}
 <h1>Course Runs</h1>
 
-{% if course_runs %}
-  {% for run in course_runs %}
-    <div class="card mb">
-      <h3>{{ run.title }}</h3>
-      <p class="muted">{{ run.start_date | format_date }} – {{ run.end_date | format_date }}</p>
-      <p>{{ run.test_dates | length }} test date{{ "s" if run.test_dates | length != 1 else "" }}</p>
+<!-- Run creation form -->
+<div class="card">
+  <h2>Create New Course Run</h2>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns" id="create-run-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-      <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn btn-primary">View Schedule</a>
-        <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn">Create test dates</a>
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required placeholder="e.g. Introduction to Algorithms 2024-WI">
       </div>
-
-      {% if run.test_dates %}
-        <h4>Test Dates</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Registration Deadline</th>
-              <th>Registrations</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for td in run.test_dates %}
-              <tr>
-                <td>{{ td.scheduled_at | format_datetime }}</td>
-                <td class="muted small">{{ td.registration_deadline | format_datetime if td.registration_deadline else "—" }}</td>
-                <td>{{ td.registrations | length }}</td>
-                <td>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/results/" class="btn btn-primary" style="font-size:0.8rem;">Record Results</a>
-                  <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ td.id }}/export" class="btn" style="font-size:0.8rem;">Export CSV</a>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
+      <div class="field">
+        <label for="semester">Semester</label>
+        <input type="text" id="semester" name="semester" placeholder="e.g. 2024-WI or 2024-So">
+        <p class="small muted">Format: &lt;year&gt;-&lt;season&gt; (WI/So) — e.g. 2024-WI, 2025-So. Required unless status is Demo.</p>
+      </div>
     </div>
-  {% endfor %}
-{% else %}
-  <p class="muted">No course runs yet.</p>
-{% endif %}
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status" onchange="toggleSemesterRequired()">
+          <option value="Active">Active</option>
+          <option value="Completed">Completed</option>
+          <option value="Demo">Demo</option>
+          <option value="Archived">Archived</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="studyProgram">Study Program</label>
+        <input type="text" id="studyProgram" name="study_program" placeholder="e.g. BSc Computer Science">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="courseLevel">Course Level</label>
+        <select id="courseLevel" name="course_level">
+          <option value="">—</option>
+          <option value="Introductory">Introductory</option>
+          <option value="Intermediate">Intermediate</option>
+          <option value="Advanced">Advanced</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="instructor">Instructor</label>
+        <input type="text" id="instructor" name="instructor" placeholder="e.g. Prof. Dr. Müller">
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="field">
+        <label for="startDate">Start Date</label>
+        <input type="date" id="startDate" name="start_date" required>
+      </div>
+      <div class="field">
+        <label for="endDate">End Date</label>
+        <input type="date" id="endDate" name="end_date" required>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Create Course Run</button>
+  </form>
+</div>
+
+<!-- Sort/filter controls -->
+<div class="card">
+  <h2>All Course Runs</h2>
+  <div class="flex" style="gap:1rem; flex-wrap:wrap;">
+    <form method="get" action="/courses/{{ course.slug }}/instructor/courseruns" style="display:flex; gap:0.5rem; align-items:flex-end; flex-wrap:wrap;">
+      <div>
+        <label for="filter_status">Status</label>
+        <select id="filter_status" name="status_filter">
+          <option value="">— All —</option>
+          {% for s in "Active Completed Demo Archived".split() %}
+            <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="filter_semester">Semester</label>
+        <input type="text" id="filter_semester" name="semester_filter" value="{{ semester_filter or '' }}" placeholder="e.g. 2024-WI">
+      </div>
+      <div>
+        <label for="sort_by">Sort by</label>
+        <select id="sort_by" name="sort">
+          <option value="start_date" {% if sort == 'start_date' %}selected{% endif %}>Start Date</option>
+          <option value="title" {% if sort == 'title' %}selected{% endif %}>Title</option>
+          <option value="semester" {% if sort == 'semester' %}selected{% endif %}>Semester</option>
+          <option value="status" {% if sort == 'status' %}selected{% endif %}>Status</option>
+        </select>
+      </div>
+      <button type="submit" class="btn">Apply</button>
+    </form>
+  </div>
+</div>
+
+<!-- Course runs list -->
+<table>
+  <thead>
+    <tr>
+      <th>Title</th>
+      <th>Semester</th>
+      <th>Status</th>
+      <th>Study Program</th>
+      <th>Level</th>
+      <th>Instructor</th>
+      <th>Start</th>
+      <th>End</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
+      <tr>
+        <td>
+          <strong>{{ run.title }}</strong>
+          {% if not run.semester or not run.study_program or not run.instructor %}
+            <span class="status status-yellow" title="Missing identity fields – needs review">⚠ needs review</span>
+          {% endif %}
+        </td>
+        <td>{{ run.semester | default("—") }}</td>
+        <td>
+          {% set status_class = {
+            "Active": "status-blue",
+            "Completed": "status-completed",
+            "Demo": "status-yellow",
+            "Archived": "status-grey"
+          } %}
+          <span class="status {{ status_class.get(run.status, '') }}">{{ run.status }}</span>
+        </td>
+        <td>{{ run.study_program | default("—") }}</td>
+        <td>{{ run.course_level | default("—") }}</td>
+        <td>{{ run.instructor | default("—") }}</td>
+        <td>{{ run.start_date | format_date }}</td>
+        <td>{{ run.end_date | format_date }}</td>
+        <td>
+          <div class="flex" style="flex-direction:column; gap:0.25rem;">
+            <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Edit</a>
+            {% if run.status not in ('Demo',) %}
+              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Schedule</a>
+            {% endif %}
+            <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/create-test-dates/" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Test Dates</a>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+
+    {% if not course_runs %}
+      <tr>
+        <td colspan="9" class="muted centered">No course runs found.</td>
+      </tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<script>
+function toggleSemesterRequired() {
+  const statusEl = document.getElementById("status");
+  const semesterEl = document.getElementById("semester");
+  if (statusEl.value === "Demo") {
+    semesterEl.removeAttribute("required");
+  } else {
+    semesterEl.setAttribute("required", "required");
+  }
+}
+// Initialize on page load
+document.addEventListener("DOMContentLoaded", toggleSemesterRequired);
+</script>
 {% endblock %}
