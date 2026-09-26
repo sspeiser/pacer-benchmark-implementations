@@ -32,6 +32,16 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+
+/* Badges for run status */
+.badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 0.8rem; font-weight: 500; }
+.badge-active { background: #dcfce7; color: var(--success); }
+.badge-completed { background: var(--bg); color: var(--muted); }
+.badge-demo { background: #fef3c7; color: var(--warning); }
+
+/* Needs review indicator */
+.needs-review { font-style: italic; color: var(--danger); }
+
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); } .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }
