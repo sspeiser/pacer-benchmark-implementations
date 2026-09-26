@@ -189,13 +189,32 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity attributes (added in 003)
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+    instructor: Mapped[User | None] = relationship("User", foreign_keys=[instructor_id])
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+
+    @property
+    def status_label(self) -> str:
+        return self.status.replace("_", " ").title() if self.status else "Active"
+
+    def needs_review(self, attr: str) -> bool:
+        """Check if an identity attribute needs review (is unset)."""
+        if attr == "instructor":
+            return self.instructor_id is None
+        val = getattr(self, attr, None)
+        return val is None or val == ""
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"
