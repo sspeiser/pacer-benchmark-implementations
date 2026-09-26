@@ -10,6 +10,14 @@
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})
     </p>
 
+    <dl class="run-identity">
+        <div><dt>Semester</dt><dd>{% if course_run.semester %}{{ course_run.semester }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Study program</dt><dd>{% if course_run.study_program %}{{ course_run.study_program }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Course level</dt><dd>{% if course_run.course_level %}{{ course_run.course_level }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Instructor</dt><dd>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Status</dt><dd><span class="run-badge run-badge-{{ course_run.status }}">{{ course_run.get_status_display }}</span></dd></div>
+    </dl>
+
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
     </div>

@@ -158,6 +158,70 @@ button:hover, .btn:hover { background: var(--bg); }
 .alert-warning { background: #fef3c7; color: var(--warning); }
 .alert-info { background: #dbeafe; color: var(--accent); }
 
+/* Course-run management */
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+.filters {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+}
+.filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0;
+}
+.filter-field select {
+    width: auto;
+    min-width: 8rem;
+}
+.row-actions {
+    display: flex;
+    gap: 0.75rem;
+}
+.form-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1rem;
+    max-width: 40rem;
+}
+.field-error {
+    color: var(--danger);
+    font-size: 0.85rem;
+    margin-top: 0.25rem;
+}
+.run-identity {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    margin: 0 0 1rem;
+}
+.run-identity div { display: flex; gap: 0.5rem; }
+.run-identity dt { font-weight: 600; color: var(--muted); font-size: 0.85rem; }
+.run-identity dd { margin: 0; }
+
+/* Course-run status badges */
+.run-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    background: var(--bg);
+    color: var(--muted);
+}
+.run-badge-active { background: #dbeafe; color: var(--accent); }
+.run-badge-completed { background: #dcfce7; color: var(--success); }
+.run-badge-demo { background: #f3e8ff; color: #7c3aed; }
+
 /* Utilities */
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }

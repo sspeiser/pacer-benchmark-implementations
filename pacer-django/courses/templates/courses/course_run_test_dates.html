@@ -1,0 +1,79 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    <h2>{{ course_run.title }} — test dates</h2>
+
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <dl class="run-identity">
+        <div><dt>Semester</dt><dd>{% if course_run.semester %}{{ course_run.semester }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Study program</dt><dd>{% if course_run.study_program %}{{ course_run.study_program }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Course level</dt><dd>{% if course_run.course_level %}{{ course_run.course_level }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Instructor</dt><dd>{% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</dd></div>
+        <div><dt>Status</dt><dd><span class="run-badge run-badge-{{ course_run.status }}">{{ course_run.get_status_display }}</span></dd></div>
+    </dl>
+
+    <h3>Test dates</h3>
+    {% if test_dates %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for test_date in test_dates %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if test_date.registration_deadline %}
+                        {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ test_date.registrations.all|length }}</td>
+                <td>
+                    <div class="row-actions">
+                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}">Record results</a>
+                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}">Export CSV</a>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates yet — create some below.</p>
+    {% endif %}
+
+    <h3>Create test dates</h3>
+    <form method="post" class="form-card">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+        {% for field in form %}
+        <div class="field">
+            {{ field.label_tag }}
+            {{ field }}
+            {% for error in field.errors %}
+            <div class="field-error">{{ error }}</div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        <button type="submit" class="btn-primary">Create test dates</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Back to course runs</a>
+    </form>
+</div>
+
+{% endblock %}
