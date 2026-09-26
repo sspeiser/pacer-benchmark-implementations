@@ -126,3 +126,51 @@ func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	}
 	return false, rows.Err()
 }
+
+// migrateCourseRunIdentity adds identity-bearing attributes to course runs:
+// semester, study_program, course_level, instructor_id, and status.
+// Existing runs get a backfilled status ("active" or "completed") based on dates.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	columns := []string{"semester", "study_program", "course_level", "instructor_id", "status"}
+	for _, col := range columns {
+		hasCol, err := hasColumn(database, "course_runs", col)
+		if err != nil {
+			return err
+		}
+		if !hasCol {
+			var stmt string
+			switch col {
+			case "semester":
+				stmt = `ALTER TABLE course_runs ADD COLUMN semester TEXT NOT NULL DEFAULT ''`
+			case "study_program":
+				stmt = `ALTER TABLE course_runs ADD COLUMN study_program TEXT NOT NULL DEFAULT ''`
+			case "course_level":
+				stmt = `ALTER TABLE course_runs ADD COLUMN course_level TEXT NOT NULL DEFAULT ''`
+			case "instructor_id":
+				stmt = `ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`
+			case "status":
+				stmt = `ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`
+			}
+			if _, err := database.Exec(stmt); err != nil {
+				return fmt.Errorf("add column %s: %w", col, err)
+			}
+		}
+	}
+
+	// Backfill status for existing runs that still have the default 'active' status.
+	// A run is "completed" if its end_date is before today.
+	result, err := database.Exec(`
+		UPDATE course_runs 
+		SET status = CASE 
+			WHEN end_date < DATE('now') THEN 'completed'
+			ELSE 'active'
+		END
+		WHERE status = 'active' AND end_date < DATE('now')
+	`)
+	if err != nil {
+		return fmt.Errorf("backfill status: %w", err)
+	}
+	count, _ := result.RowsAffected()
+	log.Printf("Migrated course run identity attributes; updated %d completed run(s)", count)
+	return nil
+}
