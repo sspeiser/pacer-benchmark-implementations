@@ -11,3 +11,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_unit_progress_user_unit ON unit_progress (u
 CREATE UNIQUE INDEX IF NOT EXISTS ux_lgp_user_goal ON learning_goal_progress (user_id, learning_goal_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_test_reg_user_test_date ON test_registrations (user_id, test_id, test_date_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_car_user_course ON course_access_requests (user_id, course_id);
+
+-- Idempotent migration for CourseRun identity attributes.
+-- Derive status from existing run end dates:
+--   endDate before today → Completed, otherwise → Active.
+-- This ensures all runs get a sensible default status without data loss.
+UPDATE course_runs
+SET status = CASE
+    WHEN end_date < date('now', 'start of day') THEN 'Completed'
+    ELSE 'Active'
+END
+WHERE status IS NULL OR TRIM(status) = '';

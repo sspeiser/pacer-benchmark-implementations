@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head(${run.id == null} ? 'Create Course Run' : 'Edit Course Run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        
+        <div class="flex flex-between mb">
+            <h1 th:text="${run.id == null} ? 'Create Course Run' : 'Edit Course Run'">Course Run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">&larr; Back to List</a>
+        </div>
+
+        <form th:action="${run.id == null} ? @{/courses/{slug}/instructor/courseruns(slug=${course.slug})} : @{/courses/{slug}/instructor/courseruns/{id}(slug=${course.slug},id=${run.id})}"
+              method="post"
+              th:object="${run}" class="card">
+
+            <div class="grid grid-2 mb">
+                <div>
+                    <label>Title</label>
+                    <input type="text" th:field="*{title}" required class="input" />
+                    <p th:if="${#fields.hasErrors('title')}" th:errors="*{title}" class="error"></p>
+                </div>
+                <div>
+                    <label>Semester</label>
+                    <input type="text" th:field="*{semester}" 
+                           placeholder="e.g. 2025-SS or 2025-WS" class="input" />
+                    <p class="small muted">Format: YYYY-SS or YYYY-WS</p>
+                    <p th:if="${#fields.hasErrors('semester')}" th:errors="*{semester}" class="error"></p>
+                </div>
+            </div>
+
+            <div class="grid grid-2 mb">
+                <div>
+                    <label>Start Date</label>
+                    <input type="date" th:field="*{startDate}" required class="input" />
+                    <p th:if="${#fields.hasErrors('startDate')}" th:errors="*{startDate}" class="error"></p>
+                </div>
+                <div>
+                    <label>End Date</label>
+                    <input type="date" th:field="*{endDate}" required class="input" />
+                    <p th:if="${#fields.hasErrors('endDate')}" th:errors="*{endDate}" class="error"></p>
+                </div>
+            </div>
+
+            <div class="grid grid-2 mb">
+                <div>
+                    <label>Weeks</label>
+                    <input type="number" th:field="*{weeks}" required min="1" max="52" class="input" />
+                </div>
+                <div>
+                    <label>Test Date Count</label>
+                    <input type="number" th:field="*{testDateCount}" required min="0" class="input" />
+                </div>
+            </div>
+
+            <div class="mb">
+                <label>Excluded Weeks (JSON array) </label>
+                <input type="text" th:field="*{excludedWeeks}" placeholder='e.g. [2, 5]' class="input" />
+                <p class="small muted">Array of week numbers to exclude from scheduling, e.g. [2, 5]</p>
+            </div>
+
+            <fieldset class="mb card">
+                <legend>Identity (Addressable Course Run)</legend>
+                <div class="grid grid-2">
+                    <div>
+                        <label>Status</label>
+                        <select th:field="*{status}" class="input">
+                            <option value="">-- Not Set --</option>
+                            <option value="Active">Active</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Demo">Demo</option>
+                        </select>
+                        <p th:if="${#fields.hasErrors('status')}" th:errors="*{status}" class="error"></p>
+                    </div>
+                    <div>
+                        <label>Room Number</label>
+                        <input type="text" th:field="*{roomNumber}" class="input" />
+                    </div>
+                </div>
+                <div class="mt">
+                    <label>External ID</label>
+                    <input type="text" th:field="*{externalId}" class="input" />
+                </div>
+            </fieldset>
+
+            <div class="mb card">
+                <label>
+                    <input type="checkbox" th:field="*{enrollmentOpen}" />
+                    Enrollment Open
+                </label>
+            </div>
+
+            <div class="flex" style="gap: 0.5rem;">
+                <button type="submit" class="btn-primary">
+                    <span th:text="${run.id == null} ? 'Create' : 'Update'">Save</span>
+                </button>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
