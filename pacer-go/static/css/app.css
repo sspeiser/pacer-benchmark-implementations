@@ -50,6 +50,8 @@ button:hover, .btn:hover { background: var(--bg); }
 .btn-primary:hover, button.primary:hover { background: #0052a3; }
 .status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: 500; background: var(--bg); color: var(--muted); }
 .status.status-completed, .status.status-passed, .status.status-green { background: #dcfce7; color: var(--success); }
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-demo { background: #fef3c7; color: var(--warning); }
 .status.status-progress, .status.status-blue { background: #dbeafe; color: var(--accent); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
