@@ -33,6 +33,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -1492,3 +1494,104 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/participant/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a student, showing their whole course history."""
+    # Verify this user is a participant
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    participant = db.get(User, user_id)
+    if not participant:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Build participant info for statistics
+    calc = ProgressCalculator(db, ctx.course)
+    pace = course_user.pace
+    participant_info = calc._build_participant_info(participant, pace)
+
+    # Per-run metrics
+    next_test = calc._next_test(user_id)
+    participant_info.total_failed_sittings = calc._total_failed_sittings(user_id)
+    participant_info.open_failures = calc._open_failures(user_id, next_test)
+    participant_info.days_since_last_attended = calc._days_since_last_attended(user_id)
+    participant_info.has_future_registration = calc._has_future_registration(user_id)
+
+    # Course runs the student is enrolled in (non-demo only for consistency)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress: all units with their status
+    unit_progress_records = (
+        db.query(UnitProgress)
+        .filter(UnitProgress.user_id == user_id)
+        .all()
+    )
+    unit_progress_map = {up.unit_id: up for up in unit_progress_records}
+
+    all_units = sorted(ctx.course.units, key=lambda u: u.running_number)
+    finished_units = []
+    in_progress_units = []
+    for unit in all_units:
+        progress = unit_progress_map.get(unit.id)
+        if progress and progress.finished_at:
+            finished_units.append({"unit": unit, "finished_at": progress.finished_at})
+        elif progress and progress.started_at:
+            in_progress_units.append({"unit": unit, "started_at": progress.started_at})
+
+    # Test history: all registrations (non-demo runs)
+    registrations = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.user_id == user_id)
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .all()
+    )
+    # Exclude demo run registrations
+    test_history = [
+        r for r in registrations if r.test_date.course_run.status != "demo"
+    ]
+    test_history.sort(key=lambda r: (r.test.running_number, r.registered_at))
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "participant": participant_info,
+            "next_test_title": next_test.title if next_test else None,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)

@@ -134,6 +134,7 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    username: str = ""
     failed_tests: int = 0  # kept for backwards compat (course-wide overview)
     next_unit: str = "—"
     next_test: str = "—"
@@ -604,6 +605,7 @@ class ProgressCalculator:
             user_id=user.id,
             email=user.email,
             full_name=user.full_name,
+            username=user.username or user.email,
             pace=pace,
             overdue_units=overdue_units,
             overdue_tests=overdue_tests,
