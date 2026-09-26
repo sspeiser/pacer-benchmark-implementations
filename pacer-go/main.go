@@ -238,6 +238,17 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return t.Format("02.01.2006 15:04")
 		},
+		// formatPct renders a float64 pointer as a percentage string, e.g. "93%".
+		"formatPct": func(p *float64) string {
+			if p == nil {
+				return ""
+			}
+			v := *p
+			if v == float64(int(v)) {
+				return fmt.Sprintf("%d%%", int(v))
+			}
+			return fmt.Sprintf("%.1f%%", v)
+		},
 		"statusClass": func(status string) string {
 			switch status {
 			case "COMPLETED", "COMPLETED_LATE", "GREEN":
