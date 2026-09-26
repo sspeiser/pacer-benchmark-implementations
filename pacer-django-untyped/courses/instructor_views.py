@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score_percent"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,6 +790,47 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
+        for reg in registrations:
+            prefix = f"reg_{reg.id}"
+            attended = request.POST.get(f"{prefix}_attended") == "on"
+            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            passed_str = request.POST.get(f"{prefix}_passed", "")
+            notes = request.POST.get(f"{prefix}_notes", "").strip()
+
+            points = None
+            if points_str:
+                with contextlib.suppress(ValueError):
+                    points = int(points_str)
+                # Server-side validation: must be integer within 0-100
+                if points is not None and (points < 0 or points > 100):
+                    display_name = reg.user.get_full_name() or reg.user.username
+                    errors.append(
+                        f"Invalid score for {display_name} - "
+                        f"value must be between 0 and 100."
+                    )
+
+            passed = None
+            if passed_str == "true":
+                passed = True
+            elif passed_str == "false":
+                passed = False
+
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
