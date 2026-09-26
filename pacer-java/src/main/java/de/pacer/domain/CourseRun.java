@@ -37,6 +37,28 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes (new fields)
+    @Column(length = 20)
+    private String semester;
+
+    @Column(name = "study_program", length = 10)
+    private String studyProgram;
+
+    @Column(name = "course_level", length = 10)
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    @Column(length = 20)
+    private String status;
+
+    // Status constants
+    public static final String STATUS_ACTIVE = "active";
+    public static final String STATUS_COMPLETED = "completed";
+    public static final String STATUS_DEMO = "demo";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +87,36 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    // Identity attribute getters/setters
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    // Status display name with proper capitalization
+    public String getStatusDisplayName() {
+        if (status == null) return "Active";
+        return switch (status.toLowerCase()) {
+            case "active" -> "Active";
+            case "completed" -> "Completed";
+            case "demo" -> "Demo";
+            default -> status;
+        };
+    }
+
+    // Check if run is complete based on end date
+    public boolean isEndDateBeforeToday() {
+        return endDate != null && endDate.isBefore(LocalDate.now());
+    }
 }
