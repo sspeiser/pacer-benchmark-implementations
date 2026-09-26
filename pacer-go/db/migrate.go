@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"time"
 )
 
 // testScales maps a test's running number to the point scale it used to be
@@ -125,4 +126,58 @@ func hasColumn(database *sql.DB, table, column string) (bool, error) {
 		}
 	}
 	return false, rows.Err()
+}
+
+// migrateCourseRunIdentityAttrs backfills the new identity-bearing attributes
+// (semester, study_program, course_level, instructor_id, status) onto the
+// course_runs table. It is idempotent — runs only when columns are missing.
+func migrateCourseRunIdentityAttrs(database *sql.DB) error {
+	columns := []string{"semester", "study_program", "course_level", "instructor_id", "status"}
+
+	for _, col := range columns {
+		has, err := hasColumn(database, "course_runs", col)
+		if err != nil {
+			return fmt.Errorf("check column %s: %w", col, err)
+		}
+		if !has {
+			switch col {
+			case "semester":
+				if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`); err != nil {
+					return fmt.Errorf("add column %s: %w", col, err)
+				}
+			case "study_program":
+				if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`); err != nil {
+					return fmt.Errorf("add column %s: %w", col, err)
+				}
+			case "course_level":
+				if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`); err != nil {
+					return fmt.Errorf("add column %s: %w", col, err)
+				}
+			case "instructor_id":
+				if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil {
+					return fmt.Errorf("add column %s: %w", col, err)
+				}
+			case "status":
+				if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+					return fmt.Errorf("add column %s: %w", col, err)
+				}
+			}
+		}
+	}
+
+	// Backfill status based on end_date. Runs that ended before now get 'completed'.
+	now := time.Now().Format("2006-01-02")
+	result, err := database.Exec(`UPDATE course_runs SET status = 'completed' WHERE status = 'active' AND end_date < ?`, now)
+	if err != nil {
+		return fmt.Errorf("backfill status: %w", err)
+	}
+
+	numAffected, _ := result.RowsAffected()
+	if numAffected > 0 {
+		log.Printf("Migrated %d course_run(s) to 'completed' status", numAffected)
+	} else {
+		log.Println("Course run identity migration: all runs already have status set")
+	}
+
+	return nil
 }

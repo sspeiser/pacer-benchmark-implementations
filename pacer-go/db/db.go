@@ -36,6 +36,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
 
+	// Migrate course_run identity attributes (semester, study_program, etc.)
+	if err := migrateCourseRunIdentityAttrs(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

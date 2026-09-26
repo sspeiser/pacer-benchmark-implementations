@@ -151,6 +151,17 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity-bearing attributes
+	Semester      string
+	StudyProgram  string
+	CourseLevel   string
+	InstructorID  *int64
+	Status        string // active, completed, demo
+}
+
+// NeedsReview returns true when identity attributes are incomplete.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.InstructorID == nil || cr.StudyProgram == "" || cr.CourseLevel == ""
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

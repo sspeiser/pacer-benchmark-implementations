@@ -1,0 +1,79 @@
+{{template "base" .}}
+{{define "title"}}New Course Run – {{.Course.Title}} – Pacer{{end}}
+{{define "content"}}
+<div class="mb-3">
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns">&larr; Back to Course Runs</a>
+</div>
+
+<h1>New Course Run</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/new/" class="card p-3 mb-3">
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label for="title" class="form-label form-label-bold required-field">Title</label>
+      <input type="text" class="form-control" id="title" name="title" value="{{.Run.Title}}" />
+    </div>
+
+    <div class="col-md-6">
+      <label for="semester" class="form-label form-label-bold">Semester</label>
+      <input type="text" class="form-control" id="semester" name="semester" value="" placeholder="e.g. 2026-WS" />
+      <div class="form-text small muted">Format: YYYY-SS or YYYY-WS. Optional for Demo.</div>
+    </div>
+
+    <div class="col-md-6">
+      <label for="study_program" class="form-label form-label-bold required-field">Study Program</label>
+      <select class="form-select" id="study_program" name="study_program">
+        {{range $p := .Data.StudyPrograms}}<option value="{{$p}}">{{$p}}</option>{{end}}
+      </select>
+    </div>
+
+    <div class="col-md-6">
+      <label for="course_level" class="form-label form-label-bold required-field">Course Level</label>
+      <select class="form-select" id="course_level" name="course_level">
+        {{range $l := .Data.CourseLevels}}<option value="{{$l}}">{{$l}}</option>{{end}}
+      </select>
+    </div>
+
+    <div class="col-md-6">
+      <label for="instructor" class="form-label form-label-bold required-field">Instructor</label>
+      <select class="form-select" id="instructor" name="instructor">
+        {{range $i := .Data.Instructors}}
+        <option value="{{$i.ID}}">{{if $i.FirstName}}{{$i.FirstName}} {{$i.LastName}}{{else}}{{$i.Email}}{{end}}</option>
+        {{end}}
+      </select>
+    </div>
+
+    <div class="col-md-6">
+      <label for="status" class="form-label form-label-bold required-field">Status</label>
+      <select class="form-select" id="status" name="status">
+        {{range $s := .Data.Statuses}}<option value="{{$s.Key}}">{{$s.Label}}</option>{{end}}
+      </select>
+    </div>
+
+    <div class="col-md-6">
+      <label for="start_date" class="form-label form-label-bold required-field">Start Date</label>
+      <input type="date" class="form-control" id="start_date" name="start_date" value="" />
+    </div>
+
+    <div class="col-md-6">
+      <label for="end_date" class="form-label form-label-bold required-field">End Date</label>
+      <input type="date" class="form-control" id="end_date" name="end_date" value="" />
+    </div>
+
+    <div class="col-12 mt-4">
+      <button type="submit" class="btn-success btn-primary">Create Course Run</button>
+    </div>
+  </div>
+</form>
+
+<div style="border:1px solid var(--border);padding:1rem;border-radius:var(--radius);margin-bottom:1rem;">
+  <h3 style="font-weight:600;color:var(--muted);">Status Legend</h3>
+  <ul class="small" style="padding-left:1.5rem;">
+    <li><span class="badge bg-success" style="margin-right:0.25rem;padding:0.25em 0.6em;font-weight:400;">Active</span> – currently offered</li>
+    <li><span class="badge bg-secondary" style="margin-right:0.25rem;padding:0.25em 0.6em;font-weight:400;">Completed</span> – past run</li>
+    <li><span class="badge bg-info text-dark" style="margin-right:0.25rem;padding:0.25em 0.6em;font-weight:400;">Demo</span> – demo content</li>
+  </ul>
+</div>
+
+{{end}}
