@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -151,6 +152,38 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	Semester       *string
+	StudyProgram   *string
+	CourseLevel    *string
+	InstructorID   *int64
+	Status         string // "active", "completed", "demo"
+}
+
+// InstructorFullName returns the assigned instructor's full name if set.
+func (cr *CourseRun) InstructorFullName(db *sql.DB) string {
+	if cr.InstructorID == nil {
+		return ""
+	}
+	var firstName, lastName string
+	err := db.QueryRow("SELECT first_name, last_name FROM users WHERE id = ?", *cr.InstructorID).Scan(&firstName, &lastName)
+	if err != nil {
+		return ""
+	}
+	u := User{FirstName: firstName, LastName: lastName}
+	return u.FullName()
+}
+
+// InstructorUsername returns the assigned instructor's username if set.
+func (cr *CourseRun) InstructorUsername(db *sql.DB) string {
+	if cr.InstructorID == nil {
+		return ""
+	}
+	var username string
+	err := db.QueryRow("SELECT username FROM users WHERE id = ?", *cr.InstructorID).Scan(&username)
+	if err != nil {
+		return ""
+	}
+	return username
 }
 
 // StartDateParsed parses the StartDate string into time.Time.
