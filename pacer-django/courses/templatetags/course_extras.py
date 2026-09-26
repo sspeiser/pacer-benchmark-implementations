@@ -1,10 +1,34 @@
 """Custom template filters for courses app."""
 
+from __future__ import annotations
+
 from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING
 
 from django import template
 
+from ..models import Course, CourseRun
+
+if TYPE_CHECKING:
+    from accounts.models import User
+
 register = template.Library()
+
+
+@register.filter
+def active_runs_for(course: Course | None, user: User | None) -> list[CourseRun]:
+    """
+    Active course runs of `course` assigned to `user`.
+
+    Used by the instructor menu to offer a direct entry per run.
+    """
+    if course is None or user is None or not getattr(user, "is_authenticated", False):
+        return []
+    return list(
+        CourseRun.objects.filter(
+            course=course, instructor=user, status=CourseRun.Status.ACTIVE
+        ).order_by("-semester", "study_program", "course_level", "id")
+    )
 
 
 @register.filter

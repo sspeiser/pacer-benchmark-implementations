@@ -1,0 +1,61 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<section>
+    <h1>Enrollments — {{ course_run.title }}</h1>
+
+    <p>
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn">Back to course run</a>
+    </p>
+
+    <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}" class="enroll-form">
+        {% csrf_token %}
+        <label>
+            Enroll participant
+            <select name="course_user_id">
+                {% for course_user in available_participants %}
+                <option value="{{ course_user.id }}">{{ course_user.user.username }} ({{ course_user.user.email }})</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrollments %}
+            <tr>
+                <td>
+                    <strong>{{ enrollment.user.username }}</strong>
+                    <span class="muted small">{{ enrollment.user.email }}</span>
+                </td>
+                <td>
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id enrollment.id %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="2" class="muted">No participants enrolled in this course run yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
+
+{% endblock %}
