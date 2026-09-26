@@ -38,10 +38,23 @@ urlpatterns = [
     path('<slug:slug>/instructor/participants/', instructor_views.manage_participants, name='manage_participants'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/remove/', instructor_views.remove_participant, name='remove_participant'),
     path('<slug:slug>/instructor/participants/<int:course_user_id>/change-pace/', instructor_views.change_participant_pace, name='change_participant_pace'),
-    path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
+
+    # Course Run management (CRUD) - order matters in Django URL routing!
+    # More specific patterns with <int> must come BEFORE generic catch-all paths.
+    
+    # Course run specific pages (run-scoped paths) - these have <int:course_run_id> so they match exactly
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.test_dates_list, name='test_dates_list'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
+    
+    # Course Run Create / Update
+    path('<slug:slug>/instructor/courseruns/new/', instructor_views.courserun_create, name='courserun_create'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.courserun_update, name='courserun_update'),
+    
+    # Course Run List (generic - no <int> parameter so it matches only the base URL)
+    path('<slug:slug>/instructor/courseruns/', instructor_views.courserun_list, name='manage_course_runs'),
+
+    # Test date specific actions
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
-
 ]

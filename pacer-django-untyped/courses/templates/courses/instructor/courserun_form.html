@@ -1,0 +1,147 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %}{% if is_edit %} / Course Runs / Edit{% else %} / Course Runs / New{% endif %}{% endblock %}
+
+{% block course_content %}
+<div class="courserun-form-container" style="max-width: 640px;">
+    <h2>{% if is_edit %}Edit Course Run{% else %}Create New Course Run{% endif %}</h2>
+
+    {% if form.errors %}
+        <div class="alert alert-error" style="background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 0.375rem; margin-bottom: 1rem;">
+            <strong>Please correct the following errors:</strong>
+            <ul style="margin: 0.5rem 0 0 1.25rem;">
+                {% for field, errors in form.errors.items %}
+                    <li>{{ field }}: {{ errors|join:", " }}</li>
+                {% endfor %}
+                {% if form.non_field_errors %}
+                    {% for error in form.non_field_errors %}
+                        <li>{{ error }}</li>
+                    {% endfor %}
+                {% endif %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        <!-- Title -->
+        <fieldset class="form-group">
+            <label for="{{ form.title.id_for_label }}">Title</label>
+            {{ form.title }}
+            {% if form.title.errors %}
+                <span class="field-error">{{ form.title.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Start Date -->
+        <fieldset class="form-group">
+            <label for="{{ form.start_date.id_for_label }}">Start Date</label>
+            {{ form.start_date }}
+            {% if form.start_date.errors %}
+                <span class="field-error">{{ form.start_date.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- End Date -->
+        <fieldset class="form-group">
+            <label for="{{ form.end_date.id_for_label }}">End Date</label>
+            {{ form.end_date }}
+            {% if form.end_date.errors %}
+                <span class="field-error">{{ form.end_date.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Semester -->
+        <fieldset class="form-group">
+            <label for="{{ form.semester.id_for_label }}">Semester</label>
+            {{ form.semester }}
+            <small class="field-help">Format: YYYY-(SS|WS), e.g., 2024-SS or 2025-WS. Exempted for Demo status.</small>
+            {% if form.semester.errors %}
+                <span class="field-error">{{ form.semester.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Study Program -->
+        <fieldset class="form-group">
+            <label for="{{ form.study_program.id_for_label }}">Study Program</label>
+            {{ form.study_program }}
+            {% if form.study_program.errors %}
+                <span class="field-error">{{ form.study_program.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Course Level -->
+        <fieldset class="form-group">
+            <label for="{{ form.course_level.id_for_label }}">Course Level</label>
+            {{ form.course_level }}
+            {% if form.course_level.errors %}
+                <span class="field-error">{{ form.course_level.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Instructor -->
+        <fieldset class="form-group">
+            <label for="{{ form.instructor.id_for_label }}">Instructor</label>
+            {{ form.instructor }}
+            {% if form.instructor.errors %}
+                <span class="field-error">{{ form.instructor.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Status -->
+        <fieldset class="form-group">
+            <label for="{{ form.status.id_for_label }}">Status</label>
+            {{ form.status }}
+            {% if form.status.errors %}
+                <span class="field-error">{{ form.status.errors }}</span>
+            {% endif %}
+        </fieldset>
+
+        <!-- Submit Actions -->
+        <div class="form-actions" style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
+            <button type="submit" class="btn-primary">
+                {% if is_edit %}Save Changes{% else %}Create Course Run{% endif %}
+            </button>
+            <a href="{% url 'courses:courserun_list' course.slug %}" class="btn-cancel">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<style>
+.form-group {
+    margin-bottom: 1.25rem;
+}
+
+.form-group label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.375rem;
+}
+
+.field-error {
+    color: #dc2626;
+    font-size: 0.875em;
+    display: block;
+    margin-top: 0.25rem;
+}
+
+.field-help {
+    color: #6b7280;
+    font-size: 0.85rem;
+}
+
+.btn-cancel {
+    padding: 0.375rem 1rem;
+    border-radius: 0.375rem;
+    background: #f3f4f6;
+    color: #374151;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.btn-cancel:hover {
+    background: #e5e7eb;
+}
+</style>
+{% endblock %}

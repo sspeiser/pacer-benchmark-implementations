@@ -1,0 +1,14 @@
+{# Status Badge Template #}
+{# Usage: {% include 'courses/partials/status_badge.html' with status=some_status %} #}
+
+{% if not status %}
+    <span class="badge badge-warning">Needs review</span>
+{% elif status == "Active" or status == "" %}
+    <span class="badge badge-success">Active</span>
+{% elif status == "Demo" %}
+    <span class="badge badge-info">Demo</span>
+{% elif status == "Completed" %}
+    <span class="badge badge-completed">Completed</span>
+{% else %}
+    <span class="badge badge-default">{{ status }}</span>
+{% endif %}

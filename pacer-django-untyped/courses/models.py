@@ -391,7 +391,21 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+    
+    Identity-bearing attributes:
+    - semester: Semester identifier following ISO term notation
+    - study_program: Academic program this run belongs to
+    - course_level: Bachelor/Master/etc.
+    - instructor: Primary teaching person for this run
+    - status: Current lifecycle state of this run
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "Active", "Active"
+        COMPLETED = "Completed", "Completed"
+        PLANNED = "Planned", "Planned"
+        CANCELLED = "Cancelled", "Cancelled"
+        DEMO = "Demo", "Demo"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -418,6 +432,38 @@ class CourseRun(models.Model):
     # Enrollment settings
     enrollment_open = models.BooleanField(
         default=True, help_text="Whether participants can enroll in this run"
+    )
+
+    # Identity-bearing attributes (new fields)
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text='Semester identifier, e.g., "2024-SS" or "2025-WS"',
+    )
+    study_program = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Study program associated with this course run",
+    )
+    course_level = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Academic level of the course (e.g., Bachelor, Master)",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_course_runs",
+        help_text="Primary instructor for this course run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        blank=True,
+        default="",
+        help_text="Current status of the course run",
     )
 
     class Meta:

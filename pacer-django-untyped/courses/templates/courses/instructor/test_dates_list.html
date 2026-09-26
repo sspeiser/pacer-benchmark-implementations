@@ -1,0 +1,82 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / {{ course_run.title }}{% endblock %}
+
+{% block course_content %}
+<div class="test-dates-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+        <h2>Test Dates for {{ course_run.title }}</h2>
+        <div>
+            <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-primary">+ Create Test Dates</a>
+            <a href="{% url 'courses:courserun_list' course.slug %}" class="btn-text" style="margin-left: 0.5rem;">← Back to Course Runs</a>
+        </div>
+    </div>
+
+    {% if test_dates %}
+    <table class="courseruns-table">
+        <thead>
+            <tr>
+                <th>Date & Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for td in test_dates %}
+            <tr>
+                <td>{{ td.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if td.registration_deadline %}
+                        {{ td.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ td.registration_count }}</td>
+                <td>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <a href="{% url 'courses:record_test_results' course.slug td.id %}" class="btn-primary btn-sm">Record Results</a>
+                        <a href="{% url 'courses:export_test_date_registrations' course.slug td.id %}" class="btn-secondary btn-sm">Export CSV</a>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates have been created for this course run yet.</p>
+    {% endif %}
+</div>
+
+<style>
+.courseruns-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.courseruns-table th,
+.courseruns-table td {
+    padding: 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.muted {
+    color: #6b7280;
+}
+
+.btn-sm {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.875em;
+}
+
+.btn-text {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: inherit;
+    text-decoration: none;
+}
+</style>
+{% endblock %}
