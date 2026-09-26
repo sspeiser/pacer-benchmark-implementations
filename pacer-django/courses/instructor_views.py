@@ -27,7 +27,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     Course,
     CourseAccessRequest,
@@ -39,6 +39,10 @@ from .models import (
     TestResult,
     Unit,
 )
+from django.contrib.auth import get_user_model
+
+UserModel = get_user_model()
+
 from .services import ProgressCalculator
 
 if TYPE_CHECKING:
@@ -324,24 +328,232 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Lists all course runs in a sortable, filterable table with columns:
+    Semester · Study program · Course level · Title · Instructor · Status ·
+    Test dates · Enrolled · Actions
+
+    Supports filtering by status and scope (My runs / All runs).
+    Sort order: semester descending, study program ascending, course level ascending.
+    Runs with unset semester sort last.
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+    # Base query for all course runs of this course
+    qs = (
+        CourseRun.objects.filter(course=course).select_related("instructor").annotate(
+            num_test_dates=Count("test_dates"),
+            num_enrolled=Count("enrollments"),
+        )
     )
+
+    # Status filter
+    status_filter = request.GET.get("status", "all")
+    if status_filter and status_filter != "all":
+        qs = qs.filter(status=status_filter)
+
+    # Scope filter: My runs vs All runs
+    scope = request.GET.get("scope", "all_runs")
+    if scope == "my_runs":
+        # Show runs where current user is the assigned instructor
+        qs = qs.filter(instructor=request.user)
+
+    # Sort: semester DESC (nulls last), study_program ASC, course_level ASC
+    from django.db.models import Case, When, CharField, F
+
+    qs = qs.annotate(
+        _semester_null=Case(
+            When(semester__isnull=True, then=0),
+            default=1,
+            output_field=CharField(max_length=1),
+        )
+    ).order_by("-_semester_null", "-semester", "study_program", "course_level")
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": qs,
+            "status_filter": status_filter,
+            "scope": scope,
+            "current_user_id": request.user.id,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Create a new course run.
+
+    Form includes: title, semester, study program, course level, instructor,
+    status, start_date, end_date, weeks, excluded_weeks, test_date_count.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            cd = form.cleaned_data
+
+            # Get instructor if selected
+            instructor_id = cd.get("instructor")
+            instructor = None
+            if instructor_id:
+                try:
+                    instructor = UserModel.objects.get(id=instructor_id)
+                except UserModel.DoesNotExist:
+                    pass  # Invalid selector, skip
+
+            CourseRun.objects.create(
+                course=course,
+                title=cd["title"],
+                semester=cd.get("semester") or None,
+                study_program=cd.get("study_program") or None,
+                course_level=cd.get("course_level") or None,
+                instructor=instructor,
+                status=cd["status"],
+                start_date=cd["start_date"],
+                end_date=cd["end_date"],
+                weeks=cd["weeks"],
+                excluded_weeks=cd.get("excluded_weeks", []),
+                test_date_count=cd["test_date_count"],
+            )
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "heading": "Create course run",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Edit an existing course run.
+
+    Same form as create but pre-populated with existing values.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            cd = form.cleaned_data
+
+            # Get instructor if selected
+            instructor_id = cd.get("instructor")
+            instructor = None
+            if instructor_id:
+                try:
+                    instructor = UserModel.objects.get(id=instructor_id)
+                except UserModel.DoesNotExist:
+                    pass
+
+            course_run.title = cd["title"]
+            course_run.semester = cd.get("semester") or None
+            course_run.study_program = cd.get("study_program") or None
+            course_run.course_level = cd.get("course_level") or None
+            course_run.instructor = instructor
+            course_run.status = cd["status"]
+            course_run.start_date = cd["start_date"]
+            course_run.end_date = cd["end_date"]
+            course_run.weeks = cd["weeks"]
+            course_run.excluded_weeks = cd.get("excluded_weeks", [])
+            course_run.test_date_count = cd["test_date_count"]
+            course_run.save()
+
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course, initial={
+            "title": course_run.title,
+            "semester": course_run.semester or "",
+            "study_program": course_run.study_program or "",
+            "course_level": course_run.course_level or "",
+            "instructor": course_run.instructor_id or "",
+            "status": course_run.status,
+            "start_date": course_run.start_date,
+            "end_date": course_run.end_date,
+            "weeks": course_run.weeks,
+            "excluded_weeks": ",".join(str(w) for w in (course_run.excluded_weeks or [])),
+            "test_date_count": course_run.test_date_count,
+        })
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "heading": "Edit course run",
+            "course_run": course_run,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_test_dates(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    List test dates for a specific course run.
+
+    Shows all test dates with actions to record results and export registrations.
+    Offers a link to create test dates.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=course
+    ).select_related("instructor")
+
+    test_dates = (
+        TestDate.objects.filter(course_run=course_run)
+        .annotate(num_registrations=Count("registrations"))
+        .order_by("scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/course_run_test_dates.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "test_dates": test_dates,
         },
     )
 
@@ -371,7 +583,7 @@ def create_test_dates(
                 skip_dates=form.get_skip_dates(),
                 remove_existing=form.cleaned_data["remove_existing_test_dates"],
             )
-            return redirect("courses:manage_course_runs", slug=slug)
+            return redirect("courses:course_run_test_dates", slug=slug, course_run_id=course_run_id)
     else:
         form = CreateTestDatesForm()
 
@@ -811,7 +1023,9 @@ def record_test_results(
 
             percentage: float | None = None
             percentage_valid = True
+            percentage_provided = False
             if percentage_str:
+                percentage_provided = True
                 with contextlib.suppress(ValueError):
                     pct_value = float(percentage_str)
                     # Validate range 0-100
@@ -824,9 +1038,6 @@ def record_test_results(
                         percentage_valid = False
                     else:
                         percentage = pct_value
-            elif not percentage_str:
-                # Empty string means no value was entered - preserve existing or set None
-                pass  # percentage stays None which is correct for clearing the field
 
             passed: bool | None = None
             if passed_str == "true":
@@ -834,24 +1045,36 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            # Build defaults dict, skipping percentage if it's invalid
+            # Build defaults dict, skipping percentage if invalid or not provided
+            # Build defaults only with provided values to avoid updating fields the user didn't touch
             defaults = {
-                "attended": attended,
-                "passed": passed,
-                "notes": notes,
                 "recorded_by": request.user,
             }
-            # Only include percentage if we have a valid value OR the field was intentionally cleared
-            if not percentage_valid:
-                # Score is invalid - don't update the percentage at all
-                pass
-            else:
-                defaults["percentage"] = percentage
+            
+            # Checkbox: only in POST data when checked; when unchecked it's not present
+            if attended:
+                defaults["attended"] = attended
+            
+            # Select field passed: only include if explicitly selected (not empty string)
+            if passed_str != "":
+                defaults["passed"] = passed
+                
+            # Notes: only include if non-empty
+            if notes:
+                defaults["notes"] = notes
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults=defaults,
-            )
+            # Percentage: only include valid, explicitly provided value
+            if percentage_provided and percentage_valid:
+                defaults["percentage"] = percentage
+            
+            has_existing_result = getattr(reg, 'result', None) is not None
+            
+            # Only update/create if there's an existing result or we have something to write
+            if has_existing_result or len(defaults) > 1:
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults=defaults,
+                )
 
         if errors:
             for error in errors:
