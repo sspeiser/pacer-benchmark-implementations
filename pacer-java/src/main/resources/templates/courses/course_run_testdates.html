@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Test dates')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <div>
+                <h1>Test dates</h1>
+                <p class="muted" th:text="${run.title}">Run</p>
+            </div>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Course runs</a>
+        </div>
+
+        <div class="card container-md">
+            <h2>Create test dates</h2>
+            <p class="muted small">
+                This will <strong>delete existing test dates</strong> for this run and generate new ones.
+                Test dates will be created at the given interval.
+            </p>
+            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates/(slug=${course.slug},id=${run.id})}"
+                  method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <div class="field">
+                    <label for="first_date">First date</label>
+                    <input type="date" id="first_date" name="first_date" required th:value="${firstDateValue}"/>
+                </div>
+
+                <div class="field">
+                    <label for="first_time">First time</label>
+                    <input type="time" id="first_time" name="first_time" value="09:00" required/>
+                </div>
+
+                <div class="field">
+                    <label for="interval">Interval (weeks)</label>
+                    <input type="number" id="interval" name="interval" value="2" min="1" max="52"/>
+                </div>
+
+                <div class="field">
+                    <label for="number_of_tests">Number of test dates</label>
+                    <input type="number" id="number_of_tests" name="number_of_tests" th:value="${run.testDateCount}" min="1" max="104"/>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Create test dates</button>
+            </form>
+        </div>
+
+        <h2>Test dates of this run</h2>
+        <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet — create them above.</div>
+        <table th:unless="${testDates.isEmpty()}">
+            <thead>
+            <tr>
+                <th>Date &amp; Time</th>
+                <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="td : ${testDates}">
+                <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}">–</td>
+                <td>
+                    <span th:if="${td.registrationDeadline != null}"
+                          th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></span>
+                    <span th:unless="${td.registrationDeadline != null}" class="muted">—</span>
+                </td>
+                <td th:text="${registrationCounts[td.id] ?: 0}">0</td>
+                <td>
+                    <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${td.id})}"
+                       class="btn" style="font-size:0.8rem;">Record results</a>
+                    <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${td.id})}"
+                       class="btn" style="font-size:0.8rem;">Export CSV</a>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
