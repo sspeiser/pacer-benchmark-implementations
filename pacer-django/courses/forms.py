@@ -7,9 +7,101 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+
+
+class CourseRunForm(forms.Form):
+    """
+    Form for creating/editing a course run with identity fields.
+
+    Handles semester, study_program, course_level, instructor,
+    status, start_date, and end_date.
+    """
+
+    SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+
+    title = forms.CharField(
+        label="Title",
+        max_length=255,
+    )
+    semester = forms.CharField(
+        label="Semester",
+        max_length=7,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "e.g., 2026-SS"}),
+    )
+    study_program = forms.CharField(
+        label="Study program",
+        max_length=255,
+        required=False,
+    )
+    course_level = forms.CharField(
+        label="Course level",
+        max_length=255,
+        required=False,
+    )
+    instructor = forms.ChoiceField(
+        label="Instructor",
+        required=False,
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        choices=[
+            ("active", "Active"),
+            ("completed", "Completed"),
+            ("demo", "Demo"),
+        ],
+    )
+    start_date = forms.DateField(
+        label="Start date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    end_date = forms.DateField(
+        label="End date",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        super().__init__(*args, **kwargs)
+
+        # Populate instructor choices: all staff users + course instructors
+        staff_instructors = (
+            User.objects.filter(is_staff=True)
+            .order_by("username")
+            .values_list("username", "username")
+        )
+        self.fields["instructor"].choices = [
+            ("", "-- select instructor --")
+        ] + list(staff_instructors)
+
+    def clean(self):
+        """
+        Cross-field validation: semester format is only enforced when status isn't demo.
+        """
+        cleaned = super().clean()
+        semester_val = cleaned.get("semester", "").strip()
+        status_val = cleaned.get("status", "")
+
+        if not semester_val:
+            return cleaned  # Empty is OK
+
+        # Demo status bypasses semester validation
+        if status_val == "demo":
+            return cleaned
+
+        if not CourseRunForm.SEMESTER_RE.match(semester_val):
+            self.add_error(
+                "semester",
+                forms.ValidationError("Semester must look like 2026-WS or 2026-SS."),
+            )
+
+        return cleaned
 
 
 class CreateTestDatesForm(forms.Form):

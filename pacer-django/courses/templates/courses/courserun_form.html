@@ -1,0 +1,76 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{% if is_edit %}Edit Course Run{% else %}New Course Run{% endif %}</h2>
+
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert-{{ message.tags }}" style="margin-bottom: 1rem; padding: 0.5rem; border-radius: 0.25rem;">
+            {{ message }}
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+
+        {# Show form-level / non-field errors #}
+        {% if form.non_field_errors %}
+        <div class="error" style="margin-bottom: 1rem; padding: 0.5rem; border-radius: 0.25rem; color: red;">
+            {{ form.non_field_errors }}
+        </div>
+        {% endif %}
+
+        {# Per-field errors are already rendered via widget.errors above #}
+        <table>
+            <tr>
+                <th><label for="{{ form.title.id_for_label }}">Title</label></th>
+                <td>{{ form.title }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.semester.id_for_label }}">Semester</label></th>
+                <td>{{ form.semester }}
+                    {% if form.semester.errors %}
+                        <span class="error">{{ form.semester.errors }}</span>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.study_program.id_for_label }}">Study program</label></th>
+                <td>{{ form.study_program }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.course_level.id_for_label }}">Course level</label></th>
+                <td>{{ form.course_level }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.instructor.id_for_label }}">Instructor</label></th>
+                <td>{{ form.instructor }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.status.id_for_label }}">Status</label></th>
+                <td>{{ form.status }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.start_date.id_for_label }}">Start date</label></th>
+                <td>{{ form.start_date }}</td>
+            </tr>
+            <tr>
+                <th><label for="{{ form.end_date.id_for_label }}">End date</label></th>
+                <td>{{ form.end_date }}</td>
+            </tr>
+        </table>
+
+        {% if is_edit %}
+            <button type="submit" class="btn btn-primary">Update Run</button>
+        {% else %}
+            <button type="submit" class="btn btn-primary">Create Run</button>
+        {% endif %}
+
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to list</a>
+    </form>
+</section>
+
+{% endblock %}

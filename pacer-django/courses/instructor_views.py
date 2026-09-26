@@ -26,7 +26,8 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
+from accounts.models import User
 from .models import (
     Course,
     CourseAccessRequest,
@@ -323,14 +324,39 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Lists all course runs with test date counts, enrollment counts,
+    sorted by semester DESC (NULLs last), study_program ASC, course_level ASC.
     """
     assert ctx is not None
 
-    course_runs = (
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    # Build queryset: annotate test_dates and enrollments
+    base_qs = (
         CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+        .annotate(
+            num_test_dates=Count("test_dates"),
+            num_enrolled=Count("enrollments"),
+        )
+    )
+
+    # Sorting: semester DESC (NULLs last), study_program ASC, course_level ASC
+    from django.db.models import Case, When, IntegerField, Q
+
+    # Custom ordering: runs with NULL semester sort last regardless of value
+    has_semester = ~Q(semester__isnull=True) & ~Q(semester__exact="")
+    sem_order = Case(
+        When(~has_semester, then=1),  # NULL/empty semesters last
+        default=0,
+        output_field=IntegerField(),
+    )
+
+    course_runs = base_qs.order_by(
+        sem_order,
+        "-semester",
+        "study_program",
+        "course_level",
     )
 
     return render(
@@ -341,6 +367,102 @@ def manage_course_runs(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_runs": course_runs,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_create(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Create a new course run.
+    """
+    assert ctx is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            CourseRun.objects.create(
+                course=ctx.course,
+                title=cd["title"],
+                semester=cd.get("semester") or None,
+                study_program=cd.get("study_program") or None,
+                course_level=cd.get("course_level") or None,
+                instructor=cd.get("instructor") or None,
+                status=cd.get("status", ""),
+                start_date=cd["start_date"],
+                end_date=cd["end_date"],
+            )
+            messages.success(request, "Course run created.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm()
+
+    return render(
+        request,
+        "courses/courserun_form.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_edit": False,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def courserun_update(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Edit an existing course run.
+    """
+    assert ctx is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            course_run.title = cd["title"]
+            course_run.semester = cd.get("semester") or None
+            course_run.study_program = cd.get("study_program") or None
+            course_run.course_level = cd.get("course_level") or None
+            course_run.instructor = cd.get("instructor") or None
+            course_run.status = cd.get("status", "")
+            course_run.start_date = cd["start_date"]
+            course_run.end_date = cd["end_date"]
+            course_run.save()
+            messages.success(request, "Course run updated.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(initial={
+            "title": course_run.title,
+            "semester": course_run.semester or "",
+            "study_program": course_run.study_program or "",
+            "course_level": course_run.course_level or "",
+            "instructor": course_run.instructor or "",
+            "status": course_run.status or "active",
+            "start_date": course_run.start_date,
+            "end_date": course_run.end_date,
+        })
+
+    return render(
+        request,
+        "courses/courserun_form.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_edit": True,
+            "course_run": course_run,
         },
     )
 
