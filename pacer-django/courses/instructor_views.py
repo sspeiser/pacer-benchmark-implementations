@@ -638,6 +638,9 @@ def course_run_overview(
     Shows the same per-participant figures the course-wide overview shows,
     scoped to this run's roster, and links onward to the run's schedule, test
     dates and enrollments. Supports CSV export via ?format=csv.
+    
+    Also computes a next-test summary showing how many participants have each
+    test as their next test and how many of those are on a second-or-later try.
     """
     assert ctx is not None
     course = ctx.course
@@ -651,6 +654,26 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+
+    # Compute next-test summary: for each test, count participants who have it
+    # as their next test and how many of those have already failed it.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    summary_rows = []
+    for test in tests:
+        up_next_count = 0
+        second_try_count = 0
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next_count += 1
+                # A participant is on second-or-later try if they have at least
+                # one failed sitting of this test (open_failures is not None and > 0)
+                if p.open_failures is not None and p.open_failures > 0:
+                    second_try_count += 1
+        summary_rows.append({
+            "test": test,
+            "up_next": up_next_count,
+            "second_or_later_try": second_try_count,
+        })
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -702,6 +725,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
         },
     )
 
