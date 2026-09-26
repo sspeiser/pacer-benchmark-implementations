@@ -304,6 +304,12 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *i
 		},
+		"derefFloatPtr": func(f *float64) float64 {
+			if f == nil {
+				return 0.0
+			}
+			return *f
+		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
 		},
