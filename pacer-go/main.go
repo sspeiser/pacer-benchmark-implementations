@@ -88,13 +88,22 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+
+	// Course run management
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRun(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRun(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunPost(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
-	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+
+	// Test dates pages (moved under run address)
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{test_date_id}/export/", handlers.ExportTestDateCSV(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{test_date_id}/results/", handlers.RecordTestResultsForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{test_date_id}/results/", handlers.RecordTestResultsPost(database))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -299,6 +308,12 @@ func parseTemplates() (*template.Template, error) {
 			return *b
 		},
 		"derefIntPtr": func(i *int) int {
+			if i == nil {
+				return 0
+			}
+			return *i
+		},
+		"derefInt64Ptr": func(i *int64) int64 {
 			if i == nil {
 				return 0
 			}

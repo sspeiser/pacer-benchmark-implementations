@@ -36,6 +36,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 
+	// Add identity columns to course_runs if they don't exist
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -193,5 +198,59 @@ func migratePointsToPercentage(db *sql.DB) error {
 	}
 
 	log.Println("Migration complete: points → percentage")
+	return nil
+}
+
+// migrateCourseRunIdentity adds identity columns (semester, study_program, course_level, instructor_id, status)
+// to the course_runs table. This migration is idempotent — safe to run multiple times or against an already-migrated DB.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if migration is needed: does the table lack identity columns?
+	var hasSemesterCol int
+	err := db.QueryRow(`
+		SELECT COUNT(*) FROM pragma_table_info('course_runs') 
+		WHERE name = 'semester'
+	`).Scan(&hasSemesterCol)
+	if err != nil {
+		return fmt.Errorf("check course_runs schema: %w", err)
+	}
+
+	// If semester column exists, migration already done
+	if hasSemesterCol == 1 {
+		return nil
+	}
+
+	log.Println("Migrating course_runs to add identity columns...")
+
+	// Add new columns (idempotent with IF NOT EXISTS via ALTER TABLE)
+	alterAdds := []string{
+		`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`,
+		`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
+	}
+
+	for _, stmt := range alterAdds {
+		if _, err := db.Exec(stmt); err != nil {
+			// Column might already exist from partial run - just continue
+			log.Printf("Note: %v (continuing)", err)
+		}
+	}
+
+	// Set status based on end_date for existing runs
+	// If end_date has passed, set to 'completed', otherwise 'active'
+	_, err = db.Exec(`
+		UPDATE course_runs 
+		SET status = CASE 
+			WHEN end_date < date('now') THEN 'completed' 
+			ELSE 'active' 
+		END 
+		WHERE status IS NULL OR status == '' OR status == 'active'
+	`)
+	if err != nil {
+		return fmt.Errorf("update course_runs status: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity columns")
 	return nil
 }
