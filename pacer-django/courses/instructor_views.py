@@ -12,7 +12,6 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
@@ -468,7 +467,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,31 +800,71 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        validation_errors: list[str] = []
+        parsed_results: dict[int, dict[str, object]] = {}
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            val_percentage: float | None = None
+            if percentage_str:
+                try:
+                    pct_val = float(percentage_str)
+                    if pct_val < 0 or pct_val > 100:
+                        validation_errors.append(
+                            f"{reg.user.get_full_name() or reg.user.username} "
+                            f"({reg.test.title}): percentage {pct_val} is out of range (0-100)."
+                        )
+                    else:
+                        val_percentage = pct_val
+                except ValueError:
+                    validation_errors.append(
+                        f"{reg.user.get_full_name() or reg.user.username} "
+                        f"({reg.test.title}): invalid percentage value."
+                    )
 
-            passed: bool | None = None
+            val_passed: bool | None = None
             if passed_str == "true":
-                passed = True
+                val_passed = True
             elif passed_str == "false":
-                passed = False
+                val_passed = False
+
+            parsed_results[reg.id] = {
+                "attended": attended,
+                "percentage": val_percentage,
+                "passed": val_passed,
+                "notes": notes,
+            }
+
+        if validation_errors:
+            for error in validation_errors:
+                messages.error(request, error)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                },
+            )
+
+        for reg in registrations:
+            data = parsed_results[reg.id]
 
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
+                    "attended": data["attended"],
+                    "percentage": data["percentage"],
+                    "passed": data["passed"],
+                    "notes": data["notes"],
                     "recorded_by": request.user,
                 },
             )
