@@ -473,6 +473,11 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
+    # Per test number, the registration shown is the one with a recorded
+    # result (across every run) if there is one, so the pass/fail badge
+    # reflects the participant's result even after being moved between runs.
+    test_reg_map = {}
+
     # Get all tests with user's registrations
     tests = (
         Test.objects.filter(course=course)
@@ -488,6 +493,12 @@ def course_tests(
         )
         .order_by("running_number")
     )
+    for test in tests:
+        registrations = list(getattr(test, "user_registrations", []))
+        graded = [r for r in registrations if getattr(r, "result", None) is not None]
+        chosen = graded[0] if graded else (registrations[0] if registrations else None)
+        if chosen is not None:
+            test_reg_map[test.id] = chosen
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +546,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "test_reg_map": test_reg_map,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

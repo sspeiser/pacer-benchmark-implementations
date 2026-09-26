@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -177,6 +177,7 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
+    course_runs: int
     earliest_course_run: str | None
     units_completed: int
     units_due: int
@@ -559,21 +560,25 @@ class ProgressCalculator:
         """
         Get comprehensive overview data for all participants.
 
-        When ``course_run`` is given, the overview is scoped to that run:
-        only participants enrolled in it are listed, and figures are
-        computed against that single run.
+        When ``course_run`` is given, the overview is scoped to that run's
+        roster: only participants enrolled in it are listed.
 
-        Returns data for the instructor overview table including:
-        - Unit and test completion counts and percentages
-        - Failed test count
-        - Earliest course run enrolled
-        - Next unit and test
-        - Overall status (green/yellow/red)
+        Figures are aggregated across the whole course, not the scoped run:
+        test results count by test number across every run the participant
+        is enrolled in, and the course-run count spans all of their
+        non-demo enrollments — so both read the same from any run's
+        overview and survive a participant being moved between runs.
+        Schedule-derived figures (due counts, status) are computed against
+        the scoped run.
+
+        Staff-role users and demo-run enrollments never contribute to the
+        list or its figures.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -582,9 +587,11 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, excluding staff-role users
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
+        ).exclude(
+            Q(user__is_staff=True) | Q(user__is_superuser=True)
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         # Scope to a single run's roster, if requested
@@ -693,7 +700,11 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats.
+            # Completed/failed counts are aggregated by test number across
+            # every run the participant is enrolled in (results are
+            # course-level), so they read the same from any run's overview
+            # and are unchanged by moving the participant between runs.
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -710,15 +721,15 @@ class ProgressCalculator:
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
 
+                if is_passed:
+                    tests_completed += 1
                 if is_failed:
                     tests_failed += 1
 
-                # Count due tests
+                # Count due tests (schedule-derived, against the scoped run)
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -741,6 +752,14 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Number of runs this participant is enrolled in across the
+            # course (demo-run enrollments never contribute), read the same
+            # from any run's overview.
+            all_user_runs = user_runs_map.get(user.id, [])
+            course_run_count = sum(
+                1 for r in all_user_runs if r.status != CourseRun.Status.DEMO
+            )
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -749,6 +768,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    course_runs=course_run_count,
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,
