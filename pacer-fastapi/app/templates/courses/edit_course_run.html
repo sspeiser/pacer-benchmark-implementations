@@ -1,0 +1,85 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{% if request.url.path.endswith('/new') %}New Course Run{% else %}Edit Course Run{% endif %} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<h1>{% if request.url.path.endswith('/new') %}Add Course Run{% else %}Edit Course Run{% endif %}</h1>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+  <div class="grid grid-2">
+    <div class="field">
+      <label for="title">Title</label>
+      <input type="text" id="title" name="title" value="{{ course_run.title if course_run else '' }}" required />
+    </div>
+
+    <div class="field">
+      <label for="semester">Semester</label>
+      <input type="text" id="semester" name="semester" value="{{ course_run.semester if course_run else '' }}" placeholder="e.g. 2025-WS" />
+      <p class="small muted">Format: YYYY-SS or YYYY-WS (skipped for Demo status)</p>
+    </div>
+
+    <div class="field">
+      <label for="study_program">Study Program</label>
+      <input type="text" id="study_program" name="study_program" value="{{ course_run.study_program if course_run else '' }}" />
+    </div>
+
+    <div class="field">
+      <label for="course_level">Course Level</label>
+      <select id="course_level" name="course_level">
+        <option value="">— unset —</option>
+        <option value="introductory"{% if course_run and course_run.course_level == 'introductory' %} selected{% endif %}>Introductory</option>
+        <option value="intermediate"{% if course_run and course_run.course_level == 'intermediate' %} selected{% endif %}>Intermediate</option>
+        <option value="advanced"{% if course_run and course_run.course_level == 'advanced' %} selected{% endif %}>Advanced</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="instructor_id">Assigned Instructor</label>
+      <select id="instructor_id" name="instructor_id">
+        <option value="">— unset —</option>
+        {% for instr in instructors %}
+        <option value="{{ instr.id }}"{% if course_run and course_run.instructor_id == instr.id %} selected{% endif %}>{{ instr.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="planned"{% if not course_run or course_run.status == 'planned' %} selected{% endif %}>Planned</option>
+        <option value="active"{% if course_run and course_run.status == 'active' %} selected{% endif %}>Active</option>
+        <option value="completed"{% if course_run and course_run.status == 'completed' %} selected{% endif %}>Completed</option>
+        <option value="cancelled"{% if course_run and course_run.status == 'cancelled' %} selected{% endif %}>Cancelled</option>
+        <option value="Demo"{% if course_run and course_run.status == 'Demo' %} selected{% endif %}>Demo</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="start_date">Start Date</label>
+      <input type="date" id="start_date" name="start_date" value="{{ course_run.start_date.strftime('%Y-%m-%d') if course_run else '' }}" required />
+    </div>
+
+    <div class="field">
+      <label for="end_date">End Date</label>
+      <input type="date" id="end_date" name="end_date" value="{{ course_run.end_date.strftime('%Y-%m-%d') if course_run else '' }}" required />
+    </div>
+
+    <div class="field">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" value="{{ course_run.weeks if course_run else 12 }}" min="1" max="52" />
+    </div>
+
+    <div class="field">
+      <label for="test_date_count">Test Date Count</label>
+      <input type="number" id="test_date_count" name="test_date_count" value="{{ course_run.test_date_count if course_run else 6 }}" min="1" />
+    </div>
+  </div>
+
+  <div class="mt" style="margin-top:1rem;">
+    <button type="submit" class="btn btn-primary">{% if request.url.path.endswith('/new') %}Create{% else %}Save Changes{% endif %}</button>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Cancel</a>
+  </div>
+</form>
+{% endblock %}

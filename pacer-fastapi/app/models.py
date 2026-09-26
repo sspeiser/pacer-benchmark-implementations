@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -34,6 +35,7 @@ class User(Base):
 
     course_users: Mapped[list[CourseUser]] = relationship("CourseUser", back_populates="user")
     privacy_consent: Mapped[PrivacyConsent | None] = relationship("PrivacyConsent", back_populates="user", uselist=False)
+    taught_runs: Mapped[list["CourseRun"]] = relationship("CourseRun", back_populates="instructor")
 
     @property
     def full_name(self) -> str:
@@ -189,12 +191,26 @@ class CourseRun(Base):
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Identity-bearing attributes
+    semester: Mapped[str | None] = mapped_column(String(9), nullable=True)  # YYYY-SS or YYYY-WS
+    study_program: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(50), nullable=True)  # introductory, intermediate, advanced
+    instructor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default="planned", server_default=text("'planned'"), nullable=False
+    )  # planned, active, completed, cancelled
+
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
+    )
+    instructor: Mapped["User | None"] = relationship(
+        foreign_keys=[instructor_id], back_populates="taught_runs"
     )
 
     def __repr__(self) -> str:
