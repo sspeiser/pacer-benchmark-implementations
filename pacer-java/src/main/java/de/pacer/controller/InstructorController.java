@@ -523,6 +523,30 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // ── Pass 1: validate all inputs before persisting anything ──────────
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue; // unchecked rows are skipped intentionally
+
+            String pointsStr = params.get(prefix + "points");
+            if (pointsStr != null && !pointsStr.isBlank()) {
+                try {
+                    int score = Integer.parseInt(pointsStr.trim());
+                    if (score < 0 || score > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Invalid score for " + reg.getUser().getDisplayName()
+                                + ": must be between 0 and 100.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed input – score stays null
+                }
+            }
+        }
+
+        // ── Pass 2: build and save results (validation already succeeded) ──
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
