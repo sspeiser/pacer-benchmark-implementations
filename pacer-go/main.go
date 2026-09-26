@@ -96,6 +96,9 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
 
+	// Verification endpoint
+	mux.HandleFunc("POST /verify", handlers.VerifyHandler(database))
+
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
 
@@ -106,13 +109,14 @@ func main() {
 }
 
 // authMiddleware checks for a valid session and redirects to login if not found.
-// Exempt paths: /accounts/, /logout, /legal/, /static/
+// Exempt paths: /accounts/, /logout, /legal/, /static/, /verify
 func authMiddleware(database *sql.DB, next http.Handler) http.Handler {
 	exemptPrefixes := []string{
 		"/accounts/",
 		"/logout",
 		"/legal/",
 		"/static/",
+		"/verify",
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path

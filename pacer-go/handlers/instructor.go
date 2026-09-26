@@ -743,7 +743,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="test_date_%d.csv"`, testDateID))
 		cw := csv.NewWriter(w)
-		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Points", "Passed", "Notes"})
+		cw.Write([]string{"Email", "First Name", "Last Name", "Test", "Test #", "Registered At", "Attended", "Score (%)", "Passed", "Notes"})
 
 		for rows.Next() {
 			var email, firstName, lastName, testTitle string
@@ -919,9 +919,17 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 			var points *int
 			if pointsStr != "" {
 				p, err := strconv.Atoi(pointsStr)
-				if err == nil {
-					points = &p
+				if err != nil {
+					SetFlash(w, FlashMessage{Type: "error", Message: "Invalid score value for registration " + key + ". Must be a number."})
+					http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+					return
 				}
+				if p < 0 || p > 100 {
+					SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Score must be between 0 and 100 for registration %s. Got %d.", key, p)})
+					http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusFound)
+					return
+				}
+				points = &p
 			}
 			var passed *bool
 			if passedStr == "1" {
