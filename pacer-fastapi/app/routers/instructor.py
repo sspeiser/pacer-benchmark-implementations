@@ -33,6 +33,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -1492,3 +1494,168 @@ async def test_results_change_test(
         "success",
     )
     return redirect
+
+
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/participant/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Get the student user and verify they're a participant of this course
+    student = get_student_or_404(db, user_id, ctx.course.id)
+    course_user = get_course_user_or_none(db, user_id, ctx.course.id)
+    pace = course_user.pace if course_user else "normal"
+
+    # Build statistics using ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    participant_info = calc._build_participant_info(student, pace)
+    next_test = calc._next_test(student.id)
+
+    # Statistics for the page
+    stats = {
+        "course_runs": participant_info.course_run_count,
+        "units_progress": f"{participant_info.completed_units} / {participant_info.total_units}",
+        "tests_progress": f"{participant_info.passed_tests} / {participant_info.total_tests}",
+        "test_failures": calc._total_failed_sittings(student.id),
+        "open_failures": calc._open_failures(student.id, next_test),
+        "days_since_last_attended": calc._days_since_last_attended(student.id),
+        "has_future_registration": calc._has_future_registration(student.id),
+        "next_test": next_test.title if next_test else "—",
+        "pace": pace,
+        "status": participant_info.status,
+    }
+
+    # Course runs the student is enrolled in (excluding demo)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == student.id,
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .order_by(CourseRun.start_date, CourseRunEnrollment.sequence)
+        .all()
+    )
+    runs_list = [
+        {
+            "title": e.course_run.title,
+            "start_date": e.course_run.start_date,
+            "end_date": e.course_run.end_date,
+            "status": e.course_run.status,
+            "sequence": e.sequence,
+        }
+        for e in enrollments
+    ]
+
+    # Unit progress
+    all_units = (
+        db.query(Unit)
+        .filter(Unit.course_id == ctx.course.id)
+        .order_by(Unit.running_number)
+        .all()
+    )
+    unit_progress_records = (
+        db.query(UnitProgress)
+        .filter(UnitProgress.user_id == student.id)
+        .all()
+    )
+    unit_progress_map = {up.unit_id: up for up in unit_progress_records}
+
+    finished_units = []
+    in_progress_units = []
+    for unit in all_units:
+        up = unit_progress_map.get(unit.id)
+        if up and up.finished_at:
+            finished_units.append({
+                "title": unit.title,
+                "running_number": unit.running_number,
+                "finished_at": up.finished_at,
+            })
+        elif up and up.started_at and not up.finished_at:
+            in_progress_units.append({
+                "title": unit.title,
+                "running_number": unit.running_number,
+            })
+
+    # Test history — all registrations in non-demo runs
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .filter(
+            TestRegistration.user_id == student.id,
+            TestDate.course_run_id.in_(
+                db.query(CourseRun.id).filter(
+                    CourseRun.course_id == ctx.course.id,
+                    CourseRun.status != "demo",
+                )
+            ),
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    test_history = []
+    for reg in test_registrations:
+        result = reg.result
+        sitting: dict = {
+            "test_title": reg.test.title,
+            "test_number": reg.test.running_number,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        if result:
+            sitting["attended"] = result.attended
+            sitting["percentage"] = result.percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes or ""
+            sitting["has_result"] = True
+        else:
+            sitting["has_result"] = False
+        test_history.append(sitting)
+
+    base.update({
+        "student": student,
+        "stats": stats,
+        "runs_list": runs_list,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_history": test_history,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
+def get_student_or_404(db: Session, user_id: int, course_id: int) -> User:
+    """Return a student if they exist and are a participant of the given course."""
+    cu = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == course_id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not cu:
+        raise HTTPException(status_code=404, detail="Participant not found")
+    return cu.user
+
+
+def get_course_user_or_none(db: Session, user_id: int, course_id: int) -> CourseUser | None:
+    """Return the CourseUser relationship for a user and course, or None."""
+    return (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == course_id,
+        )
+        .first()
+    )
