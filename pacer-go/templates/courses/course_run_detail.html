@@ -1,0 +1,59 @@
+{{template "base" .}}
+
+{{define "title"}}Course Run Detail – {{.Data.Run.Title}}{{end}}
+
+{{define "content"}}
+<div class="page-header">
+  <h1>{{.Data.Run.Title}}</h1>
+</div>
+
+<section class="run-identity-section card">
+  <div class="card-body">
+    <dl class="row">
+      <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><b>{{.Data.Run.Status}}</b></dd>
+      <dt class="col-sm-3">Semester</dt><dd class="col-sm-9">{{.Data.Run.SemesterDisplay}}</dd>
+      <dt class="col-sm-3">Study Program</dt><dd class="col-sm-9">{{.Data.Run.StudyProgramDisplay}}</dd>
+      <dt class="col-sm-3">Course Level</dt><dd class="col-sm-9">{{.Data.Run.CourseLevelDisplay}}</dd>
+      <dt class="col-sm-3">Assigned instructor</dt><dd class="col-sm-9">{{if .Data.InstructorName}}{{.Data.InstructorName}}{{else}}—{{end}}</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="test-dates-section card mb-4">
+  <div class="card-body">
+    <h2>Test dates</h2>
+    {{if .Data.TestDates}}
+    <table class="table table-sm">
+      <thead><tr><th>Scheduled at</th><th>Registration</th></tr></thead>
+      <tbody>
+        {{range .Data.TestDates}}<tr><td>{{.TestDate.ScheduledAt}}</td><td>Reg: {{.RegistrationCount}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>No test dates configured for this course run.</p>
+    {{end}}
+  </div>
+</section>
+
+<section class="enrollments-section card mb-4">
+  <div class="card-body">
+    <h2>Enrollments ({{if .Data.EnrollmentCount}}{{.Data.EnrollmentCount}}{{else}}0{{end}})</h2>
+    {{if .Data.Enrollments}}
+    <table class="table table-sm">
+      <thead><tr><th>User</th><th>Details</th></tr></thead>
+      <tbody>
+        {{range .Data.Enrollments}}<tr><td>{{.FirstName}} {{.LastName}}</td><td>{{if .CompletedTests}}{{.CompletedTests}}/{{$.Data.Run.Weeks}} completed{{else}}N/A{{end}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>No enrollments yet.</p>
+    {{end}}
+  </div>
+</section>
+
+<div class="run-actions">
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/" class="btn btn-secondary">Back to course runs</a>
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/schedule/" title="Schedule" data-test="test-date-link" class="btn btn-outline-primary">Test dates</a>
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new/" title="New course run" data-test="new-courserun-link" class="btn btn-success">New course run</a>
+</div>
+{{end}}

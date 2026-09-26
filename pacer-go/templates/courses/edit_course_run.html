@@ -1,0 +1,61 @@
+{{template "base" .}}
+
+{{define "title"}}Edit Course Run{{end}}
+
+{{define "content"}}
+<div class="page-header">
+  <h1>Edit – {{.Data.Run.Title}}</h1>
+</div>
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}" class="course-run-form">
+  <fieldset>
+    <legend>Scheduling</legend>
+    <div class="mb-3">
+      <label for="title" data-test="field-label-title">Title</label>
+      <input type="text" id="title" name="title" value="{{.Data.Run.Title}}" required />
+    </div>
+    <div class="mb-3">
+      <label for="start_date">Start date (YYYY-MM-DD)</label>
+      <input type="date" id="start_date" name="start_date" value="{{.Data.Run.StartDate}}" required />
+    </div>
+    <div class="mb-3">
+      <label for="end_date">End date (YYYY-MM-DD)</label>
+      <input type="date" id="end_date" name="end_date" value="{{.Data.Run.EndDate}}" required />
+    </div>
+    <div class="mb-3">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" value="{{.Data.Run.Weeks}}" min="1" max="52" />
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Identity</legend>
+    <div class="mb-3">
+      <label for="semester" data-test="field-label-semester">Semester (YYYY-WW/SS or YYYY-Fall/Spring)</label>
+      {{if .Data.Run.Semester}}<input type="text" id="semester" name="semester" value="{{.Data.Run.Semester}}" />{{else}}<input type="text" id="semester" name="semester" placeholder="2026-WS or 2026-SS" />{{end}}
+    </div>
+    <div class="mb-3">
+      <label for="study_program" data-test="field-label-study-program">Study Program</label>
+      <select id="study_program" name="study_program">
+        <option value="">— Select —</option>
+        {{if eq .Data.Run.StudyProgram "BIF"}}<option value="BIF" selected>BIF (Business / Information Fields)</option><option value="BWI">BWI (Business / Web Intelligence)</option>{{else if eq .Data.Run.StudyProgram "BWI"}}<option value="BIF">BIF (Business / Information Fields)</option><option value="BWI" selected>BWI (Business / Web Intelligence)</option>{{else}}<option value="">— Select study program —</option><option value="BIF">BIF (Business / Information Fields)</option><option value="BWI">BWI (Business / Web Intelligence)</option>{{end}}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="course_level" data-test="field-label-course-level">Course Level</label>
+      <select id="course_level" name="course_level">
+        {{if eq .Data.Run.CourseLevel "PRO-1"}}<option value="" disabled>— Select course level —</option><option value="PRO-1" selected>PRO-1 (Beginner)</option><option value="PRO-2">PRO-2 (Advanced)</option>{{else if eq .Data.Run.CourseLevel "PRO-2"}}<option value="" disabled>— Select course level —</option><option value="PRO-1">PRO-1 (Beginner)</option><option value="PRO-2" selected>PRO-2 (Advanced)</option>{{else}}<option value="">— Select course level —</option><option value="PRO-1">PRO-1 (Beginner)</option><option value="PRO-2">PRO-2 (Advanced)</option>{{end}}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="instructor" data-test="field-label-instructor">Instructor</label>
+      <select id="instructor" name="instructor">
+        <option value="0">— Select —</option>
+        {{range .Data.Instructors}}<option value="{{.Value}}" {{if eq .Value $.Data.SelectedInstrID}}selected{{end}}>{{.DisplayName}}</option>{{end}}
+      </select>
+    </div>
+  </fieldset>
+
+  <button type="submit" class="btn btn-primary">Update course run</button>
+</form>
+{{end}}

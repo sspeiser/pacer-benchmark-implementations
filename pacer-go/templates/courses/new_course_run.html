@@ -1,0 +1,79 @@
+{{template "base" .}}
+
+{{define "title"}}New Course Run{{end}}
+
+{{define "content"}}
+<div class="page-header">
+  <h1>{{.Course.Title}} – New Course Run</h1>
+</div>
+
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns" class="course-run-form">
+  <fieldset>
+    <legend>Scheduling</legend>
+    <div class="mb-3">
+      <label for="title" data-test="field-label-title">Title</label>
+      <input type="text" id="title" name="title" required />
+    </div>
+    <div class="mb-3">
+      <label for="start_date">Start date (YYYY-MM-DD)</label>
+      <input type="date" id="start_date" name="start_date" required />
+    </div>
+    <div class="mb-3">
+      <label for="end_date">End date (YYYY-MM-DD)</label>
+      <input type="date" id="end_date" name="end_date" required />
+    </div>
+    <div class="mb-3">
+      <label for="weeks">Weeks</label>
+      <input type="number" id="weeks" name="weeks" value="12" min="1" max="52" />
+    </div>
+    <div class="mb-3">
+      <label for="excluded_weeks">Excluded weeks (comma-separated, e.g., 3,7)</label>
+      <input type="text" id="excluded_weeks" name="excluded_weeks" />
+    </div>
+    <p class="help-text">Week numbers are relative to the start of this run.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Identity</legend>
+    <div class="mb-3">
+      <label for="status" data-test="field-label-status">Status</label>
+      <select id="status" name="status">
+        <option value="active" selected>Active</option>
+        <option value="completed">Completed (closed)</option>
+        <option value="demo">Demo</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="semester" data-test="field-label-semester">Semester (YYYY-WW/SS or YYYY-Fall/Spring)</label>
+      <input type="text" id="semester" name="semester" placeholder="2026-WS or 2026-SS" />
+    </div>
+    <div class="mb-3">
+      <label for="study_program" data-test="field-label-study-program">Study Program</label>
+      <select id="study_program" name="study_program">
+        <option value="">— Select —</option>
+        <option value="BIF">BIF (Business / Information Fields)</option>
+        <option value="BWI">BWI (Business / Web Intelligence)</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="course_level" data-test="field-label-course-level">Course Level</label>
+      <select id="course_level" name="course_level">
+        <option value="">— Select —</option>
+        <option value="PRO-1">PRO-1 (Beginner)</option>
+        <option value="PRO-2">PRO-2 (Advanced)</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="instructor" data-test="field-label-instructor">Instructor</label>
+      <select id="instructor" name="instructor">
+        <option value="">— Select —</option>
+        {{range .Data.Instructors}}
+        <option value="{{.Value}}">{{.DisplayName}}</option>
+        {{end}}
+      </select>
+    </div>
+  </fieldset>
+
+  <button type="submit" class="btn btn-primary">Create course run</button>
+</form>
+{{end}}

@@ -151,6 +151,48 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+	// Identity fields added by spec transformation
+	Semester     *string // nullable, format YYYY-SS|WS (except Demo runs)
+	StudyProgram *string // nullable, "BIF" or "BWI"
+	CourseLevel  *string // nullable, "PRO-1" or "PRO-2"
+	InstructorID *int64  // nullable, foreign key to users(id)
+	Status       string  // "active", "completed", or "demo"
+}
+
+// HasIncompleteIdentity returns true if any of the identity fields
+// (semester, study program, course level, instructor) are missing.
+func (cr *CourseRun) HasIncompleteIdentity() bool {
+	return cr.Semester == nil || cr.StudyProgram == nil || cr.CourseLevel == nil || cr.InstructorID == nil
+}
+
+// NeedsReview returns the display text for a potentially-null value,
+// returning "Needs review" when unset.
+func (cr *CourseRun) SemesterDisplay() string {
+	if cr.Semester != nil && *cr.Semester != "" {
+		return *cr.Semester
+	}
+	return "Needs review"
+}
+
+func (cr *CourseRun) StudyProgramDisplay() string {
+	if cr.StudyProgram != nil && *cr.StudyProgram != "" {
+		return *cr.StudyProgram
+	}
+	return "Needs review"
+}
+
+func (cr *CourseRun) CourseLevelDisplay() string {
+	if cr.CourseLevel != nil && *cr.CourseLevel != "" {
+		return *cr.CourseLevel
+	}
+	return "Needs review"
+}
+
+func (cr *CourseRun) InstructorDisplay(defaultVal string) string {
+	if cr.InstructorID != nil && *cr.InstructorID > 0 {
+		return defaultVal
+	}
+	return "Needs review"
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

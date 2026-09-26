@@ -105,6 +105,56 @@ func migrateTestResultPointsToPercentage(database *sql.DB) error {
 	return nil
 }
 
+// migrateCourseRunIdentity adds the identity-bearing columns (semester, study_program,
+// course_level, instructor_id, status) to the course_runs table and backfills status
+// for existing runs. It is idempotent: running it multiple times changes nothing.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	// Check if identity columns already exist
+	hasSemester, err := hasColumn(database, "course_runs", "semester")
+	if err != nil {
+		return err
+	}
+
+	// If migration was already applied, nothing more to do
+	if hasSemester {
+		return nil
+	}
+
+	// Add semester column (nullable)
+	if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT`); err != nil {
+		return fmt.Errorf("add semester column: %w", err)
+	}
+	// Add study_program column (nullable)
+	if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`); err != nil {
+		return fmt.Errorf("add study_program column: %w", err)
+	}
+	// Add course_level column (nullable)
+	if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`); err != nil {
+		return fmt.Errorf("add course_level column: %w", err)
+	}
+	// Add instructor_id column (nullable, foreign key to users table)
+	if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id)`); err != nil {
+		return fmt.Errorf("add instructor_id column: %w", err)
+	}
+	// Add status column with default 'active'
+	if _, err := database.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`); err != nil {
+		return fmt.Errorf("add status column: %w", err)
+	}
+
+	// Backfill status for existing runs based on whether their end_date has passed
+	if _, err := database.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE status = 'active' AND end_date < date('now')
+	`); err != nil {
+		return fmt.Errorf("backfill run statuses: %w", err)
+	}
+
+	var count int
+	database.QueryRow(`SELECT COUNT(*) FROM course_runs`).Scan(&count)
+	log.Printf("Migrated course_runs identity: added columns to %d existing run(s)", count)
+	return nil
+}
+
 func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	rows, err := database.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
 	if err != nil {

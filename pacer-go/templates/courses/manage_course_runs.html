@@ -1,57 +1,96 @@
-{{define "courses/manage_course_runs.html"}}{{template "base" .}}{{end}}
+{{template "base" .}}
 
-{{define "title"}}Course Runs – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Manage Course Runs{{end}}
 
 {{define "content"}}
-<h1>Course Runs</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+<div class="page-header">
+  <h1>{{.Course.Title}} – Course Runs</h1>
+  <span class="badge badge-{{.Data.CourseRuns | len }}">Course runs: {{len .Data.CourseRuns}}</span>
+</div>
 
-{{$courseRuns := index .Data "CourseRuns"}}
-{{if not $courseRuns}}
-<div class="alert alert-info">No course runs defined.</div>
-{{else}}
-{{range $courseRuns}}
-<div class="card mb">
-    <h3>{{.Run.Title}}</h3>
-    <p class="muted">{{.Run.StartDate}} – {{.Run.EndDate}}</p>
-    <p>{{len .TestDates}} test date{{if ne (len .TestDates) 1}}s{{end}}</p>
+<div class="course-runs-toolbar">
+  <div class="toolbar-filters">
+    <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns">
+      <label for="status-filter">Status:</label>
+      <select id="status-filter" name="status">
+        <option value="">All</option>
+        <option value="active" {{if eq .Data.StatusFilter "active"}}selected{{end}}>Active</option>
+        <option value="completed" {{if eq .Data.StatusFilter "completed"}}selected{{end}}>Completed</option>
+        <option value="demo" {{if eq .Data.StatusFilter "demo"}}selected{{end}}>Demo</option>
+      </select>
 
-    <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule" class="btn-primary">View Schedule</a>
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn-secondary">Create test dates</a>
-    </div>
+      <label for="scope-filter">Scope:</label>
+      <select id="scope-filter" name="scope">
+        <option value="">All runs</option>
+        <option value="my" {{if eq .Data.ScopeFilter "my"}}selected{{end}}>My runs</option>
+      </select>
 
-    {{if .TestDates}}
-    <h4>Test Dates</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Date &amp; Time</th>
-                <th>Registration Deadline</th>
-                <th>Registrations</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range .TestDates}}
-        <tr>
-            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
-            <td>{{.RegistrationCount}}</td>
-            <td>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record Results</a>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
-            </td>
-        </tr>
-        {{end}}
-        </tbody>
-    </table>
+      <button type="submit" class="btn btn-secondary">Apply</button>
+    </form>
+
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/new/" class="btn btn-primary">New course run</a>
+  </div>
+</div>
+
+<table class="table table-striped">
+  <thead>
+    <tr>
+      <th>Status</th>
+      <th>Title</th>
+      <th>Semester</th>
+      <th>Program</th>
+      <th>Level</th>
+      <th>Dates</th>
+      <th>Instructor</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Data.CourseRuns}}
+    <tr>
+      <td class="status-column">
+        {{if eq .Run.Status "completed"}}
+          <span class="badge badge-completed badge-past">Closed</span>
+        {{else if eq .Run.Status "active"}}
+          <span class="badge badge-active badge-current">Current</span>
+        {{else}}
+          <span class="badge badge-demo">Demo</span>
+        {{end}}</td>
+      <td class="title-column"><a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/" title="{{if .InstructorName}}{{.InstructorName}}{{end}}">{{.Run.Title}}</a></td>
+      <td class="semester-column">
+        {{if .Run.HasIncompleteIdentity}}<span class="badge badge-warning">Needs review</span>{{else if .Run.Semester}}{{.Run.SemesterDisplay}}{{else}}-{{end}}
+      </td>
+      <td class="program-column">
+        {{if .Run.HasIncompleteIdentity}}<span class="badge badge-warning">Needs review</span>{{else if .Run.StudyProgram}}{{.Run.StudyProgramDisplay}}{{else}}-{{end}}
+      </td>
+      <td class="level-column">
+        {{if .Run.HasIncompleteIdentity}}<span class="badge badge-warning">Needs review</span>{{else if .Run.CourseLevel}}{{.Run.CourseLevelDisplay}}{{else}}-{{end}}
+      </td>
+      <td class="dates-column">
+        <div><strong>Start:</strong> {{.Run.StartDate}}</div>
+        <div><strong>End:</strong> {{.Run.EndDate}}</div>
+      </td>
+      <td class="instructor-column">{{.InstructorName}}</td>
+      <td class="actions-column">
+        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/" title="View" data-test="run-link" class="btn btn-secondary btn-sm">View</a>
+        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule/" title="Schedule" data-test="schedule-link" class="btn btn-outline-secondary btn-sm">Calendar</a>
+        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit/" title="Edit" data-test="edit-link" class="btn btn-outline-primary btn-sm">Edit</a>
+      </td>
+    </tr>
+    {{else}}
+    <tr><td colspan="8" class="text-center text-muted">No course runs found.</td></tr>
     {{end}}
-</div>
-{{end}}
-{{end}}
+  </tbody>
+</table>
 
-<div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
-</div>
+<script>
+function handleRowClick(row) {
+  const link = row.querySelector('[data-test="run-link"]');
+  if (link) link.click();
+}
+document.querySelectorAll('tbody tr').forEach(r => r.addEventListener('click', e => {
+  if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A') return;
+  handleRowClick(r);
+}));
+</script>
 {{end}}
