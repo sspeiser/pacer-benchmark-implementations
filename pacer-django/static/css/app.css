@@ -199,3 +199,36 @@ body.sidebar-collapsed .app-sidebar { display: none; }
     body.sidebar-open .app-sidebar { transform: translateX(0); }
     .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Actions dropdown inside table cells */
+td button[onclick*="toggleActions"] {
+    background: none;
+    border: none;
+    font-size: 1.2rem;
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+}
+
+.actions-dropdown {
+    position: absolute;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    padding: 0.25rem 0;
+    min-width: 150px;
+    z-index: 20;
+}
+
+.actions-dropdown a.btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin: 0;
+    padding: 0.4rem 0.75rem;
+}
+
+/* Gap utilities for filter row */
+.flex.gap-2.align-items-center {
+    align-items: center;
+}

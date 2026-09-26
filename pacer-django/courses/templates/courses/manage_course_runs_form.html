@@ -1,0 +1,42 @@
+{% extends "courses/course_base.html" %}
+
+{% block course_content %}
+
+<h2>{% if mode == 'create' %}New Course Run{% else %}Edit Course Run{% endif %}</h2>
+
+<form method="post">
+  {% csrf_token %}
+
+  {% for field in form.visible_fields %}
+  <div class="field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+
+    {% if field.help_text %}
+    <div class="small muted">{{ field.help_text }}</div>
+    {% endif %}
+
+    {% if field.errors %}
+    <ul class="alert alert-error small">
+      {% for error in field.errors %}
+        <li>{{ error }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <!-- Non-visible fields (excluded_weeks, etc.) -->
+  {{ form.non_field_errors }}
+  
+  <div class="flex gap-2 mt">
+    {% if mode == 'edit' %}
+      <button type="submit" class="btn btn-primary" name="_save">Save Changes</button>
+    {% else %}
+      <button type="submit" class="btn btn-primary" name="_create">Create Course Run</button>
+    {% endif %}
+    <a href="{% url 'courses:manage_course_runs' slug=course.slug %}" class="btn">Cancel</a>
+  </div>
+</form>
+
+{% endblock %}

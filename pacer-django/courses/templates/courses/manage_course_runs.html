@@ -1,61 +1,147 @@
-{% extends 'courses/course_base.html' %}
+{% extends "courses/course_base.html" %}
 
 {% block course_content %}
+<h2>Course Runs</h2>
 
-<div>
-    <h2>Course Runs</h2>
-    {% for course_run in course_runs %}
-    <div class="card mb">
-        <h3>{{ course_run.title }}</h3>
-        <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
-        <p>{{ course_run.num_test_dates }} test date{% if course_run.num_test_dates != 1 %}s{% endif %}</p>
-
-        <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-            <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-            <a href="{% url 'admin:courses_courserun_change' course_run.id %}" class="btn-secondary">Edit</a>
-            <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
-        </div>
-
-        {% if course_run.test_dates.all %}
-        <h4>Test Dates</h4>
-        <table>
-            <thead>
-                <tr>
-                    <th>Date & Time</th>
-                    <th>Registration Deadline</th>
-                    <th>Registrations</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for test_date in course_run.test_dates.all %}
-                <tr>
-                    <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
-                    <td>
-                        {% if test_date.registration_deadline %}
-                            {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
-                        {% else %}
-                            <span class="muted">—</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ test_date.registrations.all|length }}</td>
-                    <td>
-                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
-                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% endif %}
-    </div>
-    {% empty %}
-    <p class="muted">No course runs yet.</p>
-    {% endfor %}
-    
-    <a href="{% url 'admin:courses_courserun_changelist' %}?course__id__exact={{ course.id }}">
-        View all runs for {{ course.title }}
-    </a>
+<!-- Filter controls row -->
+<div class="flex flex-between mb">
+  <div class="flex gap-2 align-items-center">
+    <label for="status-filter" class="small muted">Filter:</label>
+    <select id="status-filter" onchange="updateSearchParams(this.value)">
+      {% for value, label in Status %}
+        <option value="status={{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+      <option value="status=needs_review" {% if status_filter == 'needs_review' %}selected{% endif %}>Needs review</option>
+      <option value="" {% if not status_filter or status_filter == 'all' %}selected{% endif %}>All runs</option>
+    </select>
+  </div>
+  <a class="btn btn-primary" href="{% url 'courses:create_course_run' slug=course.slug %}">+ New Run</a>
 </div>
+
+<table class="mb-2">
+  <thead>
+    <tr>
+      <th>
+        <a href="?sort=id{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by row number">#</a>
+      </th>
+      <th>
+        <a href="?sort=semester{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by semester">Semester</a>
+      </th>
+      <th>
+        <a href="?sort=title{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by title">Title</a>
+      </th>
+      <th>
+        <a href="?sort=study_program{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by study program">Study Program</a>
+      </th>
+      <th>
+        <a href="?sort=course_level{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by level">Level</a>
+      </th>
+      <th>
+        <a href="?sort=instructor__username{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by instructor">Instructor</a>
+      </th>
+      <th>Dates</th>
+      <th>
+        <a href="?sort=status{% if status_filter and status_filter != 'all' %}&status={{ status_filter }}{% endif %}" title="Sort by status">Status</a>
+      </th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
+    <tr>
+      <!-- Row # (1-based within current display) -->
+      <td>{{ forloop.counter }}</td>
+      
+      <!-- Semester -->
+      <td>{{ run.semester|default:"—" }}</td>
+      
+      <!-- Title -->
+      <td>{{ run.title }}</td>
+      
+      <!-- Study Program as plain text (not badge) -->
+      <td>{{ run.get_study_program_display|default:"—" }}</td>
+      
+      <!-- Course Level as plain text (not badge) -->
+      <td>{{ run.get_course_level_display|default:"—" }}</td>
+      
+      <!-- Instructor name or link if current user has permissions -->
+      <td>
+        {% if run.instructor %}
+          {{ run.instructor.username }}
+        {% else %}
+          —
+        {% endif %}
+      </td>
+      
+      <!-- Dates range (DD.MM.YYYY format) -->
+      <td>{{ run.start_date|date:"d.m.Y" }} – {{ run.end_date|date:"d.m.Y" }}</td>
+      
+      <!-- Status badge & Needs review indicator -->
+      <td>
+        {% with status=run.status %}
+          {% if status == 'active' %}
+            <span class="status status-blue">Active</span>
+          {% elif status == 'completed' %}
+            <span class="status status-completed">Completed</span>
+          {% elif status == 'demo' %}
+            <span class="status status-yellow">Demo</span>
+          {% else %}
+            <span class="status">{{ run.get_status_display }}</span>
+          {% endif %}
+        {% endwith %}
+        
+        <!-- "Needs review" indicator: shows if any identity attribute is missing -->
+        {% if not run.semester or not run.study_program or not run.course_level or not run.instructor %}
+          <div class="alert alert-warning small mt">Needs review</div>
+        {% endif %}
+      </td>
+      
+      <!-- Actions dropdown -->
+      <td>
+        <button onclick="toggleActions('{{ run.id }}')" aria-haspopup="true" aria-expanded="false">⋮</button>
+        <div id="actions-{{ run.id }}" class="actions-dropdown" style="display:none;">
+          <a href="{% url 'courses:course_run_test_dates' slug=course.slug course_run_id=run.id %}">Test Dates</a>
+          <a href="{% url 'courses:create_test_dates' slug=course.slug course_run_id=run.id %}">Manage Scheduling</a>
+          <a href="{% url 'courses:course_run_schedule' slug=course.slug course_run_id=run.id %}">Schedule</a>
+        </div>
+      </td>
+    </tr>
+    {% empty %}
+    <tr>
+      <td colspan="9" class="muted">No course runs yet.</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Actions dropdown toggle JavaScript -->
+<script>
+function updateSearchParams(value) {
+  const url = new URL(window.location);
+  // value is like 'status=active' or 'status=needs_review' or '' 
+  url.searchParams.delete('status');
+  if (value) {
+    const [key, val] = value.split('=');
+    if (val) url.searchParams.set(key, val);
+  }
+  window.location.search = url.search;
+}
+
+function toggleActions(id) {
+  const el = document.getElementById('actions-' + id);
+  if (el.style.display === 'none') {
+    // Close all others first
+    document.querySelectorAll('.actions-dropdown').forEach(d => d.style.display = 'none');
+    el.style.display = 'block';
+  } else {
+    el.style.display = 'none';
+  }
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[aria-haspopup="true"]') && !e.target.closest('.actions-dropdown')) {
+    document.querySelectorAll('.actions-dropdown').forEach(d => d.style.display = 'none');
+  }
+});
+</script>
 
 {% endblock %}
