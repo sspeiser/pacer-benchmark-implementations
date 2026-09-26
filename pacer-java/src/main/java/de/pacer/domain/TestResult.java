@@ -18,8 +18,18 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    /**
+     * Historical points column (legacy). Used only during migration from old schema.
+     */
+    @Column(nullable = true)
     private Integer points;
+
+    /**
+     * Score as a percentage (0-100, may be fractional).
+     * Null means not yet graded.
+     */
+    @Column(name = "score")
+    private Double score;
 
     @Column
     private Boolean passed;
@@ -45,8 +55,20 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
+    /**
+     * Legacy getter - returns score if set, otherwise null.
+     * After migration, points column will be cleared.
+     */
+    @Deprecated
     public Integer getPoints() { return points; }
+    @Deprecated
     public void setPoints(Integer points) { this.points = points; }
+
+    /**
+     * Get the score as a percentage (0-100). May be fractional.
+     */
+    public Double getScore() { return score; }
+    public void setScore(Double score) { this.score = score; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }

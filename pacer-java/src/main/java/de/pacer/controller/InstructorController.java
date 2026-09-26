@@ -463,13 +463,18 @@ public class InstructorController {
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        // Updated to include Score (%) instead of Points
+        writer.println("Name,Email,Test,Score (%),Registered At");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            Double score = result != null ? result.getScore() : null;
+            String scoreStr = score != null ? String.valueOf(score) : "";
+            writer.printf("%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
+                    scoreStr,
                     reg.getRegisteredAt().format(fmt));
         }
     }
@@ -523,37 +528,74 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+        
+        // First pass: validate all scores before saving any
+        boolean hasValidationErrors = false;
+        List<String> errorMessages = new ArrayList<>();
+        Map<Long, Double> parsedScores = new HashMap<>();
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
             if (attendedStr == null) continue;
 
-            TestResult result = testResultRepository.findByTestRegistration(reg)
-                    .orElse(new TestResult());
-            result.setTestRegistration(reg);
-            result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
-            result.setRecordedAt(LocalDateTime.now());
-            result.setRecordedBy(user);
-
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            // Handle score input - validate 0-100 range
+            String scoreStr = params.get(prefix + "score");
+            if (scoreStr != null && !scoreStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double scoreValue = Double.parseDouble(scoreStr.trim());
+                    if (scoreValue < 0 || scoreValue > 100) {
+                        hasValidationErrors = true;
+                        errorMessages.add("Score for " + reg.getUser().getDisplayName() + ": value must be between 0 and 100.");
+                    } else {
+                        parsedScores.put(reg.getId(), scoreValue);
+                    }
+                } catch (NumberFormatException e) {
+                    hasValidationErrors = true;
+                    errorMessages.add("Score for " + reg.getUser().getDisplayName() + ": please enter a valid number.");
+                }
             }
-
-            String passedStr = params.get(prefix + "passed");
-            if (passedStr != null && !passedStr.isBlank()) {
-                result.setPassed("true".equals(passedStr) || "on".equals(passedStr));
-            }
-
-            String notes = params.get(prefix + "notes");
-            result.setNotes(notes);
-
-            testResultRepository.save(result);
         }
 
-        redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        // Only save if no validation errors
+        if (!hasValidationErrors) {
+            for (TestRegistration reg : registrations) {
+                String prefix = "reg_" + reg.getId() + "_";
+                String attendedStr = params.get(prefix + "attended");
+                if (attendedStr == null) continue;
+
+                TestResult result = testResultRepository.findByTestRegistration(reg)
+                        .orElse(new TestResult());
+                result.setTestRegistration(reg);
+                result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
+                result.setRecordedAt(LocalDateTime.now());
+                result.setRecordedBy(user);
+
+                // Store score (or null if empty/not provided)
+                Double scoreValue = parsedScores.get(reg.getId());
+                // If score field was empty, clear it; otherwise store the value only if it was set
+                // We need to check if the param existed and was empty
+                String scoreStr = params.get(prefix + "score");
+                if (scoreStr != null && !scoreStr.isBlank()) {
+                    result.setScore(scoreValue);
+                } else {
+                    result.setScore(null);
+                }
+
+                String passedStr = params.get(prefix + "passed");
+                if (passedStr != null && !passedStr.isBlank()) {
+                    result.setPassed("true".equals(passedStr) || "on".equals(passedStr));
+                }
+
+                String notes = params.get(prefix + "notes");
+                result.setNotes(notes);
+
+                testResultRepository.save(result);
+            }
+            redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
+        } else {
+            redirectAttributes.addFlashAttribute("errorMessage", String.join(" ", errorMessages));
+        }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
     }
 }
