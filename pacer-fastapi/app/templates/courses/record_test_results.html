@@ -15,7 +15,7 @@
 </div>
 
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
@@ -23,7 +23,7 @@
           <th>Participant</th>
           <th>Email</th>
           <th>Attended</th>
-          <th>Points</th>
+          <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
         </tr>
@@ -38,8 +38,9 @@
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
             </td>
             <td>
-              <input type="number" name="points_{{ reg.id }}" style="width:80px"
-                value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+              <input type="number" name="percentage_{{ reg.id }}" style="width:80px"
+                min="0" max="100" step="any"
+                value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
@@ -62,6 +63,7 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>

@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import create_engine, text
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import get_csrf_token, get_session_user_id, verify_csrf_token
@@ -19,6 +20,16 @@ Base.metadata.create_all(bind=engine)
 BASE_DIR = Path(__file__).parent
 
 app = FastAPI(title="Pacer", docs_url=None, redoc_url=None)
+
+
+@app.on_event("startup")
+def startup_migrate():
+    """Run alembic migrations on startup."""
+    from alembic.config import Config
+    from alembic import command
+
+    alembic_cfg = Config(str(BASE_DIR.parent / "alembic.ini"))
+    command.upgrade(alembic_cfg, "head")
 
 # Static files
 app.mount("/static", StaticFiles(directory=str(BASE_DIR.parent / "static")), name="static")
