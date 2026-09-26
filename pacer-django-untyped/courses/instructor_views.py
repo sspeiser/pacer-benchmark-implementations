@@ -11,7 +11,6 @@ The ctx object provides:
 """
 
 
-import contextlib
 import csv
 import json
 import math
@@ -461,7 +460,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["score"] = past_reg.result.score
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,17 +789,30 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            score_str = request.POST.get(f"{prefix}_score", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            score = None
+            if score_str:
+                try:
+                    score = float(score_str)
+                except ValueError:
+                    score = None
+
+                # Validate score is in valid range 0-100
+                if score is not None and (score < 0 or score > 100):
+                    errors.append(
+                        f"Score for {reg.user.get_full_name() or reg.user.username} "
+                        f"must be between 0 and 100. Got {score_str}."
+                    )
+                    # Restore existing score to not lose data
+                    if hasattr(reg, "result"):
+                        score = getattr(reg.result, "score", None)
 
             passed = None
             if passed_str == "true":
@@ -812,14 +824,18 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "score": score,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
