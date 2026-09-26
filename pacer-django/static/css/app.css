@@ -141,6 +141,11 @@ button:hover, .btn:hover { background: var(--bg); }
     color: var(--muted);
 }
 .status.status-completed, .status.status-passed, .status.status-green { background: #dcfce7; color: var(--success); }
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-demo { background: var(--bg); color: var(--muted); }
+.needs-review { color: var(--warning); font-weight: 500; }
+.field-error { color: var(--danger); font-size: 0.85rem; }
+.field-error p { margin: 0.1rem 0; }
 .status.status-progress, .status.status-blue { background: #dbeafe; color: var(--accent); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }

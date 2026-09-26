@@ -1,0 +1,86 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <div class="flex-between">
+        <h2>Test dates</h2>
+        <div class="flex">
+            <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View Schedule</a>
+            <a href="{% url 'courses:course_run_edit' course.slug course_run.id %}" class="btn-secondary">Edit</a>
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+        </div>
+    </div>
+
+    <p class="muted">
+        <strong>{{ course_run.title }}</strong> &mdash;
+        {{ course_run.start_date|date }} to {{ course_run.end_date|date }} &mdash;
+        <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+        {% if course_run.instructor %}&mdash; Instructor: {{ course_run.instructor.username }}{% endif %}
+    </p>
+
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <h3>Create test dates</h3>
+    <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+            {% if field.errors %}
+            <div class="field-error">
+                {% for error in field.errors %}<p>{{ error }}</p>{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+        <button type="submit" class="btn-primary">Create test dates</button>
+    </form>
+
+    <h3>Scheduled test dates</h3>
+    {% if test_dates %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date &amp; time</th>
+                <th>Registration deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for test_date in test_dates %}
+            <tr>
+                <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+                <td>
+                    {% if test_date.registration_deadline %}
+                        {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                    {% else %}
+                        <span class="muted">&mdash;</span>
+                    {% endif %}
+                </td>
+                <td>{{ test_date.num_registrations }}</td>
+                <td>
+                    <div class="flex">
+                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
+                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test dates scheduled for this run yet.</p>
+    {% endif %}
+</section>
+
+{% endblock %}
