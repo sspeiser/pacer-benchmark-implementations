@@ -504,14 +504,19 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)", "Passed"])
     for reg in registrations:
+        score = reg.result.percentage if reg.result else None
+        passed = reg.result.passed if reg.result else None
+        passed_str = "Yes" if passed is True else ("No" if passed is False else "")
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score if score is not None else "",
+                passed_str,
             ]
         )
 
@@ -577,23 +582,37 @@ async def test_results_post(
         .all()
     )
 
+    # Validate all percentage values before saving any
+    errors: list[str] = []
+    parsed_data: list[dict] = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
-        passed_str = form.get(passed_key, "")
+        percentage_str = str(form.get(percentage_key, ""))
+        passed_str = str(form.get(passed_key, ""))
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        pct: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                pct = float(percentage_str)
             except ValueError:
-                pass
+                errors.append(f"Score for {reg.user.full_name} is not a valid number.")
+                parsed_data.append({"attended": attended, "pct": None, "passed": None, "notes": notes})
+                continue
+
+            # Validate range 0-100
+            if pct < 0 or pct > 100:
+                errors.append(
+                    f"Score for {reg.user.full_name} must be between 0 and 100 (got {percentage_str})."
+                )
+                parsed_data.append({"attended": attended, "pct": None, "passed": None, "notes": notes})
+                continue
 
         passed: bool | None = None
         if passed_str == "true":
@@ -601,20 +620,35 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        parsed_data.append({"attended": attended, "pct": pct, "passed": passed, "notes": notes})
+
+    # If there are validation errors, redirect back with messages
+    if errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        for err in errors:
+            add_flash(redirect, request, err, "error")
+        return redirect
+
+    # All validation passed; save results
+    for i, reg in enumerate(registrations):
+        data = parsed_data[i]
+
         if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
+            reg.result.attended = data["attended"]
+            reg.result.percentage = data["pct"]
+            reg.result.passed = data["passed"]
+            reg.result.notes = data["notes"]
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
             result = TestResult(
                 test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
+                attended=data["attended"],
+                percentage=data["pct"],
+                passed=data["passed"],
+                notes=data["notes"],
                 recorded_at=datetime.utcnow(),
                 recorded_by_id=current_user.id,
             )
