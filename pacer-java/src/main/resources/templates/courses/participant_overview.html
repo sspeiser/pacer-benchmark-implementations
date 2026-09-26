@@ -32,7 +32,7 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
+                    <td><a th:href="@{/courses/{slug}/instructor/participants/{userId}(slug=${course.slug},userId=${row.user().id})}" th:text="${row.user().displayName}">Name</a></td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.pace()}" style="text-transform: capitalize;">normal</td>
                     <td th:text="${row.unitsStarted()} + ' / ' + ${row.totalUnits()}">0/0</td>

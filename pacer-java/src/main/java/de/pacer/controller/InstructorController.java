@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -247,6 +250,80 @@ public class InstructorController {
         model.addAttribute("participants", participants);
         model.addAttribute("currentUser", user);
         return "courses/manage_participants";
+    }
+
+    // =========================================================================
+    // Student detail page (read-only)
+    // =========================================================================
+
+    @GetMapping("/participants/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        // Look up the participant by user id within this course
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        
+        CourseUser courseUser = courseUserRepository.findWithUserByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not a participant of this course"));
+
+        // Build statistics row using the existing progress service
+        List<CourseUser> participants = List.of(courseUser);
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        ProgressService.ParticipantOverviewRow row = rows.isEmpty() 
+                ? null 
+                : rows.get(0);
+
+        // Course runs the student is enrolled in (all runs, including demo)
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+
+        // Unit progress: fetch all unit progress with unit details
+        List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+
+        // Test registrations for this student across the course
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseIdWithDetails(student, course.getId());
+
+        // Load results for each registration
+        Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            testResultRepository.findByTestRegistration(reg)
+                    .ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+        }
+
+        // Find the next unpassed test for this student
+        Integer nextTestNumber = null;
+        String nextTestTitle = "None";
+        Integer nextNum = testResultRepository.findNextUnpassedTestNumberByUserId(course.getId(), student.getId());
+        if (nextNum != null) {
+            List<Test> courseTests = testRepository.findByCourseOrderByRunningNumber(course);
+            for (Test t : courseTests) {
+                if (t.getRunningNumber() == nextNum) {
+                    nextTestNumber = t.getRunningNumber();
+                    nextTestTitle = t.getTitle();
+                    break;
+                }
+            }
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", courseUser.getPace());
+        model.addAttribute("row", row);
+        model.addAttribute("nextTestNumber", nextTestNumber);
+        model.addAttribute("nextTestTitle", nextTestTitle);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("unitProgresses", unitProgresses);
+        model.addAttribute("registrations", registrations);
+        model.addAttribute("resultByRegistrationId", resultByRegistrationId);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     @PostMapping("/participants/{id}/remove")
