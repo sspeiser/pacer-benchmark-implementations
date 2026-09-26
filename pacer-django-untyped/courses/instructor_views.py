@@ -925,6 +925,74 @@ def course_run_schedule(
     )
 
 
+def _get_next_not_yet_passed_test(user, course):
+    """
+    Find the next not-yet-passed test for a participant.
+
+    This is the lowest-numbered test in the course for which the participant
+    has no recorded passing result. A passing result requires attendance and
+    passed=True.
+
+    Args:
+        user: The participant user
+        course: The course object
+
+    Returns:
+        Test object or None if all tests are passed or no tests exist
+    """
+    from courses.models import Test, TestRegistration
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    for test in tests:
+        # Check if user has a passing result for this test
+        reg = TestRegistration.objects.filter(
+            user=user, test=test
+        ).select_related("result").first()
+
+        is_passed = (
+            reg is not None
+            and hasattr(reg, "result")
+            and reg.result is not None
+            and reg.result.attended == True
+            and reg.result.passed == True
+        )
+
+        if not is_passed:
+            return test
+
+    # All tests are passed
+    return None
+
+
+def _build_next_tests_context(registrations, available_to_add, course):
+    """
+    Build context dict for next-test lookups used in change-test and add-form dropdowns.
+
+    Returns a dict with keys:
+        - next_test_by_user_id: {user_id: Test object or None}
+        - next_test_for_add: {user_id: Test object or None}
+    """
+    # Build next-not-yet-passed test lookup for each registration'schange-dropdown default
+    # Map user_id -> test object (or None)
+    next_test_by_user_id = {}
+    for reg in registrations:
+        if reg.user_id not in next_test_by_user_id:
+            next_test_by_user_id[reg.user_id] = _get_next_not_yet_passed_test(
+                reg.user, course
+            )
+
+    # Build next-not-yet-passed test lookup for each available-to-add participant
+    next_test_for_add = {}
+    for cu in available_to_add:
+        next_test_for_add[cu.user_id] = _get_next_not_yet_passed_test(cu.user, course)
+
+    return {
+        "next_test_by_user_id": next_test_by_user_id,
+        "next_test_for_add": next_test_for_add,
+    }
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -936,6 +1004,7 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Also supports adding walk-in participants and changing registration tests.
     """
     assert ctx is not None
     course = ctx.course
@@ -951,7 +1020,185 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Get all course participants for the add-walk-in select
+    all_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    # Get participant IDs who are already registered for this test date
+    registered_user_ids = set(
+        TestRegistration.objects.filter(test_date=test_date).values_list(
+            "user_id", flat=True
+        )
+    )
+
+    # Available participants to add (not yet registered for this date)
+    available_to_add = [
+        cu for cu in all_participants
+        if cu.user_id not in registered_user_ids
+    ]
+
+    # Get all tests in the course for dropdowns
+    course_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
     if request.method == "POST":
+        # Handle "Add participant" (walk-in) action
+        add_action = request.POST.get("add_participant")
+        if add_action:
+            new_user_id = request.POST.get("add_user_id")
+            new_test_id = request.POST.get("add_test_id")
+
+            if new_user_id:
+                new_user = get_object_or_404(
+                    CourseUser, user_id=new_user_id, course=course, is_participant=True
+                )
+
+                # Determine which test to register for
+                if new_test_id:
+                    target_test = get_object_or_404(Test, id=new_test_id, course=course)
+                else:
+                    # Default to next not-yet-passed test
+                    target_test = _get_next_not_yet_passed_test(new_user.user, course)
+                    if target_test is None:
+                        # No default available - need to pick one explicitly
+                        messages.error(
+                            request,
+                            f"No default test available for {new_user.user.username}. "
+                            "Please select a specific test."
+                        )
+                        _build_next_tests_context(registrations, available_to_add, course)
+                        return render(
+                            request,
+                            "courses/instructor/record_test_results.html",
+                            {
+                                "course": course,
+                                "ctx": ctx,
+                                "active_tab": "manage_course_runs",
+                                "test_date": test_date,
+                                "registrations": registrations,
+                                "available_to_add": available_to_add,
+                                "course_tests": course_tests,
+                                **_build_next_tests_context(registrations, available_to_add, course),
+                            },
+                        )
+
+                # Check for duplicate registration
+                existing = TestRegistration.objects.filter(
+                    user=new_user.user, test=target_test, test_date=test_date
+                ).first()
+
+                if existing:
+                    messages.error(
+                        request,
+                        f"{new_user.user.username} is already registered for "
+                        f"{target_test.title} on this date."
+                    )
+                else:
+                    new_reg = TestRegistration.objects.create(
+                        user=new_user.user, test=target_test, test_date=test_date
+                    )
+                    messages.success(
+                        request,
+                        f"Registered {new_user.user.username} for {target_test.title}."
+                    )
+                    # Reload registrations to include the new one
+                    registrations = (
+                        TestRegistration.objects.filter(test_date=test_date)
+                        .select_related("user", "test", "result")
+                        .order_by("user__last_name", "user__first_name", "user__username")
+                    )
+                    # Update available participants
+                    registered_user_ids = set(
+                        TestRegistration.objects.filter(test_date=test_date).values_list(
+                            "user_id", flat=True
+                        )
+                    )
+                    available_to_add = [
+                        cu for cu in all_participants
+                        if cu.user_id not in registered_user_ids
+                    ]
+            # Re-render after add action (don't save grades)
+            next_tests_ctx = _build_next_tests_context(registrations, available_to_add, course)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "available_to_add": available_to_add,
+                    "course_tests": course_tests,
+                    **next_tests_ctx,
+                },
+            )
+
+        # Handle "Change test" action for any registration
+        change_test_reg_id = None
+        for key in request.POST.keys():
+            if key.startswith("change_test_for_"):
+                change_test_reg_id = request.POST[key]
+                break
+
+        if change_test_reg_id:
+            reg_id = change_test_reg_id
+            new_test_id_key = f"change_select_{reg_id}"
+            new_test_id = request.POST.get(new_test_id_key)
+
+            if reg_id and new_test_id:
+                reg = get_object_or_404(
+                    TestRegistration, id=reg_id, test_date=test_date
+                )
+                target_test = get_object_or_404(Test, id=new_test_id, course=course)
+
+                # Check for duplicate registration (exclude current registration)
+                existing = TestRegistration.objects.filter(
+                    user=reg.user, test=target_test, test_date=test_date
+                ).exclude(id=reg.id).first()
+
+                if existing:
+                    messages.error(
+                        request,
+                        f"{reg.user.username} is already registered for "
+                        f"{target_test.title} on this date."
+                    )
+                else:
+                    old_test_title = reg.test.title
+                    reg.test = target_test
+                    reg.save()
+                    messages.success(
+                        request,
+                        f"Moved {reg.user.username}'s registration from "
+                        f"{old_test_title} to {target_test.title}."
+                    )
+                    # Reload registrations
+                    registrations = (
+                        TestRegistration.objects.filter(test_date=test_date)
+                        .select_related("user", "test", "result")
+                        .order_by("user__last_name", "user__first_name", "user__username")
+                    )
+
+            # Re-render after change test action (don't save grades)
+            next_tests_ctx = _build_next_tests_context(registrations, available_to_add, course)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "available_to_add": available_to_add,
+                    "course_tests": course_tests,
+                    **next_tests_ctx,
+                },
+            )
+
+        # Handle grade saving (only if no add/change action was triggered)
         parsed = []
         errors = []
 
@@ -991,6 +1238,7 @@ def record_test_results(
         if errors:
             for error in errors:
                 messages.error(request, error)
+            next_tests_ctx = _build_next_tests_context(registrations, available_to_add, course)
             return render(
                 request,
                 "courses/instructor/record_test_results.html",
@@ -1000,6 +1248,9 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "available_to_add": available_to_add,
+                    "course_tests": course_tests,
+                    **next_tests_ctx,
                 },
             )
 
@@ -1022,6 +1273,10 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # Build next-not-yet-passed test lookup for each registration'schange-dropdown default
+    # Map user_id -> test object (or None)
+    next_tests_ctx = _build_next_tests_context(registrations, available_to_add, course)
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1031,6 +1286,9 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "available_to_add": available_to_add,
+            "course_tests": course_tests,
+            **next_tests_ctx,
         },
     )
 
