@@ -568,12 +568,18 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations (most recent per test). Results recorded in a Demo
+	// run never contribute to a participant's progress, so registrations whose
+	// test date belongs to a Demo run are excluded here. This keeps the
+	// aggregate consistent wherever progress is read (Tests page and every run
+	// overview).
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return

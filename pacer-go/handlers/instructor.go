@@ -477,7 +477,14 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			}
 			_ = json.Unmarshal([]byte(excludedJSON), &item.Run.ExcludedWeeks)
 			db.QueryRow(`SELECT COUNT(*) FROM test_dates WHERE course_run_id = ?`, item.Run.ID).Scan(&item.TestDateCount)
-			db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE course_run_id = ?`, item.Run.ID).Scan(&item.EnrollmentCount)
+			// The Enrolled count excludes staff-role users and any enrollment
+			// made in a Demo run, mirroring the run-overview exclusion rules.
+			db.QueryRow(`
+				SELECT COUNT(*) FROM course_run_enrollments cre
+				JOIN users u ON u.id = cre.user_id
+				JOIN course_runs cr ON cr.id = cre.course_run_id
+				WHERE cre.course_run_id = ? AND u.is_staff = 0 AND cr.status != 'demo'`,
+				item.Run.ID).Scan(&item.EnrollmentCount)
 			runItems = append(runItems, item)
 		}
 		rows.Close()
