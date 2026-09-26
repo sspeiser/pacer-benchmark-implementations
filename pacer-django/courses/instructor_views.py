@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +801,32 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
             points: int | None = None
-            if points_str:
+            if percentage_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    raw_value = int(percentage_str)
+                    # Validate 0-100 range for new/editing scores
+                    if raw_value < 0 or raw_value > 100:
+                        errors.append(
+                            f"Invalid percentage for {reg.user.get_full_name() or reg.user.username}: "
+                            f"{percentage_str}. Must be between 0 and 100."
+                        )
+                    else:
+                        points = raw_value
+            else:
+                # No value provided - keep as None
+                pass
+
+            if errors:
+                break
 
             passed: bool | None = None
             if passed_str == "true":
@@ -830,12 +845,22 @@ def record_test_results(
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            # Re-query registrations with results for re-display
+            registrations = (
+                TestRegistration.objects.filter(test_date=test_date)
+                .select_related("user", "test", "result")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+        else:
+            messages.success(request, "Test results saved successfully.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
 
     return render(
         request,

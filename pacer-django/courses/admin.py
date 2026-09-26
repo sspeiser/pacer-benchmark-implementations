@@ -228,7 +228,7 @@ class TestRegistrationAdmin(admin.ModelAdmin):
 
 @admin.register(TestResult)
 class TestResultAdmin(admin.ModelAdmin):
-    list_display = ('get_user', 'get_test', 'attended', 'points', 'passed', 'recorded_at', 'recorded_by')
+    list_display = ('get_user', 'get_test', 'attended', 'get_percentage', 'passed', 'recorded_at', 'recorded_by')
     list_filter = ('attended', 'passed', 'recorded_at')
     search_fields = ('test_registration__user__username', 'test_registration__test__title')
     autocomplete_fields = ['test_registration', 'recorded_by']
@@ -243,6 +243,13 @@ class TestResultAdmin(admin.ModelAdmin):
         return obj.test_registration.test.title
     get_test.short_description = 'Test'
     get_test.admin_order_field = 'test_registration__test__title'
+
+    def get_percentage(self, obj):
+        if obj.points is not None:
+            return f"{obj.points}%"
+        return "—"
+    get_percentage.short_description = 'Percentage'
+    get_percentage.admin_order_field = 'points'
 
 
 @admin.register(ActivityLog)
