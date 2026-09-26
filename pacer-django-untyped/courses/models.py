@@ -393,12 +393,60 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    STUDY_PROGRAM_CHOICES = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVEL_CHOICES = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="e.g., 2026-WS or 2026-SS",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=STUDY_PROGRAM_CHOICES,
+        blank=True,
+        null=True,
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=COURSE_LEVEL_CHOICES,
+        blank=True,
+        null=True,
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_course_runs",
+        help_text="Assigned instructor/ supervisor for this run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(
@@ -429,6 +477,15 @@ class CourseRun(models.Model):
 
     def __str__(self):
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def status_label(self):
+        """Get the human-readable status label for badge display."""
+        return self.get_status_display()
+
+    def is_identity_complete(self):
+        """Check if all identity attributes are set."""
+        return bool(self.instructor and self.study_program and self.course_level)
 
     def generate_test_dates(
         self,

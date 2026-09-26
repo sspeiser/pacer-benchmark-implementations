@@ -1,0 +1,40 @@
+{% extends 'courses/course_base.html' %}
+
+{% block title %}{% if editing %}Edit{% else %}New{% endif %} Course Run — {{ course.title }}{% endblock %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / {% if editing %}Edit{% else %}Create{% endif %}{% endblock %}
+
+{% block course_content %}
+<h1>{% if editing %}Edit{% else %}Create New{% endif %} Course Run</h1>
+
+<form method="post" class="form-vertical">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-error">
+            {{ form.non_field_errors }}
+        </div>
+    {% endif %}
+
+    {% for field in form %}
+        <fieldset class="mb-sm">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+                <div class="field-error">
+                    {{ field.errors }}
+                </div>
+            {% endif %}
+            {% if field.help_text %}
+                <p class="help-text">{{ field.help_text }}</p>
+            {% endif %}
+        </fieldset>
+    {% endfor %}
+
+    <div class="form-actions">
+        <button type="submit" class="btn-primary">{% if editing %}Save Changes{% else %}Create Course Run{% endif %}</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+    </div>
+</form>
+
+{% endblock %}
