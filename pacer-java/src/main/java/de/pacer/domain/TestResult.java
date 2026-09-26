@@ -18,8 +18,18 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
+    /**
+     * Legacy column kept only for reading during initial migration.
+     * Mapped as read-only so Hibernate won't try to drop it.
+     */
+    @Column(insertable = false, updatable = false)
     private Integer points;
+
+    /**
+     * Score stored as percentage (0-100).
+     */
+    @Column
+    private Double percentage;
 
     @Column
     private Boolean passed;
@@ -45,8 +55,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getPercentage() { return percentage; }
+    public void setPercentage(Double percentage) { this.percentage = percentage; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }

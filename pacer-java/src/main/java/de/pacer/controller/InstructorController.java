@@ -506,7 +506,6 @@ public class InstructorController {
         model.addAttribute("currentUser", user);
         return "courses/record_test_results";
     }
-
     @PostMapping("/test-dates/{id}/results")
     public String recordTestResults(@PathVariable String slug,
                                     @PathVariable Long id,
@@ -523,28 +522,61 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // First pass: validate all percentage values before saving anything
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
-            String attendedStr = params.get(prefix + "attended");
-            if (attendedStr == null) continue;
+            String attendanceStr = params.get(prefix + "attended");
+            if (attendanceStr == null) continue;
+
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
+                try {
+                    double val = Double.parseDouble(percentageStr.trim());
+                    if (val < 0 || val > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                String.format("Score for %s must be between 0 and 100. '%s' was rejected.",
+                                        reg.getUser().getDisplayName(), percentageStr));
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            String.format("Invalid score for %s: '%s'. Please enter a number.",
+                                    reg.getUser().getDisplayName(), percentageStr));
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            }
+        }
+
+        // Second pass: save all results (only reached if validation passed)
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendanceStr = params.get(prefix + "attended");
+            if (attendanceStr == null) continue;
 
             TestResult result = testResultRepository.findByTestRegistration(reg)
                     .orElse(new TestResult());
             result.setTestRegistration(reg);
-            result.setAttended("on".equals(attendedStr) || "true".equals(attendedStr));
+            result.setAttended("on".equals(attendanceStr) || "true".equals(attendanceStr));
             result.setRecordedAt(LocalDateTime.now());
             result.setRecordedBy(user);
 
-            String pointsStr = params.get(prefix + "points");
-            if (pointsStr != null && !pointsStr.isBlank()) {
+            String percentageStr = params.get(prefix + "percentage");
+            if (percentageStr != null && !percentageStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    result.setPercentage(Double.parseDouble(percentageStr.trim()));
+                } catch (NumberFormatException e) {
+                    result.setPercentage(null);
+                }
+            } else {
+                result.setPercentage(null);
             }
 
             String passedStr = params.get(prefix + "passed");
             if (passedStr != null && !passedStr.isBlank()) {
                 result.setPassed("true".equals(passedStr) || "on".equals(passedStr));
+            } else {
+                result.setPassed(null);
             }
 
             String notes = params.get(prefix + "notes");
