@@ -400,12 +400,71 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Identity attributes: semester, study program, course level, instructor,
+    and status make each run distinguishable.
     """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    # Identity attributes
+    STUDY_PROGRAMS = [
+        ("BIF", "BIF"),
+        ("BWI", "BWI"),
+    ]
+
+    COURSE_LEVELS = [
+        ("PRO-1", "PRO-1"),
+        ("PRO-2", "PRO-2"),
+    ]
+
+    SEMESTER_PATTERN = r"^\d{4}-(SS|WS)$"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+
+    # Identity attributes
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        help_text="e.g., 2026-WS or 2026-SS",
+    )
+    study_program = models.CharField(
+        max_length=10,
+        choices=STUDY_PROGRAMS,
+        blank=True,
+        null=True,
+        help_text="Study program for this run",
+    )
+    course_level = models.CharField(
+        max_length=10,
+        choices=COURSE_LEVELS,
+        blank=True,
+        null=True,
+        help_text="Course level for this run",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_runs",
+        help_text="Assigned instructor/supervisor for this run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Run status",
+    )
+
+    # Date range
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -438,6 +497,28 @@ class CourseRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course.title} - {self.title}"
+
+    @property
+    def status_label(self) -> str:
+        """Return the human-readable status label."""
+        return self.get_status_display()
+
+    @property
+    def is_needs_review(self) -> bool:
+        """Check if any identity attribute is missing."""
+        return not all([
+            self.semester,
+            self.study_program,
+            self.course_level,
+            self.instructor_id is not None,
+        ])
+
+    def needs_review_field(self, field_name: str) -> bool:
+        """Check if a specific identity attribute is missing."""
+        value = getattr(self, field_name, None)
+        if field_name == "instructor":
+            return self.instructor_id is None
+        return not value
 
     def generate_test_dates(
         self,
