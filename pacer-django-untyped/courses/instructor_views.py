@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1507,4 +1508,104 @@ def record_test_results(
         request,
         "courses/instructor/record_test_results.html",
         render_context,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs they are enrolled in,
+    unit progress, and complete test history — across all course runs.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the student user
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    student = get_object_or_404(User, id=user_id)
+
+    # Verify the student is a participant of this course
+    course_user = CourseUser.objects.filter(
+        user=student, course=course, is_participant=True
+    ).first()
+    if not course_user:
+        from django.http import Http404
+        raise Http404("Student not found in this course.")
+
+    # Get statistics using ProgressCalculator - get overall overview and filter for this user
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    student_row = None
+    for p in all_participants:
+        if p.user_id == user_id:
+            student_row = p
+            break
+
+    if student_row is None:
+        from django.http import Http404
+        raise Http404("Student statistics not found.")
+
+    # Get course runs the student is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress
+    finished_units = (
+        UnitProgress.objects.filter(user=student, unit__course=course, finished_at__isnull=False)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    in_progress_units = (
+        UnitProgress.objects.filter(
+            user=student,
+            unit__course=course,
+            started_at__isnull=False,
+            finished_at__isnull=True
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Get test history - all registrations with their results
+    from django.utils import timezone
+    student_registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": student,
+            "course_user": course_user,
+            "student_row": student_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_registrations": student_registrations,
+        },
     )
