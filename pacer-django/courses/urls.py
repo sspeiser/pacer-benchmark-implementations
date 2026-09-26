@@ -29,6 +29,11 @@ urlpatterns = [
     path('<slug:slug>/tests/register/', views.register_for_test, name='register_for_test'),
     path('<slug:slug>/tests/unregister/<int:registration_id>/', views.unregister_from_test, name='unregister_from_test'),
 
+    # Course run management (identity-based CRUD)
+    path('<slug:slug>/courseruns/', views.course_runs_list, name='course_runs_list'),
+    path('<slug:slug>/courseruns/new/', views.course_run_new, name='course_run_new'),
+    path('<slug:slug>/courseruns/<int:run_id>/edit/', views.course_run_edit, name='course_run_edit'),
+
     # Instructor views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
     path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),

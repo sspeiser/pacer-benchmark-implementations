@@ -403,12 +403,63 @@ class CourseRun(models.Model):
     and test dates. Test dates are auto-generated based on scheduling parameters.
     """
 
+    class Semester(models.TextChoices):
+        FALL_2024 = "Fall 2024", "Fall 2024"
+        SPRING_2025 = "Spring 2025", "Spring 2025"
+        SUMMER_2025 = "Summer 2025", "Summer 2025"
+        FALL_2025 = "Fall 2025", "Fall 2025"
+        SPRING_2026 = "Spring 2026", "Spring 2026"
+
+    class CourseLevel(models.TextChoices):
+        INTRODUCTORY = "Introductory", "Introductory"
+        INTERMEDIATE = "Intermediate", "Intermediate"
+        ADVANCED = "Advanced", "Advanced"
+
+    class RunStatus(models.TextChoices):
+        PLANNING = "Planning", "Planning"
+        ACTIVE = "Active", "Active"
+        COMPLETED = "Completed", "Completed"
+        ARCHIVED = "Archived", "Archived"
+
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
     title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
     start_date = models.DateField()
     end_date = models.DateField()
+
+    # Identity fields
+    semester = models.CharField(
+        max_length=30,
+        blank=True,
+        null=True,
+        help_text="e.g., 'Fall 2025', 'Spring 2026'",
+    )
+    study_program = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="e.g., 'Computer Science', 'Data Analytics'",
+    )
+    course_level = models.CharField(
+        max_length=20,
+        choices=CourseLevel.choices,
+        blank=True,
+        null=True,
+        help_text="Academic level of the course run",
+    )
+    instructor = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="Primary instructor for this run",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=RunStatus.choices,
+        default=RunStatus.PLANNING,
+        help_text="Current status of the course run",
+    )
 
     # Scheduling parameters
     weeks = models.IntegerField(

@@ -8,8 +8,11 @@ in course management views.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from django import forms
+
+from courses.models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +75,75 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    """
+    Form for creating and editing course runs.
+
+    Collects identity information: semester, study_program, course_level,
+    instructor, status. Also manages scheduling parameters.
+
+    Attributes:
+        semester: Semester identification (e.g., 'Fall 2025')
+        study_program: Academic program affiliation
+        course_level: Introductory/Intermediate/Advanced
+        instructor: Primary instructor name
+        status: Planning/Active/Completed/Archived
+        title: Human-readable run title
+        start_date: Running period start (required)
+        end_date: Running period end  (required)
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "title",
+            "start_date",
+            "end_date",
+        ]
+        widgets = {
+            "semester": forms.TextInput(
+                attrs={"placeholder": "e.g., Fall 2025"}
+            ),
+            "study_program": forms.TextInput(
+                attrs={"placeholder": "e.g., Computer Science"}
+            ),
+            "course_level": forms.Select(attrs={}),
+            "instructor": forms.TextInput(
+                attrs={"placeholder": "e.g., Dr. Alan Turing"}
+            ),
+            "status": forms.Select(attrs={}),
+            "title": forms.Textarea(attrs={"rows": 1}),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+        }
+        labels = {
+            "semester": "Semester",
+            "study_program": "Study Program",
+            "course_level": "Course Level",
+            "instructor": "Instructor",
+            "status": "Status",
+            "title": "Title",
+            "start_date": "Start Date",
+            "end_date": "End Date",
+        }
+
+    def clean(self) -> Any:
+        cleaned_data = super().clean()
+        if cleaned_data is None:
+            return cleaned_data
+        start_date = cleaned_data.get("start_date")
+        end_date = cleaned_data.get("end_date")
+
+        if start_date and end_date and end_date <= start_date:
+            raise forms.ValidationError(
+                "End date must be after start date."
+            )
+
+        return cleaned_data

@@ -1,0 +1,47 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ is_edit|yesno:"Edit Course Run,New Course Run" }}</h2>
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-error mb">
+        {% for error in form.non_field_errors %}
+            {{ error }}<br>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        <table>
+            {% for field in form %}
+            <tr>
+                <th scope="row">{{ field.label }}:</th>
+                <td>
+                    {{ field }}
+                    {% if field.help_text %}
+                        <div class="muted small">{{ field.help_text }}</div>
+                    {% endif %}
+                    {% if field.errors %}
+                        <div class="alert-error" style="font-size: 0.85rem;">
+                            {% for error in field.errors %}
+                                {{ error }}<br>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+
+        <div class="flex mt" style="gap: 0.5rem;">
+            <button type="submit" class="btn btn-primary">{{ is_edit|yesno:"Save Changes,Create Run" }}</button>
+            <a href="{% url 'courses:course_runs_list' course.slug %}" class="btn">Cancel</a>
+        </div>
+    </form>
+</section>
+
+{% endblock %}

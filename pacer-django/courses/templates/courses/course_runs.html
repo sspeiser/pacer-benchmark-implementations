@@ -1,0 +1,88 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div class="flex-between mb">
+    <h2>Course Runs</h2>
+    <a href="{% url 'courses:course_run_new' course.slug %}" class="btn btn-primary">New Run</a>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>Semester</th>
+            <th>Study Program</th>
+            <th>Course Level</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th style="width: 120px;">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for run in course_runs %}
+        <tr>
+            <!-- Semester -->
+            <td>
+                {% if run.semester %}
+                    {{ run.semester }}
+                {% else %}
+                    <span class="muted small">Needs review</span>
+                {% endif %}
+            </td>
+
+            <!-- Study Program -->
+            <td>
+                {% if run.study_program %}
+                    {{ run.study_program }}
+                {% else %}
+                    <span class="muted small">Needs review</span>
+                {% endif %}
+            </td>
+
+            <!-- Course Level -->
+            <td>
+                {% if run.course_level %}
+                    {{ run.get_course_level_display }}
+                {% else %}
+                    <span class="muted small">Needs review</span>
+                {% endif %}
+            </td>
+
+            <!-- Instructor -->
+            <td>
+                {% if run.instructor %}
+                    {{ run.instructor }}
+                {% else %}
+                    <span class="muted small">Needs review</span>
+                {% endif %}
+            </td>
+
+            <!-- Status Badge -->
+            <td>
+                {% if run.status == 'Planning' %}
+                    <span class="status status-grey">Planning</span>
+                {% elif run.status == 'Active' %}
+                    <span class="status status-blue">Active</span>
+                {% elif run.status == 'Completed' %}
+                    <span class="status status-green">Completed</span>
+                {% elif run.status == 'Archived' %}
+                    <span class="status status-grey">Archived</span>
+                {% else %}
+                    <span class="status status-grey">{{ run.get_status_display }}</span>
+                {% endif %}
+            </td>
+
+            <!-- Actions -->
+            <td>
+                <a href="{% url 'courses:course_run_edit' course.slug run.id %}" class="btn btn-secondary">Edit</a>
+            </td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="6" class="muted">No course runs yet.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% endblock %}

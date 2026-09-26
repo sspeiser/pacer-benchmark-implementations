@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .decorators import with_course_context
+from .forms import CourseRunForm
 from .models import (
     ActivityLog,
     Course,
@@ -754,6 +755,113 @@ def course_help(
             "course": ctx.course,
             "ctx": ctx,
             "active_tab": "help",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_runs_list(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    List all course runs with identity information.
+
+    Displays a table with semester, study program, course level,
+    instructor, status badges, and action links.
+    New runs missing identity fields show "Needs review" in relevant columns.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_runs = CourseRun.objects.filter(course=course).order_by("-start_date")
+
+    return render(
+        request,
+        "courses/course_runs.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_courseruns",
+            "course_runs": course_runs,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_new(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Create a new course run.
+
+    Handles form submission to create a new run with identity fields.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            run = form.save(commit=False)
+            run.course = course
+            run.save()
+            messages.success(request, f"Course run \"{run.title}\" created.")
+            return redirect("courses:course_runs_list", slug=slug)
+    else:
+        form = CourseRunForm()
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_courseruns",
+            "is_edit": False,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_edit(
+    request: HttpRequest, slug: str, run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Edit an existing course run.
+
+    Handles form submission to update run identity fields.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    courserun = get_object_or_404(CourseRun, id=run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=courserun)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Course run \"{courserun.title}\" updated.")
+            return redirect("courses:course_runs_list", slug=slug)
+    else:
+        form = CourseRunForm(instance=courserun)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_courseruns",
+            "is_edit": True,
+            "courserun": courserun,
         },
     )
 

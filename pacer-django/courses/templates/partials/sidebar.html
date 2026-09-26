@@ -17,7 +17,7 @@
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
         <a href="{% url 'courses:participant_overview' course.slug %}"
            class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}"
+        <a href="{% url 'courses:course_runs_list' course.slug %}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
            class="{% if active_tab == 'manage_access' %}active{% endif %}">Access requests</a>
