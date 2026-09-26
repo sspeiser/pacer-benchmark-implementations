@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
@@ -106,6 +107,9 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/add-participant", handlers.AddWalkInPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/change-test", handlers.ChangeRegistrationTestGet(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/change-test", handlers.ChangeRegistrationTestPost(database))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
@@ -357,6 +361,10 @@ func parseTemplates() (*template.Template, error) {
 				m[key] = values[i+1]
 			}
 			return m
+		},
+		"jsonify": func(v any) template.HTML {
+			b, _ := json.Marshal(v)
+			return template.HTML(b)
 		},
 	}
 
