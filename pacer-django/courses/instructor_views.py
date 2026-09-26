@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     Course,
     CourseAccessRequest,
@@ -323,15 +323,37 @@ def manage_course_runs(
     """
     View and manage course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Lists all course runs sorted by start_date (newest first).
+    Shows identity-bearing fields and needs-review indicators.
     """
     assert ctx is not None
+
+    # Get status filter from query parameters
+    status_filter = request.GET.get("status", "").strip()
+    needs_review_filter = request.GET.get("needs_review", "")
 
     course_runs = (
         CourseRun.objects.filter(course=ctx.course)
         .annotate(num_test_dates=Count("test_dates"))
         .prefetch_related("test_dates__registrations")
+        .order_by("-start_date")  # Newest first
     )
+
+    # Apply filters if provided
+    if status_filter and status_filter in dict(CourseRun.Status.choices):
+        course_runs = course_runs.filter(status=status_filter)
+
+    if needs_review_filter == "true":
+        # Filter for runs missing any identity field
+        course_runs = course_runs.filter(
+            Q(semester__isnull=True) | Q(semester="") |
+            Q(study_program__isnull=True) | Q(study_program="") |
+            Q(course_level__isnull=True) | Q(course_level="") |
+            Q(instructor__isnull=True) | Q(instructor="")
+        )
+
+    # Add status choices for filter dropdown
+    status_choices = CourseRun.Status.choices
 
     return render(
         request,
@@ -341,6 +363,99 @@ def manage_course_runs(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_runs": course_runs,
+            "status_choices": status_choices,
+            "current_status_filter": status_filter if status_filter else None,
+            "current_needs_review_filter": needs_review_filter == "true",
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_create(
+    request: HttpRequest, slug: str, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Create a new course run with identity-bearing fields.
+
+    POST: Creates the course run and redirects to list view.
+    GET: Shows empty form.
+    """
+    assert ctx is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST)
+        if form.is_valid():
+            course_run = form.save(commit=False)
+            course_run.course = ctx.course
+            course_run.full_clean()  # Enforce model-level validation
+            course_run.save()
+            messages.success(
+                request,
+                f"Course run '{course_run.title}' created successfully.",
+            )
+            return redirect("courses:manage_course_runs", slug=slug)
+        else:
+            messages.error(request, "Please correct the errors below.")
+    else:
+        form = CourseRunForm()
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_edit": False,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_edit(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse | HttpResponseRedirect:
+    """
+    Edit an existing course run, including identity-bearing fields.
+
+    POST: Updates the course run and redirects to list view.
+    GET: Shows form pre-filled with current values.
+    """
+    assert ctx is not None
+
+    course_run = get_object_or_404(
+        CourseRun, id=course_run_id, course=ctx.course
+    )
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run)
+        if form.is_valid():
+            course_run = form.save()
+            course_run.full_clean()  # Enforce model-level validation
+            course_run.save()
+            messages.success(
+                request,
+                f"Course run '{course_run.title}' updated successfully.",
+            )
+            return redirect("courses:manage_course_runs", slug=slug)
+        else:
+            messages.error(request, "Please correct the errors below.")
+    else:
+        form = CourseRunForm(instance=course_run)
+
+    return render(
+        request,
+        "courses/course_run_form.html",
+        {
+            "form": form,
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_edit": True,
+            "course_run": course_run,
         },
     )
 

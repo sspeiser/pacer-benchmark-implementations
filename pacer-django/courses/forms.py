@@ -7,9 +7,13 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+from django.core.exceptions import ValidationError
+
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +76,89 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):
+    """
+    Form for creating and editing course runs with identity fields.
+
+    Enforces semester format validation (YYYY-SS or YYYY-WS) unless
+    status is 'Demo'. When any identity field is missing, the run
+    enters "Needs review" state automatically.
+
+    Attributes:
+        semester: Semester identifier with regex validation
+        study_program: Study program name
+        course_level: Course level designation
+        instructor: Instructor name
+        status: Current status of the course run
+    """
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "start_date",
+            "end_date",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "enrollment_open",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"class": "form-input", "required": True}),
+            "start_date": forms.DateInput(
+                attrs={"type": "date", "class": "form-input", "required": True}
+            ),
+            "end_date": forms.DateInput(
+                attrs={"type": "date", "class": "form-input", "required": True}
+            ),
+            "semester": forms.TextInput(attrs={"class": "form-input", "placeholder": "2025-SS or 2026-WS"}),
+            "study_program": forms.TextInput(attrs={"class": "form-input"}),
+            "course_level": forms.TextInput(attrs={"class": "form-input"}),
+            "instructor": forms.TextInput(attrs={"class": "form-input"}),
+            "status": forms.Select(attrs={"class": "form-select"}),
+            "enrollment_open": forms.CheckboxInput(attrs={"class": "form-checkbox"}),
+        }
+
+    def clean(self) -> dict[str, object]:
+        """
+        Validate semester format unless status is Demo.
+
+        Returns:
+            Cleaned data dictionary
+
+        Raises:
+            ValidationError: If semester format is invalid and status is not Demo
+        """
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        # Apply semester format validation only when semester has a value
+        # and status is NOT "Demo"
+        if semester and status != CourseRun.Status.DEMO:
+            if not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error(
+                    "semester",
+                    "Semester must match format YYYY-SS or YYYY-WS (e.g., '2025-SS', '2026-WS')",
+                )
+
+        return cleaned_data
+
+    def clean_start_date(self) -> date | None:
+        """Validate that start_date is provided."""
+        start_date = self.cleaned_data.get("start_date")
+        if start_date is None and self.instance.pk is None:
+            raise ValidationError("Start date is required.")
+        return start_date
+
+    def clean_end_date(self) -> date | None:
+        """Validate that end_date is after start_date."""
+        end_date = self.cleaned_data.get("end_date")
+        start_date = self.cleaned_data.get("start_date")
+        if end_date and start_date and end_date <= start_date:
+            raise ValidationError("End date must be after start date.")
+        return end_date

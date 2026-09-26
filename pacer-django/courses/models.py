@@ -401,7 +401,17 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    Identity fields (semester, study_program, course_level, instructor)
+    make each course run an identity-bearing, addressable entity.
+    When any identity field is missing, the run is in "Needs review" state.
     """
+
+    class Status(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
@@ -430,6 +440,41 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+    # Identity-bearing fields - when any is blank/NULL, run needs review
+    semester = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Semester identifier (e.g., '2025-SS' or '2026-WS')",
+    )
+    study_program = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="Study program this run belongs to",
+    )
+    course_level = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        help_text="Level of the course (e.g., 'Beginner', 'Advanced')",
+    )
+    instructor = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        help_text="Course instructor name",
+    )
+
+    # Status calculated from dates, defaults to 'planned'
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PLANNED,
+        db_index=True,
+        help_text="Current state of the course run",
+    )
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
@@ -438,7 +483,32 @@ class CourseRun(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.course.title} - {self.title}"
+        return f"{self.course.title} - {self.title} ({self.status})"
+
+    @property
+    def is_needs_review(self) -> bool:
+        """Check if any identity field is missing."""
+        return not all([
+            self.semester,
+            self.study_program,
+            self.course_level,
+            self.instructor,
+        ])
+
+    def clean(self) -> None:
+        """Validate semester format unless status is Demo."""
+        super().clean()
+        if self.semester and self.status != self.Status.DEMO:
+            import re
+            # Validate semester format: YYYY-SS or YYYY-WS
+            if not re.match(r"^\d{4}-(SS|WS)$", self.semester):
+                from django.core.exceptions import ValidationError
+                raise ValidationError(
+                    {
+                        "semester": "Semester must match format YYYY-SS or YYYY-WS "
+                                    "(e.g., '2025-SS', '2026-WS')"
+                    }
+                )
 
     def generate_test_dates(
         self,
