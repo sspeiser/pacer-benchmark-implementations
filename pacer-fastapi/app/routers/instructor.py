@@ -584,14 +584,26 @@ async def test_results_post(
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        points_raw = form.get(points_key)
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
         points: int | None = None
-        if points_str:
+        if points_raw is not None and points_raw:
             try:
-                points = int(points_str)
+                val = int(str(points_raw))
+                if not (0 <= val <= 100):
+                    redirect = RedirectResponse(
+                        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/",
+                        status_code=302,
+                    )
+                    add_flash(
+                        redirect, request,
+                        f"Score must be 0–100 for {reg.user.full_name}. Entered value: {val}.",
+                        "error",
+                    )
+                    return redirect
+                points = val
             except ValueError:
                 pass
 

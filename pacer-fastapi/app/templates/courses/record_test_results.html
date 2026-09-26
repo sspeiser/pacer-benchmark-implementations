@@ -23,7 +23,7 @@
           <th>Participant</th>
           <th>Email</th>
           <th>Attended</th>
-          <th>Points</th>
+          <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
         </tr>
@@ -38,8 +38,14 @@
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
             </td>
             <td>
-              <input type="number" name="points_{{ reg.id }}" style="width:80px"
-                value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+              {% set score = reg.result.points if (reg.result and reg.result.points is not none) else '' %}
+              <input type="number" name="points_{{ reg.id }}" min="0" max="100" step="1" style="width:80px"
+                value="{{ score }}">
+              {% if reg.result and reg.result.points is not none and reg.result.points > 100 %}
+                <div class="alert alert-warning small mt">
+                  ⚠ Score {{ reg.result.points }} could not be migrated — requires manual review.
+                </div>
+              {% endif %}
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
