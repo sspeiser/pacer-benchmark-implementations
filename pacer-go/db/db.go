@@ -34,6 +34,9 @@ func Open(path string) (*sql.DB, error) {
 	// Run migration from points to percentage if needed.
 	migrateTestResults(database)
 
+	// Run migration for course run identity attributes.
+	migrateCourseRuns(database)
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
@@ -137,4 +140,59 @@ func migrateTestResults(db *sql.DB) {
 
 	log.Printf("Migration complete: %d rows converted, %d unconvertible (unknown scale), %d out-of-range",
 		converted, warnedUnconvertible, warnedOutOfRange)
+}
+
+// migrateCourseRuns adds the identity-bearing columns to course_runs and sets
+// status on pre-existing runs. It is idempotent — safe to run multiple times.
+func migrateCourseRuns(db *sql.DB) {
+	// Check if semester column already exists (migration already applied).
+	var semesterExists bool
+	err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&semesterExists)
+	if err != nil || semesterExists {
+		return // already migrated
+	}
+
+	// Add new columns for identity attributes.
+	_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT DEFAULT NULL`)
+	if err != nil {
+		log.Printf("WARN: failed to add semester column: %v", err)
+	}
+	_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT DEFAULT NULL`)
+	if err != nil {
+		log.Printf("WARN: failed to add study_program column: %v", err)
+	}
+	_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT DEFAULT NULL`)
+	if err != nil {
+		log.Printf("WARN: failed to add course_level column: %v", err)
+	}
+	_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER REFERENCES users(id) DEFAULT NULL`)
+	if err != nil {
+		log.Printf("WARN: failed to add instructor_id column: %v", err)
+	}
+
+	// Add status column. Check if it already exists first (could have been added manually or by another migration).
+	var statusExists bool
+	err = db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'status'`).Scan(&statusExists)
+	if err != nil {
+		log.Printf("WARN: failed to check status column: %v", err)
+		return
+	}
+	if !statusExists {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+		if err != nil {
+			log.Printf("WARN: failed to add status column: %v", err)
+		}
+	}
+
+	// Set status on pre-existing runs based on end_date.
+	// Runs whose end_date has already passed get status 'completed', others stay 'active'.
+	_, err = db.Exec(`
+		UPDATE course_runs SET status = 'completed'
+		WHERE status = 'active' AND end_date < date('now')
+	`)
+	if err != nil {
+		log.Printf("WARN: failed to update run statuses: %v", err)
+	}
+
+	log.Println("Course runs migration complete: added identity columns and set initial statuses.")
 }
