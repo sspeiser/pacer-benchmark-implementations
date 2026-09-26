@@ -36,6 +36,18 @@
                               method="post" style="display:inline;">
                             <button type="submit" class="btn" style="font-size:0.8rem; color: var(--danger);">Remove from run</button>
                         </form>
+                        <th:block th:if="${!row.moveOptions().isEmpty()}">
+                            <span class="small muted">→</span>
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{runId}/enrollments/{courseUserId}/move/(slug=${course.slug},runId=${run.id},courseUserId=${row.courseUser.id})}"
+                                  method="post" style="display:inline; gap:0.25rem; align-items:center;">
+                                <select name="target_run_id" style="width:auto;">
+                                    <option th:each="trun : ${row.moveOptions()}"
+                                            th:value="${trun.id}"
+                                            th:text="${trun.title}">Run</option>
+                                </select>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                            </form>
+                        </th:block>
                     </td>
                 </tr>
             </tbody>
