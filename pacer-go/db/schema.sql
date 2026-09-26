@@ -140,6 +140,7 @@ CREATE TABLE IF NOT EXISTS test_results (
   test_registration_id INTEGER NOT NULL UNIQUE REFERENCES test_registrations(id) ON DELETE CASCADE,
   attended INTEGER NOT NULL DEFAULT 0,
   points INTEGER,
+  score REAL,
   passed INTEGER,
   notes TEXT NOT NULL DEFAULT '',
   recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

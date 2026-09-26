@@ -209,6 +209,7 @@ type TestResult struct {
 	TestRegistrationID int64
 	Attended           bool
 	Points             *int
+	Score              *float64
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time

@@ -299,12 +299,18 @@ func parseTemplates() (*template.Template, error) {
 			return *b
 		},
 		"derefIntPtr": func(i *int) int {
-			if i == nil {
-				return 0
-			}
-			return *i
-		},
-		"safeURL": func(s string) template.URL {
+		if i == nil {
+			return 0
+		}
+		return *i
+	},
+	"derefFloatPtr": func(f *float64) float64 {
+		if f == nil {
+			return 0
+		}
+		return *f
+	},
+	"safeURL": func(s string) template.URL {
 			return template.URL(s)
 		},
 		"modelUser": func(u *models.User) *models.User { return u },
