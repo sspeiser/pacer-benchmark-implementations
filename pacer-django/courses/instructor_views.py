@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -785,6 +785,7 @@ def record_test_results(
 
     GET: Shows form pre-filled with existing results.
     POST: Creates or updates TestResult for each registration.
+    Score is entered as percentage (0-100, may be fractional).
     """
     assert ctx is not None
     course = ctx.course
@@ -801,17 +802,33 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors: list[str] = []
+        saved_registrations: list[TestRegistration] = []
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage: float | None = None
+            if percentage_str:
+                try:
+                    percentage = float(percentage_str)
+                except ValueError:
+                    errors.append(
+                        f"Invalid percentage for {reg.user.get_full_name() or reg.user.username}: '{percentage_str}'"
+                    )
+                    continue
+
+                # Validate range 0-100
+                if percentage < 0 or percentage > 100:
+                    errors.append(
+                        f"Percentage must be between 0 and 100 for "
+                        f"{reg.user.get_full_name() or reg.user.username} (got {percentage})."
+                    )
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,10 +840,32 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
+                },
+            )
+            saved_registrations.append(reg)
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            # Re-fetch registrations with results to show the form again with existing data
+            registrations = (
+                TestRegistration.objects.filter(test_date=test_date)
+                .select_related("user", "test", "result")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
                 },
             )
 
