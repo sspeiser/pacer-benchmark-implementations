@@ -3,8 +3,23 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from django import template
+from django.db.models import QuerySet
+
+from accounts.models import User
+
+from ..models import Course, CourseRun
 
 register = template.Library()
+
+
+@register.simple_tag
+def active_instructor_runs(course: Course, user: User | None) -> QuerySet[CourseRun]:
+    """Active runs of the course where the user is the assigned instructor."""
+    if user is None or not user.is_authenticated:
+        return CourseRun.objects.none()
+    return CourseRun.objects.filter(
+        course=course, instructor=user, status=CourseRun.Status.ACTIVE
+    )
 
 
 @register.filter

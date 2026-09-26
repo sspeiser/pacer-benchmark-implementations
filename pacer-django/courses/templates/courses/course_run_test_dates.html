@@ -9,15 +9,15 @@
 {% endif %}
 
 <section>
-    <h1>Test dates</h1>
+    <h1>Test dates — {{ course_run.title }}</h1>
     <p class="muted">
-        {{ course_run.title }} — {{ course_run.start_date|date:"d.m.Y" }} to {{ course_run.end_date|date:"d.m.Y" }}
+        {{ course_run.start_date|date:"d.m.Y" }} to {{ course_run.end_date|date:"d.m.Y" }}
     </p>
 
     <p>
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn">Back to course run</a>
         <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-primary">Create test dates</a>
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn">Schedule</a>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn">Back to Course runs</a>
     </p>
 
     {% if test_dates %}
