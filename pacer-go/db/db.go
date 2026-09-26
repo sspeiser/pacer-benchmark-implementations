@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -33,6 +34,9 @@ func Open(path string) (*sql.DB, error) {
 
 	// Run migration from points to percentage if needed.
 	migrateTestResults(database)
+
+	// Run migration for course run identity attributes if needed.
+	migrateCourseRunIdentity(database)
 
 	database.SetMaxOpenConns(10)
 
@@ -137,4 +141,68 @@ func migrateTestResults(db *sql.DB) {
 
 	log.Printf("Migration complete: %d rows converted, %d unconvertible (unknown scale), %d out-of-range",
 		converted, warnedUnconvertible, warnedOutOfRange)
+}
+
+// migrateCourseRunIdentity adds identity columns to course_runs and sets status
+// for pre-existing runs. It is idempotent.
+func migrateCourseRunIdentity(db *sql.DB) {
+	// Add semester (nullable text)
+	var exists bool
+	err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'semester'`).Scan(&exists)
+	if err != nil || !exists {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT NULL`)
+		if err != nil {
+			log.Printf("WARN: could not add semester column: %v", err)
+		}
+	}
+
+	// Add study_program (nullable text)
+	err = db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'study_program'`).Scan(&exists)
+	if err != nil || !exists {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT NULL`)
+		if err != nil {
+			log.Printf("WARN: could not add study_program column: %v", err)
+		}
+	}
+
+	// Add course_level (nullable text)
+	err = db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'course_level'`).Scan(&exists)
+	if err != nil || !exists {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT NULL`)
+		if err != nil {
+			log.Printf("WARN: could not add course_level column: %v", err)
+		}
+	}
+
+	// Add instructor_id (nullable int referencing users)
+	err = db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'instructor_id'`).Scan(&exists)
+	if err != nil || !exists {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER NULL REFERENCES users(id)`)
+		if err != nil {
+			log.Printf("WARN: could not add instructor_id column: %v", err)
+		}
+	}
+
+	// Add status (not null, default 'active')
+	err = db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('course_runs') WHERE name = 'status'`).Scan(&exists)
+	if err != nil || !exists {
+		_, err = db.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+		if err != nil {
+			log.Printf("WARN: could not add status column: %v", err)
+		}
+	}
+
+	// Set status based on end_date for any runs that haven't been set yet.
+	// A run gets 'completed' if its end_date is in the past, otherwise 'active'.
+	now := time.Now().Format("2006-01-02")
+	_, err = db.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL OR status = ''`,
+		now)
+	if err != nil {
+		log.Printf("WARN: could not set initial status for runs: %v", err)
+	}
+
+	log.Println("Course run identity migration complete.")
 }

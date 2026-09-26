@@ -7,51 +7,88 @@
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
 {{$courseRuns := index .Data "CourseRuns"}}
-{{if not $courseRuns}}
-<div class="alert alert-info">No course runs defined.</div>
-{{else}}
-{{range $courseRuns}}
-<div class="card mb">
-    <h3>{{.Run.Title}}</h3>
-    <p class="muted">{{.Run.StartDate}} – {{.Run.EndDate}}</p>
-    <p>{{len .TestDates}} test date{{if ne (len .TestDates) 1}}s{{end}}</p>
+{{$statusFilter := index .Data "StatusFilter"}}
+{{$mineFilter := index .Data "MineFilter"}}
 
-    <div class="flex" style="gap:0.5rem;margin-bottom:1rem;">
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/schedule" class="btn-primary">View Schedule</a>
-        <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn-secondary">Create test dates</a>
+<div class="flex flex-between" style="margin-bottom: 1rem; align-items: center;">
+    <div>
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/create" class="btn-primary">Create Course Run</a>
     </div>
-
-    {{if .TestDates}}
-    <h4>Test Dates</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Date &amp; Time</th>
-                <th>Registration Deadline</th>
-                <th>Registrations</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range .TestDates}}
-        <tr>
-            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
-            <td>{{.RegistrationCount}}</td>
-            <td>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record Results</a>
-                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
-            </td>
-        </tr>
-        {{end}}
-        </tbody>
-    </table>
-    {{end}}
+    <div style="display:flex;gap:.5rem;align-items:center;">
+        <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns" style="display:inline;">
+            <label for="status" style="font-size:.9rem;margin-right:.25rem;">Status:</label>
+            <select id="status" name="status" onchange="this.form.submit()" style="border:1px solid #ccc;border-radius:4px;padding:.25rem .5rem;font-size:.9rem;">
+                <option value="" {{if eq $statusFilter ""}}selected{{end}}>All</option>
+                <option value="active" {{if eq $statusFilter "active"}}selected{{end}}>Active</option>
+                <option value="completed" {{if eq $statusFilter "completed"}}selected{{end}}>Completed</option>
+                <option value="demo" {{if eq $statusFilter "demo"}}selected{{end}}>Demo</option>
+            </select>
+            <input type="hidden" name="mine" value="{{if $mineFilter}}1{{else}}0{{end}}">
+        </form>
+        <form method="get" action="/courses/{{.Course.Slug}}/instructor/courseruns" style="display:inline;">
+            <label for="scope" style="font-size:.9rem;margin-right:.25rem;">Scope:</label>
+            <select id="scope" name="mine" onchange="this.form.submit()" style="border:1px solid #ccc;border-radius:4px;padding:.25rem .5rem;font-size:.9rem;">
+                <option value="0" {{if not $mineFilter}}selected{{end}}>All runs</option>
+                <option value="1" {{if $mineFilter}}selected{{end}}>My runs</option>
+            </select>
+            <input type="hidden" name="status" value="{{$statusFilter}}">
+        </form>
+    </div>
 </div>
-{{end}}
+
+{{if not $courseRuns}}
+<div class="alert alert-info">No course runs found.</div>
+{{else}}
+<table style="width:100%;border-collapse:collapse;">
+    <thead><tr style="text-align:left;border-bottom:2px solid #eee;">
+        <th style="padding:.5rem;">Semester</th>
+        <th style="padding:.5rem;">Study program</th>
+        <th style="padding:.5rem;">Course level</th>
+        <th style="padding:.5rem;">Title</th>
+        <th style="padding:.5rem;">Instructor</th>
+        <th style="padding:.5rem;">Status</th>
+        <th style="padding:.5rem;">Test dates</th>
+        <th style="padding:.5rem;">Enrolled</th>
+        <th style="padding:.5rem;"></th>
+    </tr></thead>
+    <tbody>
+    {{range $courseRuns}}
+    <tr style="border-bottom:1px solid #f0f0f0;">
+        <td style="padding:.5rem;">{{if .Run.Semester}}{{.Run.Semester}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td style="padding:.5rem;">{{if .Run.StudyProgram}}{{.Run.StudyProgram}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td style="padding:.5rem;">{{if .Run.CourseLevel}}{{.Run.CourseLevel}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td style="padding:.5rem;"><a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/edit">{{.Run.Title}}</a></td>
+        <td style="padding:.5rem;">{{if .InstructorName}}{{.InstructorName}}{{else}}<span class="muted">Unassigned</span>{{end}}</td>
+
+        {{- $needsReview := false -}}
+        {{- if not .Run.Semester }}{{- $needsReview = true -}}{{- end -}}
+        {{- if not .Run.StudyProgram }}{{- $needsReview = true -}}{{- end -}}
+        {{- if not .Run.CourseLevel }}{{- $needsReview = true -}}{{- end -}}
+        <td style="padding:.5rem;">
+            <span class="status status-{{.Run.Status | lower}}">{{.Run.Status}}</span>
+            {{if $needsReview}} <small class="needs-review">Needs review</small>{{end}}
+        </td>
+
+        <td style="padding:.5rem;">{{.TestDateCount}}</td>
+        <td style="padding:.5rem;">{{.EnrollmentCount}}</td>
+        <td style="padding:.5rem;">
+            {{if gt .TestDateCount 0}}
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/testdates/" class="btn-primary" style="font-size:.8rem;">Test dates</a>
+            <br><br>
+            {{end}}
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.Run.ID}}/create-test-dates/" class="btn-secondary" style="font-size:.8rem;">Create test dates</a>
+            <br><br>
+
+    </tr>
+    {{end}}
+    </tbody>
+</table>
 {{end}}
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor" class="btn">← Dashboard</a>
 </div>
+<style>
+.needs-review { color: var(--danger); font-size:.75rem; margin-left:.35rem; }
+</style>
 {{end}}
