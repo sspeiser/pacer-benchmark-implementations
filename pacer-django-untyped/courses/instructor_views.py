@@ -823,9 +823,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -843,9 +844,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_failures,
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "yes" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -859,6 +861,20 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Next-test summary over this run's participants.
+    run_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in run_tests:
+        up_next = sum(1 for p in participants if p.next_test_id == test.id)
+        second_plus = sum(
+            1
+            for p in participants
+            if p.next_test_id == test.id and p.next_test_failed
+        )
+        next_test_summary.append(
+            {"test": test, "up_next": up_next, "second_plus": second_plus}
+        )
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -868,6 +884,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
