@@ -19,12 +19,13 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db import models
+from django.db.models import Case, Count, When
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
-from .forms import CreateTestDatesForm
+from .forms import CreateTestDatesForm, CourseRunForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
@@ -36,6 +37,7 @@ from .models import (
     Unit,
 )
 from .services import ProgressCalculator
+from django.utils import timezone
 
 
 @login_required
@@ -315,26 +317,135 @@ def manage_course_runs(
     request, slug, ctx = None
 ):
     """
-    View and manage course runs.
+    List view for course runs.
 
-    Lists all course runs with test date counts and allows CSV export.
+    Shows sortable/filterable list of all course runs with identity fields,
+    status badges, test date count, and enrolled participant count.
+    Supports filtering by status and scope (My runs / All runs).
     """
     assert ctx is not None
+    course = ctx.course
+    assert course is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .annotate(num_test_dates=Count("test_dates"))
-        .prefetch_related("test_dates__registrations")
+    # Base queryset: all runs for this course
+    runs_qs = (
+        CourseRun.objects.filter(course=course)
+        .annotate(
+            num_test_dates=Count("test_dates"),
+            num_enrolled=Count("enrollments"),
+        )
     )
+
+    # Apply status filter if provided
+    status_filter = request.GET.get("status", "")
+    if status_filter:
+        runs_qs = runs_qs.filter(status=status_filter)
+
+    # Apply scope filter: "my" shows runs assigned to current user as instructor
+    scope = request.GET.get("scope", "all")
+    if scope == "my":
+        runs_qs = runs_qs.filter(instructor=request.user).distinct()
+
+    # Sort: semester desc (NULL last), study_program asc, course_level asc
+    runs_qs = runs_qs.annotate(
+        has_semester=Case(
+            When(semester__isnull=False, then=True),
+            default=False,
+            output_field=models.BooleanField(),
+        )
+    ).order_by("-has_semester", "-semester", "study_program", "course_level")
 
     return render(
         request,
         "courses/manage_course_runs.html",
         {
-            "course": ctx.course,
+            "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
-            "course_runs": course_runs,
+            "course_runs": runs_qs,
+            "status_filter": status_filter,
+            "scope": scope,
+            "status_choices": CourseRun.Status.choices,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def create_course_run(
+    request, slug, ctx = None
+):
+    """
+    Create a new course run.
+
+    Renders form and handles POST submission.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, course=course)
+        if form.is_valid():
+            course_run = form.save(commit=False)
+            course_run.course = course
+            # Ensure status field is set (default to active if not provided)
+            if not course_run.status:
+                course_run.status = CourseRun.Status.ACTIVE
+            course_run.save()
+            messages.success(request, f"Course run '{course_run.title}' created successfully.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(course=course)
+
+    return render(
+        request,
+        "courses/courserun_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_editing": False,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def edit_course_run(
+    request, slug, run_id, ctx = None
+):
+    """
+    Edit an existing course run.
+
+    Renders pre-populated form and handles POST submission.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=run_id, course=course)
+
+    if request.method == "POST":
+        form = CourseRunForm(request.POST, instance=course_run, course=course)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Course run '{course_run.title}' updated successfully.")
+            return redirect("courses:manage_course_runs", slug=slug)
+    else:
+        form = CourseRunForm(instance=course_run, course=course)
+
+    return render(
+        request,
+        "courses/courserun_form.html",
+        {
+            "form": form,
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "is_editing": True,
+            "course_run": course_run,
         },
     )
 

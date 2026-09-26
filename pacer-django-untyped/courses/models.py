@@ -386,6 +386,55 @@ class Test(models.Model):
 
 
 class CourseRun(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class CourseLevel(models.TextChoices):
+        PRO_1 = "PRO-1", "PRO-1"
+        PRO_2 = "PRO-2", "PRO-2"
+
+    # Identity-bearing fields
+    semester = models.CharField(
+        max_length=10,
+        null=True,
+        blank=True,
+        help_text="Format: YYYY-(SS|WS), e.g. 2025-SS or 2025-WS",
+    )
+    study_program = models.CharField(
+        max_length=4,
+        choices=StudyProgram.choices,
+        null=True,
+        blank=True,
+        help_text="Study program: BIF or BWI",
+    )
+    course_level = models.CharField(
+        max_length=5,
+        choices=CourseLevel.choices,
+        null=True,
+        blank=True,
+        help_text="Course level: PRO-1 or PRO-2",
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="taught_course_runs",
+        help_text="Primary instructor for this course run",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+        help_text="Current status of this course run",
+    )
+
     """
     A specific run (semester/session) of a course.
 

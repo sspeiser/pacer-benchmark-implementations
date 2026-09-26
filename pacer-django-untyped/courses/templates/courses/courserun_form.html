@@ -1,0 +1,135 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div>
+    <h2>{% if is_editing %}Edit Course Run{% else %}New Course Run{% endif %}</h2>
+
+    <p class="muted">
+        {% if is_editing %}
+            Update the details for this course run.
+        {% else %}
+            Fill in the details to create a new course run. All identity fields (semester, study program, course level, instructor)
+            can be left empty and reviewed later â€” they will show as "Needs review" until filled.
+        {% endif %}
+    </p>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <!-- Title -->
+        <div style="margin-bottom: 1rem;">
+            {{ form.title.label_tag }}
+            {{ form.title }}
+            {% if form.title.errors %}
+                <div class="errorlist">{{ form.title.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Dates -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+            <div style="margin-bottom: 1rem;">
+                {{ form.start_date.label_tag }}
+                {{ form.start_date }}
+                {% if form.start_date.errors %}
+                    <div class="errorlist">{{ form.start_date.errors }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom: 1rem;">
+                {{ form.end_date.label_tag }}
+                {{ form.end_date }}
+                {% if form.end_date.errors %}
+                    <div class="errorlist">{{ form.end_date.errors }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Semester -->
+        <div style="margin-bottom: 1rem;">
+            {{ form.semester.label_tag }}
+            {{ form.semester }}
+            <small class="muted">Format: YYYY-SS or YYYY-WS (e.g., 2025-SS). Bypassed for Demo runs.</small>
+            {% if form.semester.errors %}
+                <div class="errorlist">{{ form.semester.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Status -->
+        <div style="margin-bottom: 1rem;">
+            {{ form.status.label_tag }}
+            {{ form.status }}
+            {% if form.status.errors %}
+                <div class="errorlist">{{ form.status.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Study Program -->
+        <div style="margin-bottom: 1rem;">
+            {{ form.study_program.label_tag }}
+            {{ form.study_program }}
+            {% if form.study_program.errors %}
+                <div class="errorlist">{{ form.study_program.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Course Level -->
+        <div style="margin-bottom: 1rem;">
+            {{ form.course_level.label_tag }}
+            {{ form.course_level }}
+            {% if form.course_level.errors %}
+                <div class="errorlist">{{ form.course_level.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Instructor -->
+        <div style="margin-bottom: 1rem;">
+            {{ form.instructor.label_tag }}
+            {{ form.instructor }}
+            {% if form.instructor.errors %}
+                <div class="errorlist">{{ form.instructor.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Scheduling fields -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+            <div style="margin-bottom: 1rem;">
+                {{ form.weeks.label_tag }}
+                {{ form.weeks }}
+                {% if form.weeks.errors %}
+                    <div class="errorlist">{{ form.weeks.errors }}</div>
+                {% endif %}
+            </div>
+            <div style="margin-bottom: 1rem;">
+                {{ form.test_date_count.label_tag }}
+                {{ form.test_date_count }}
+                {% if form.test_date_count.errors %}
+                    <div class="errorlist">{{ form.test_date_count.errors }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Enrollment -->
+        <div style="margin-bottom: 1rem;">
+            <label>
+                {{ form.enrollment_open }}
+                {{ form.enrollment_open.label_tag }}
+            </label>
+            {% if form.enrollment_open.errors %}
+                <div class="errorlist">{{ form.enrollment_open.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- Non-field errors -->
+        {% if form.non_field_errors %}
+            <div class="errorlist">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <!-- Submit actions -->
+        <div class="flex" style="gap: 1rem; justify-content: flex-end;">
+            <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Cancel</a>
+            <button type="submit" class="btn-primary">{% if is_editing %}Save Changes{% else %}Create Course Run{% endif %}</button>
+        </div>
+    </form>
+</div>
+
+{% endblock %}
