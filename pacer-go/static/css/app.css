@@ -46,6 +46,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .field { margin-bottom: 1rem; }
 button, .btn { display: inline-block; padding: 0.5rem 1rem; font: inherit; font-size: 0.9rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text); }
 button:hover, .btn:hover { background: var(--bg); }
+.btn-small { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
 .btn-primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-primary:hover, button.primary:hover { background: #0052a3; }
 .status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: 500; background: var(--bg); color: var(--muted); }

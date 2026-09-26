@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -43,8 +44,35 @@ func Open(path string) (*sql.DB, error) {
 	return database, nil
 }
 
-// migrate handles the points → score (percentage) migration.
+// migrate handles all database migrations.
 func migrate(db *sql.DB) error {
+	// Migration 1: points → score (percentage)
+	if err := migratePointsToScore(db); err != nil {
+		return fmt.Errorf("migrate points to score: %w", err)
+	}
+
+	// Migration 2: course runs identity attributes
+	if err := migrateCourseRunIdentity(db); err != nil {
+		return fmt.Errorf("migrate course run identity: %w", err)
+	}
+
+	return nil
+}
+
+// divisorForTest returns the divisor for a test based on its running_number.
+// Returns 0 if no known divisor (test number outside 1-6).
+func divisorForTest(runningNumber int) float64 {
+	switch runningNumber {
+	case 1, 2, 4, 5:
+		return 60
+	case 3, 6:
+		return 30
+	default:
+		return 0 // unknown test number
+	}
+}
+
+func migratePointsToScore(db *sql.DB) error {
 	// Check if old schema exists (has 'points' column instead of 'score')
 	var hasPoints int
 	err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('test_results') WHERE name = 'points'").Scan(&hasPoints)
@@ -67,29 +95,10 @@ func migrate(db *sql.DB) error {
 	// Old schema: needs migration
 	if hasPoints > 0 {
 		log.Println("Migration: converting points to percentages...")
-		return migratePointsToScore(db)
 	}
 
-	// Fresh table with score column already (from new schema)
-	return nil
-}
-
-// divisorForTest returns the divisor for a test based on its running_number.
-// Returns 0 if no known divisor (test number outside 1-6).
-func divisorForTest(runningNumber int) float64 {
-	switch runningNumber {
-	case 1, 2, 4, 5:
-		return 60
-	case 3, 6:
-		return 30
-	default:
-		return 0 // unknown test number
-	}
-}
-
-func migratePointsToScore(db *sql.DB) error {
 	// Step 1: Add score column if it doesn't exist
-	_, err := db.Exec("ALTER TABLE test_results ADD COLUMN score REAL")
+	_, err = db.Exec("ALTER TABLE test_results ADD COLUMN score REAL")
 	if err != nil {
 		// Column might already exist in a concurrent run
 		return fmt.Errorf("add score column: %w", err)
@@ -143,5 +152,55 @@ func migratePointsToScore(db *sql.DB) error {
 	}
 
 	log.Printf("Migration complete: %d results converted, %d skipped (unknown divisor)", affected, skipped)
+	return nil
+}
+
+// migrateCourseRunIdentity adds identity-bearing columns to course_runs and sets status for existing runs.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if migration already applied by checking for the 'status' column
+	var hasStatus int
+	err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('course_runs') WHERE name = 'status'").Scan(&hasStatus)
+	if err != nil {
+		return fmt.Errorf("check course_runs status column: %w", err)
+	}
+
+	// If status column exists, migration already done (idempotent)
+	if hasStatus > 0 {
+		log.Println("Migration: course_runs identity columns already exist, skipping")
+		return nil
+	}
+
+	log.Println("Migration: adding course run identity attributes...")
+
+	// Add new columns one by one (each ALTER TABLE is idempotent with error handling)
+	columns := []struct {
+		name    string
+		colType string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"},
+		{"status", "TEXT NOT NULL DEFAULT 'active'"},
+	}
+
+	for _, col := range columns {
+		_, err := db.Exec(fmt.Sprintf("ALTER TABLE course_runs ADD COLUMN %s %s", col.name, col.colType))
+		if err != nil {
+			// Column might already exist from a previous partial run
+			log.Printf("Migration warning: adding column %s: %v (may already exist)", col.name, err)
+		}
+	}
+
+	// Set status for existing runs: Completed if end_date has passed, Active otherwise
+	now := time.Now().Format("2006-01-02")
+	_, err = db.Exec(`
+		UPDATE course_runs SET status = 'completed' WHERE end_date < ? AND status = 'active'
+	`, now)
+	if err != nil {
+		return fmt.Errorf("set completed status: %w", err)
+	}
+
+	log.Println("Migration complete: course run identity attributes added")
 	return nil
 }
