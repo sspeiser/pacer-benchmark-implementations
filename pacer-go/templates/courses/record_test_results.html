@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$courseParticipants := index .Data "CourseParticipants"}}
+{{$alreadyRegisteredIDs := index .Data "AlreadyRegisteredIDs"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -30,33 +33,61 @@
         </thead>
         <tbody>
         {{range $registrations}}
-        {{$regID := printf "%d" .Reg.ID}}
+        {{$reg := .Row}}
+        {{$regID := printf "%d" $reg.Reg.ID}}
+        {{$defaultTestID := .DefaultTestID}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
+                <strong>{{$reg.User.FirstName}} {{$reg.User.LastName}}</strong><br>
+                <span class="muted small">{{$reg.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{$reg.Test.Title}}</td>
             <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
+                {{if $reg.Result}}
+                    {{if $reg.Result.Attended}}
+                        <input type="checkbox" name="attended_{{$regID}}" value="1" checked>
+                        <input type="hidden" name="attended_{{$regID}}" value="0">
+                    {{else}}
+                        <input type="checkbox" name="attended_{{$regID}}" value="1">
+                        <input type="hidden" name="attended_{{$regID}}" value="0">
+                    {{end}}
+                {{else}}
+                    <input type="checkbox" name="attended_{{$regID}}" value="1">
+                    <input type="hidden" name="attended_{{$regID}}" value="0">
+                {{end}}
             </td>
             <td>
                 <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"> %
+                    {{if $reg.Result}}{{if $reg.Result.Percentage}}value="{{formatPercent $reg.Result.Percentage}}"{{end}}{{end}}> %
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
+                    <option value="" {{if not $reg.Result}}selected{{else}}{{if isNil $reg.Result.Passed}}selected{{end}}{{end}}>—</option>
+                    <option value="1" {{if $reg.Result}}{{if not (isNil $reg.Result.Passed)}}{{if derefBoolPtr $reg.Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
+                    <option value="0" {{if $reg.Result}}{{if not (isNil $reg.Result.Passed)}}{{if not (derefBoolPtr $reg.Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
                 </select>
             </td>
             <td>
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
-                    value="{{if .Result}}{{.Result.Notes}}{{end}}">
+                    {{if $reg.Result}}value="{{$reg.Result.Notes}}"{{end}}>
+            </td>
+        </tr>
+        <tr class="change-test-row">
+            <td colspan="7">
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="new_test_id" class="change-test-select" data-current-test="{{$reg.Reg.TestID}}" data-default-test="{{$defaultTestID}}">
+                        {{range $tests}}
+                        {{$selected := ""}}
+                        {{$disabled := ""}}
+                        {{if eq .ID (int64 (index $.Data "Registrations")).Row.Reg.TestID}}
+                            {{/* This comparison doesn't work; we'll handle in JS */}}
+                        {{end}}
+                        <option value="{{.ID}}" data-test-id="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" style="margin-left:0.5rem;font-size:0.8rem;">Change test</button>
+                </form>
             </td>
         </tr>
         {{end}}
@@ -68,7 +99,93 @@
 </form>
 {{end}}
 
+<!-- Add participant (walk-in) form -->
+<div class="mt add-participant-section">
+    <h3>Add participant</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-participant/">
+        <select name="participant_id" id="add_participant_select">
+            {{range $courseParticipants}}
+            {{$skip := false}}
+            {{if index <$alreadyRegisteredIDs> (printf "%d" .User.ID)}}
+                {{$skip = true}}
+            {{end}}
+            {{if not $skip}}
+            <option value="{{.User.ID}}" data-default-test="{{.DefaultTestID}}">{{.User.Username}}</option>
+            {{end}}
+            {{end}}
+        </select>
+        <select name="test_id" id="add_test_select" style="margin-left:0.5rem;">
+            {{range $tests}}
+            <option value="{{.ID}}">{{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary" style="margin-left:0.5rem;">Add participant</button>
+    </form>
+</div>
+
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+(function() {
+    // Add participant: set test default based on selected participant
+    var partSelect = document.getElementById('add_participant_select');
+    var testSelect = document.getElementById('add_test_select');
+    if (partSelect && testSelect) {
+        function updateTestDefault() {
+            var opt = partSelect.options[partSelect.selectedIndex];
+            if (!opt) return;
+            var defaultTestId = opt.getAttribute('data-default-test');
+            if (defaultTestId && defaultTestId !== '0') {
+                testSelect.value = defaultTestId;
+            } else {
+                testSelect.selectedIndex = 0;
+            }
+        }
+        partSelect.addEventListener('change', updateTestDefault);
+        // Initial call
+        if (partSelect.options.length > 0) {
+            updateTestDefault();
+        }
+    }
+
+    // Change test rows: set default to next not-yet-passed test, disable current test
+    var changeForms = document.querySelectorAll('.change-test-row form');
+    changeForms.forEach(function(form) {
+        var select = form.querySelector('.change-test-select');
+        if (!select) return;
+        
+        var currentTestId = parseInt(select.getAttribute('data-current-test'));
+        var defaultTestId = parseInt(select.getAttribute('data-default-test'));
+        
+        // Disable current test option
+        var options = select.options;
+        for (var i = 0; i < options.length; i++) {
+            if (parseInt(options[i].getAttribute('data-test-id')) === currentTestId) {
+                options[i].disabled = true;
+            }
+        }
+        
+        // Select default if available and not disabled
+        if (!isNaN(defaultTestId)) {
+            for (var i = 0; i < options.length; i++) {
+                if (parseInt(options[i].getAttribute('data-test-id')) === defaultTestId && !options[i].disabled) {
+                    options[i].selected = true;
+                    return;
+                }
+            }
+        }
+        
+        // Otherwise select first non-disabled option
+        for (var i = 0; i < options.length; i++) {
+            if (!options[i].disabled) {
+                options[i].selected = true;
+                return;
+            }
+        }
+    });
+})();
+</script>
+
 {{end}}
