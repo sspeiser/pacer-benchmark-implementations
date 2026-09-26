@@ -39,6 +39,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import (
     ProgressCalculator,
@@ -319,6 +320,99 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for one student across their whole history in the course.
+
+    Shows the same headline statistics as the run overview, the course runs the
+    student has been enrolled in, their finished and in-progress units, and their
+    full test history (every registration, with recorded attendance, score,
+    pass/fail and note where one exists). It only presents information.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+    student = course_user.user
+
+    from .services.progress import ParticipantOverviewRow, ParticipantStatus
+
+    calc = ProgressCalculator(course)
+    row = next(
+        (p for p in calc.get_instructor_overview() if p.user_id == student.id),
+        None,
+    )
+    if row is None:
+        row = ParticipantOverviewRow(
+            user_id=student.id,
+            username=student.username,
+            first_name=student.first_name,
+            last_name=student.last_name,
+            email=student.email,
+            pace=course_user.pace or "normal",
+            earliest_course_run=None,
+            units_completed=0,
+            units_due=0,
+            tests_completed=0,
+            tests_due=0,
+            tests_failed=0,
+            next_unit_number=None,
+            next_unit_title=None,
+            next_test_number=None,
+            next_test_title=None,
+            overdue_units=0,
+            overdue_tests=0,
+            status=ParticipantStatus.GREEN,
+        )
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+
+    progress_records = list(
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in progress_records if p.finished_at]
+    in_progress_units = [
+        p for p in progress_records if p.started_at and not p.finished_at
+    ]
+
+    registrations = list(
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "student": student,
+            "row": row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": registrations,
+        },
+    )
 
 
 @login_required

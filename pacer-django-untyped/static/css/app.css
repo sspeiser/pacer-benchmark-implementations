@@ -180,6 +180,12 @@ button:hover, .btn:hover { background: var(--bg); }
 
 /* Centered container (login, etc) */
 .container-sm { max-width: 400px; margin: 2rem auto; }
+
+/* Read-only student detail stats */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin: 0; }
+.stats-grid div { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem 1rem; }
+.stats-grid dt { font-size: 0.8rem; color: var(--muted); }
+.stats-grid dd { margin: 0.25rem 0 0; font-weight: 600; }
 .container-md { max-width: 600px; margin: 0 auto; }
 
 /* Sidebar toggle */
