@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Edit course run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <h1>Edit course run</h1>
+
+        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}" method="post" class="w40 card p">
+            <!-- title -->
+            <div class="field-group">
+                <label for="title-field">Title</label>
+                <input id="title-field" type="text" name="title" required th:value="${run.title}" />
+            </div>
+
+            <!-- semester -->
+            <div class="field-group">
+                <label for="semester-field">Semester</label>
+                <input id="semester-field" type="text" name="semester" placeholder="e.g. 2025-SS or 2026-WS (optional)"
+                       th:value="${run.semester}" />
+            </div>
+
+            <!-- study_program -->
+            <div class="field-group">
+                <label for="study_program-field">Study program</label>
+                <input id="study_program-field" type="text" name="study_program" placeholder="e.g. BSc Computer Science (optional)"
+                       th:value="${run.studyProgram}" />
+            </div>
+
+            <!-- course_level -->
+            <div class="field-group">
+                <label for="course_level-field">Course level</label>
+                <input id="course_level-field" type="text" name="course_level" placeholder="e.g. BSc2, MSc1 (optional)"
+                       th:value="${run.courseLevel}" />
+            </div>
+
+            <!-- instructor select -->
+            <div class="field-group">
+                <label for="instructor-field">Instructor</label>
+                <select id="instructor-field" name="instructor">
+                    <option value="">(none)</option>
+                    <option th:each="u : ${instructorCandidates}"
+                            th:value="${u.id}"
+                            th:text="${u.username}"
+                            th:selected="${run.instructor != null and u.id == run.instructor.id}"></option>
+                </select>
+            </div>
+
+            <!-- status -->
+            <div class="field-group">
+                <label for="status-field">Status</label>
+                <select id="status-field" name="status">
+                    <option value="active"  th:selected="${run.status != null and run.status.toLowerCase() == 'active'}">Active</option>
+                    <option value="completed"  th:selected="${run.status != null and run.status.toLowerCase() == 'completed'}">Completed</option>
+                    <option value="demo"  th:selected="${run.status != null and run.status.toLowerCase() == 'demo'}">Demo</option>
+                </select>
+            </div>
+
+            <!-- start_date -->
+            <div class="field-group">
+                <label for="startDate-field">Start date</label>
+                <input id="start_date-field" type="date" name="start_date" required th:value="${run.startDate}" />
+            </div>
+
+            <!-- end_date -->
+            <div class="field-group">
+                <label for="endDate-field">End date</label>
+                <input id="end_date-field" type="date" name="end_date" required th:value="${run.endDate}" />
+            </div>
+
+            <!-- weeks -->
+            <div class="field-group">
+                <label for="weeks-field">Weeks</label>
+                <input id="weeks-field" type="number" name="weeks" min="1" th:value="${run.weeks}" />
+            </div>
+
+            <!-- excluded_weeks -->
+            <div class="field-group">
+                <label for="excludedWeeks-field">Excluded weeks (JSON)</label>
+                <input id="excluded_weeks-field" type="text" name="excluded_weeks" th:value="${run.excludedWeeks ?: '[]'}" placeholder='[] or "[2,5]"' />
+            </div>
+
+            <!-- test_date_count -->
+            <div class="field-group">
+                <label for="testDateCount-field">Test date count</label>
+                <input id="test_date_count-field" type="number" name="test_date_count" min="1" th:value="${run.testDateCount}" />
+            </div>
+
+            <div class="flex-between mt">
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">Cancel</a>
+                <button type="submit" class="btn btn-primary">Save changes</button>
+            </div>
+        </form>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

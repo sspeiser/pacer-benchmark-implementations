@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Create course run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <h1>Create course run</h1>
+
+        <form th:action="@{/courses/{slug}/instructor/courseruns/new(slug=${course.slug})}" method="post" class="w40 card p">
+            <!-- title -->
+            <div class="field-group">
+                <label for="title-field">Title</label>
+                <input id="title-field" type="text" name="title" required value="" />
+            </div>
+
+            <!-- semester (optional, validates regex unless Demo) -->
+            <div class="field-group">
+                <label for="semester-field">Semester</label>
+                <input id="semester-field" type="text" name="semester" placeholder="e.g. 2025-SS or 2026-WS (optional)" />
+            </div>
+
+            <!-- study_program -->
+            <div class="field-group">
+                <label for="study_program-field">Study program</label>
+                <input id="study_program-field" type="text" name="study_program" placeholder="e.g. BSc Computer Science (optional)" />
+            </div>
+
+            <!-- course_level -->
+            <div class="field-group">
+                <label for="course_level-field">Course level</label>
+                <input id="course_level-field" type="text" name="course_level" placeholder="e.g. BSc2, MSc1 (optional)" />
+            </div>
+
+            <!-- instructor -->
+            <div class="field-group">
+                <label for="instructor-field">Instructor</label>
+                <select id="instructor-field" name="instructor">
+                    <option value="">(none)</option>
+                    <option th:each="u : ${instructorCandidates}"
+                            th:value="${u.id}" th:text="${u.username}"></option>
+                </select>
+            </div>
+
+            <!-- status -->
+            <div class="field-group">
+                <label for="status-field">Status</label>
+                <select id="status-field" name="status">
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="demo">Demo</option>
+                </select>
+            </div>
+
+            <!-- start_date (ISO 8601) -->
+            <div class="field-group">
+                <label for="start_date-field">Start date</label>
+                <input id="start_date-field" type="date" name="start_date" required value="2026-09-01" />
+            </div>
+
+            <!-- end_date (ISO 8601) -->
+            <div class="field-group">
+                <label for="end_date-field">End date</label>
+                <input id="end_date-field" type="date" name="end_date" required value="2027-03-01" />
+            </div>
+
+            <!-- weeks -->
+            <div class="field-group">
+                <label for="weeks-field">Weeks</label>
+                <input id="weeks-field" type="number" name="weeks" min="1" value="12" />
+            </div>
+
+            <!-- excluded_weeks (JSON array) -->
+            <div class="field-group">
+                <label for="excludedWeeks-field">Excluded weeks (JSON)</label>
+                <input id="excluded_weeks-field" type="text" name="excluded_weeks" value="[]" placeholder='[] or "[2,5]"' />
+            </div>
+
+            <!-- test_date_count -->
+            <div class="field-group">
+                <label for="testDateCount-field">Test date count</label>
+                <input id="test_date_count-field" type="number" name="test_date_count" min="1" value="6" />
+            </div>
+
+            <div class="flex-between mt">
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">Cancel</a>
+                <button type="submit" class="btn btn-primary">Create run</button>
+            </div>
+        </form>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

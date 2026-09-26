@@ -23,6 +23,8 @@ label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 
 input, select, textarea { width: 100%; padding: 0.5rem; font: inherit; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .field { margin-bottom: 1rem; }
+.field-group { margin-bottom: 1rem; }
+.w40 { max-width: 40rem; }
 button, .btn { display: inline-block; padding: 0.5rem 1rem; font: inherit; font-size: 0.9rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text); }
 button:hover, .btn:hover { background: var(--bg); }
 .btn-primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; } .btn-primary:hover, button.primary:hover { background: #0052a3; }
