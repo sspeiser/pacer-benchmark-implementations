@@ -538,7 +538,14 @@ public class InstructorController {
             String pointsStr = params.get(prefix + "points");
             if (pointsStr != null && !pointsStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
+                    int score = Integer.parseInt(pointsStr.trim());
+                    if (score < 0 || score > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                String.format("The percentage score for %s's test result must be between 0 and 100. "
+                                        + "Submitted value: %d.", reg.getUser().getUsername(), score));
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setPoints(score);
                 } catch (NumberFormatException ignored) {}
             }
 
