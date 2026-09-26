@@ -577,6 +577,9 @@ async def test_results_post(
         .all()
     )
 
+    form_data: list[dict] = []
+    errors: list[str] = []
+
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
         points_key = f"points_{reg.id}"
@@ -595,26 +598,50 @@ async def test_results_post(
             except ValueError:
                 pass
 
+        # Validate percentage range 0-100 (skip validation when field is empty / null)
+        if points is not None and (points < 0 or points > 100):
+            errors.append(
+                f"Score for {reg.user.full_name} must be between 0% and 100%."
+            )
+
         passed: bool | None = None
         if passed_str == "true":
             passed = True
         elif passed_str == "false":
             passed = False
 
+        form_data.append({
+            "reg": reg,
+            "attended": attended,
+            "points": points,
+            "passed": passed,
+            "notes": notes,
+        })
+
+    if errors:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+        )
+        for err in errors:
+            add_flash(redirect, request, err, "error")
+        return redirect
+
+    for entry in form_data:
+        reg = entry["reg"]
         if reg.result:
-            reg.result.attended = attended
-            reg.result.points = points
-            reg.result.passed = passed
-            reg.result.notes = notes
+            reg.result.attended = entry["attended"]
+            reg.result.points = entry["points"]
+            reg.result.passed = entry["passed"]
+            reg.result.notes = entry["notes"]
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
         else:
             result = TestResult(
                 test_registration_id=reg.id,
-                attended=attended,
-                points=points,
-                passed=passed,
-                notes=notes,
+                attended=entry["attended"],
+                points=entry["points"],
+                passed=entry["passed"],
+                notes=entry["notes"],
                 recorded_at=datetime.utcnow(),
                 recorded_by_id=current_user.id,
             )

@@ -23,7 +23,7 @@
           <th>Participant</th>
           <th>Email</th>
           <th>Attended</th>
-          <th>Points</th>
+          <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
         </tr>
@@ -39,7 +39,9 @@
             </td>
             <td>
               <input type="number" name="points_{{ reg.id }}" style="width:80px"
+                min="0" max="100" step="1"
                 value="{{ reg.result.points if reg.result and reg.result.points is not none else '' }}">
+              <span class="muted small">%</span>
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
