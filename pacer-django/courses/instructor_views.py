@@ -468,7 +468,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -801,17 +801,32 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        errors = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
+            percentage: float | None = None
+            percentage_valid = True
+            if percentage_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    pct_value = float(percentage_str)
+                    # Validate range 0-100
+                    if pct_value < 0 or pct_value > 100:
+                        errors.append(
+                            f"Score for {reg.user.get_full_name() or reg.user.username} "
+                            f"is outside valid range (0-100): {pct_value}. "
+                            "The score remains unchanged."
+                        )
+                        percentage_valid = False
+                    else:
+                        percentage = pct_value
+            elif not percentage_str:
+                # Empty string means no value was entered - preserve existing or set None
+                pass  # percentage stays None which is correct for clearing the field
 
             passed: bool | None = None
             if passed_str == "true":
@@ -819,14 +834,43 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            # Build defaults dict, skipping percentage if it's invalid
+            defaults = {
+                "attended": attended,
+                "passed": passed,
+                "notes": notes,
+                "recorded_by": request.user,
+            }
+            # Only include percentage if we have a valid value OR the field was intentionally cleared
+            if not percentage_valid:
+                # Score is invalid - don't update the percentage at all
+                pass
+            else:
+                defaults["percentage"] = percentage
+
             TestResult.objects.update_or_create(
                 test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "points": points,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
+                defaults=defaults,
+            )
+
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+            # Re-render form with existing data so unchanged scores persist
+            registrations = (
+                TestRegistration.objects.filter(test_date=test_date)
+                .select_related("user", "test", "result")
+                .order_by("user__last_name", "user__first_name", "user__username")
+            )
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
                 },
             )
 
