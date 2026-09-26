@@ -484,6 +484,11 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Build next-test summary for this run
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    tests_by_number = {t.running_number: (t.id, t.title) for t in tests}
+    next_test_summary = calc.get_next_test_summary(participants, tests_by_number)
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run.id}_overview.csv"
@@ -494,15 +499,17 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
+            "Course Runs",
             "Units Completed",
             "Units Due",
             "Units %",
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -511,6 +518,7 @@ def course_run_overview(
                 p.display_name,
                 p.username,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
@@ -518,8 +526,10 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures if p.open_failures else "—",
+                (str(p.days_since_last_attended) if 
+                 p.days_since_last_attended is not None else "—"),
+                "✓" if p.has_future_registration else "",
                 p.status.label,
             ])
 
@@ -540,6 +550,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
