@@ -58,10 +58,8 @@
                         <span th:unless="${td.registrationDeadline != null}" class="muted">–</span>
                     </td>
                     <td>
-                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
+                        <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/record-results(slug=${course.slug},id=${run.id},testDateId=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Results</a>
-                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>
                 </tr>
             </tbody>

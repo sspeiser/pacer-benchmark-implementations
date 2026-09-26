@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Edit Course Run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1>Edit course run – <span th:text="${run.title}">Run</span></h1>
+
+        <form method="post" th:action="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}" class="card mb">
+
+            <!-- Error message -->
+            <div th:if="${errorMessage != null}" style="background:#fdedec; border-left:4px solid #c62828; color:#721c24; padding:0.5rem 1rem; margin-bottom:1rem;">
+                <span th:text="${errorMessage}"></span>
+            </div>
+
+            <!-- Title -->
+            <div class="form-group">
+                <label for="title">Title</label>
+                <input type="text" id="title" name="title" th:value="${run.title}" required />
+            </div>
+
+            <!-- Semester -->
+            <div class="form-group">
+                <label for="semester">Semester</label>
+                <input type="text" id="semester" name="semester" th:value="${run.semester}" 
+                       placeholder="2026-WS or 2026-SS" />
+                <span class="small muted">Format: YYYY-SS or YYYY-WS (required unless Status is Demo)</span>
+            </div>
+
+            <!-- Study Program -->
+            <div class="form-group">
+                <label for="study_program">Study program</label>
+                <select id="study_program" name="study_program">
+                    <option value="">— Select —</option>
+                    <option th:each="sp : ${studyPrograms}" th:value="${sp}" th:text="${sp}"
+                            th:selected="${run.studyProgram != null && run.studyProgram.equals(sp)}"></option>
+                </select>
+            </div>
+
+            <!-- Course Level -->
+            <div class="form-group">
+                <label for="course_level">Course level</label>
+                <select id="course_level" name="course_level">
+                    <option value="">— Select —</option>
+                    <option th:each="cl : ${courseLevels}" th:value="${cl}" th:text="${cl}"
+                            th:selected="${run.courseLevel != null && run.courseLevel.equals(cl)}"></option>
+                </select>
+            </div>
+
+            <!-- Instructor -->
+            <div class="form-group">
+                <label for="instructor">Instructor</label>
+                <select id="instructor" name="instructor">
+                    <option value="">— Select —</option>
+                    <option th:each="candidate : ${instructorCandidates}" 
+                            th:value="${candidate.username}" 
+                            th:text="${candidate.username}"
+                            th:selected="${run.instructor != null && run.instructor.username.equals(candidate.username)}"></option>
+                </select>
+            </div>
+
+            <!-- Status -->
+            <div class="form-group">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option th:each="st : ${statuses}" th:value="${st}" th:text="${#strings.capitalize(st)}"
+                            th:selected="${run.status != null && run.status.equals(st)}"></option>
+                </select>
+            </div>
+
+            <!-- Start date -->
+            <div class="form-group">
+                <label for="start_date">Start date</label>
+                <input type="date" id="start_date" name="start_date" th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}" />
+            </div>
+
+            <!-- End date -->
+            <div class="form-group">
+                <label for="end_date">End date</label>
+                <input type="date" id="end_date" name="end_date" th:value="${#temporals.format(run.endDate, 'yyyy-MM-dd')}" />
+            </div>
+
+            <!-- Weeks -->
+            <div class="form-group">
+                <label for="weeks">Weeks</label>
+                <input type="number" id="weeks" name="weeks" min="1" max="52" th:value="${run.weeks}" />
+            </div>
+
+            <!-- Excluded weeks -->
+            <div class="form-group">
+                <label for="excluded_weeks">Excluded weeks (JSON)</label>
+                <input type="text" id="excluded_weeks" name="excluded_weeks" th:value="${run.excludedWeeks}" />
+                <span class="small muted">e.g. "[2, 5]" to mark weeks 2 and 5 as excluded</span>
+            </div>
+
+            <!-- Test date count -->
+            <div class="form-group">
+                <label for="test_date_count">Test date count</label>
+                <input type="number" id="test_date_count" name="test_date_count" min="0" max="20" th:value="${run.testDateCount}" />
+            </div>
+
+            <!-- Submit -->
+            <div class="form-group">
+                <button type="submit" class="btn-primary">Save Changes</button>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn-secondary">Cancel</a>
+            </div>
+
+        </form>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

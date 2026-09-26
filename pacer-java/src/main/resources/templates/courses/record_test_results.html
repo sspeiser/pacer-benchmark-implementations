@@ -11,19 +11,17 @@
         <div class="flex flex-between mb">
             <h1>Test Results – <span th:text="${#temporals.format(testDate.scheduledAt, 'dd.MM.yyyy HH:mm')}">Date</span></h1>
             <div>
-                <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${testDate.id})}"
-                   class="btn">Export CSV</a>
-                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${testDate.courseRun.id})}"
-                   class="btn">← Back</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}(slug=${course.slug},id=${testDate.courseRun.id})}"
+                   class="btn">← Back to Run</a>
             </div>
         </div>
 
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
-              th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
+              th:action="@{/courses/{slug}/instructor/courseruns/{id}/record-results(slug=${course.slug},id=${testDate.courseRun.id})}"
               method="post">
-            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <input type="hidden" name="testDateId" th:value="${testDate.id}"/>
 
             <table>
                 <thead>
