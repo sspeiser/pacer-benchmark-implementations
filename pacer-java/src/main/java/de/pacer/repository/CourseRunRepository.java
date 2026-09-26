@@ -17,4 +17,29 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // course is otherwise LAZY and its session closes with findById.
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course WHERE r.id = :id")
     Optional<CourseRun> findWithCourseById(@Param("id") Long id);
+
+    // Find all runs for a course - sorted in Java
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
+           "WHERE r.course = :course")
+    List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
+
+    // Find runs filtered by status - sorted in Java
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
+           "WHERE r.course = :course AND LOWER(r.status) = LOWER(:status)")
+    List<CourseRun> findByCourseAndStatus(@Param("course") Course course, 
+                                          @Param("status") String status);
+
+    // Find runs for a course with assigned instructor - sorted in Java
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
+           "WHERE r.course = :course AND r.instructor.id = :instructorId")
+    List<CourseRun> findByCourseAndInstructor(@Param("course") Course course, 
+                                              @Param("instructorId") Long instructorId);
+
+    // Find runs for a course with assigned instructor and status filter - sorted in Java
+    @Query("SELECT DISTINCT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
+           "WHERE r.course = :course AND r.instructor.id = :instructorId AND LOWER(r.status) = LOWER(:status)")
+    List<CourseRun> findByCourseAndInstructorAndStatus(
+            @Param("course") Course course, 
+            @Param("instructorId") Long instructorId,
+            @Param("status") String status);
 }
