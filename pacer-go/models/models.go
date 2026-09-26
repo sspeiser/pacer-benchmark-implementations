@@ -145,12 +145,45 @@ type CourseRun struct {
 	ID             int64
 	CourseID       int64
 	Title          string
+	Semester       *string // nullable, e.g. "2026-WS"
+	StudyProgram   *string // nullable, e.g. "BIF", "BWI"
+	CourseLevel    *string // nullable, e.g. "PRO-1", "PRO-2"
+	InstructorID   *int64  // nullable, FK to users
+	Status         string  // "active", "completed", "demo"
 	StartDate      string // stored as TEXT (YYYY-MM-DD)
 	EndDate        string
 	Weeks          int
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+}
+
+// SemesterDisplay returns the semester for display, or nil if unset.
+func (cr *CourseRun) SemesterDisplay() *string { return cr.Semester }
+
+// StudyProgramDisplay returns the study program for display, or nil if unset.
+func (cr *CourseRun) StudyProgramDisplay() *string { return cr.StudyProgram }
+
+// CourseLevelDisplay returns the course level for display, or nil if unset.
+func (cr *CourseRun) CourseLevelDisplay() *string { return cr.CourseLevel }
+
+// StatusLabel returns the human-readable label for the status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "active":
+		return "Active"
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return cr.Status
+	}
+}
+
+// MissingIndicator returns true if any of instructor, study program, or course level is unset.
+func (cr *CourseRun) NeedsReview() bool {
+	return cr.InstructorID == nil || cr.StudyProgram == nil || cr.CourseLevel == nil
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

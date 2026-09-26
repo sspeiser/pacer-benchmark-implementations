@@ -89,6 +89,11 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CreateCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunForm(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.EditCourseRunPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates/", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -289,6 +294,16 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return (a * 100) / b
 		},
+		"runStatusClass": func(status string) string {
+			switch status {
+			case "active":
+				return "status-green"
+			case "completed":
+				return "status-completed"
+			default:
+				return "status-grey"
+			}
+		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
 		"isNil":      func(v interface{}) bool { return v == nil },
@@ -299,6 +314,12 @@ func parseTemplates() (*template.Template, error) {
 			return *b
 		},
 		"derefIntPtr": func(i *int) int {
+			if i == nil {
+				return 0
+			}
+			return *i
+		},
+		"derefInt64Ptr": func(i *int64) int64 {
 			if i == nil {
 				return 0
 			}

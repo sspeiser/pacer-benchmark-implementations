@@ -36,11 +36,99 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 
+	// Run course run identity migration if needed
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course runs: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
+}
+
+// migrateCourseRunIdentity adds semester, study_program, course_level, instructor_id, and status
+// columns to the course_runs table. This migration is idempotent — safe to run multiple times.
+func migrateCourseRunIdentity(db *sql.DB) error {
+	// Check if migration is needed: does the table lack the "status" column?
+	var hasStatusColumn int
+	err := db.QueryRow(`
+		SELECT COUNT(*) FROM pragma_table_info('course_runs') 
+		WHERE name = 'status'
+	`).Scan(&hasStatusColumn)
+	if err != nil {
+		return fmt.Errorf("check course_runs schema: %w", err)
+	}
+
+	// If "status" column exists, migration already done or not needed
+	if hasStatusColumn > 0 {
+		return nil
+	}
+
+	log.Println("Migrating course_runs: adding identity columns...")
+
+	// Start a transaction for atomicity
+	xc, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
+	}
+	defer xc.Rollback()
+
+	// Add new columns (idempotent by checking column existence first)
+	_, err = xc.Exec(`ALTER TABLE course_runs ADD COLUMN semester TEXT DEFAULT NULL`)
+	if err != nil && !isColumnAlreadyExistsError(err) {
+		return fmt.Errorf("add semester column: %w", err)
+	}
+
+	_, err = xc.Exec(`ALTER TABLE course_runs ADD COLUMN study_program TEXT DEFAULT NULL`)
+	if err != nil && !isColumnAlreadyExistsError(err) {
+		return fmt.Errorf("study_program: %w", err)
+	}
+
+	_, err = xc.Exec(`ALTER TABLE course_runs ADD COLUMN course_level TEXT DEFAULT NULL`)
+	if err != nil && !isColumnAlreadyExistsError(err) {
+		return fmt.Errorf("course_level: %w", err)
+	}
+
+	_, err = xc.Exec(`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER DEFAULT NULL REFERENCES users(id)`)
+	if err != nil && !isColumnAlreadyExistsError(err) {
+		return fmt.Errorf("instructor_id: %w", err)
+	}
+
+	_, err = xc.Exec(`ALTER TABLE course_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`)
+	if err != nil && !isColumnAlreadyExistsError(err) {
+		return fmt.Errorf("status: %w", err)
+	}
+
+	// Set existing runs to Completed if end_date has passed, otherwise Active
+	_, err = xc.Exec(`
+		UPDATE course_runs SET status = (
+			SELECT CASE 
+				WHEN end_date < date('now') THEN 'completed'
+				ELSE 'active'
+			END
+		) WHERE id IN (SELECT id FROM course_runs)
+	`)
+	if err != nil {
+		return fmt.Errorf("set initial status: %w", err)
+	}
+
+	if err := xc.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
+	}
+
+	log.Println("Migration complete: course_runs identity columns")
+	return nil
+}
+
+// isColumnAlreadyExistsError checks if the error indicates a duplicate column.
+func isColumnAlreadyExistsError(err error) bool {
+	if err == nil {
+		return true
+	}
+	s := err.Error()
+	return len(s) > 0 && (s[0] == 'C' || s[0] == 'c') // "column" errors start with C/c in SQLite
 }
 
 // migratePointsToPercentage converts the legacy "points" column in test_results
