@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Edit Course Run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <h1>Edit Course Run – <span th:text="${run.title}">Run</span></h1>
+
+        <form method="post" th:action="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}" class="card container-md">
+            <div class="field">
+                <label for="title">Title *</label>
+                <input type="text" id="title" name="title" required
+                       th:value="${run.title}" placeholder="E.g., Spring Sprint 2024-SS"/>
+            </div>
+
+            <div class="grid grid-2">
+                <div class="field">
+                    <label for="startDate">Start Date *</label>
+                    <input type="date" id="startDate" name="startDate" required
+                           th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}"/>
+                </div>
+                <div class="field">
+                    <label for="endDate">End Date *</label>
+                    <input type="date" id="endDate" name="endDate" required
+                           th:value="${#temporals.format(run.endDate, 'yyyy-MM-dd')}"/>
+                </div>
+            </div>
+
+            <!-- Identity fields -->
+            <h3 style="margin-top: 1.5rem;">Identity</h3>
+
+            <div class="field">
+                <label for="semester">Semester (optional)</label>
+                <input type="text" id="semester" name="semester" th:value="${run.semester}"
+                       placeholder="E.g., 2024-SS or 2024-WS"/>
+                <small class="muted">Format: YYYY-(SS|WS). Skipped when Status is Demo.</small>
+            </div>
+
+            <div class="field">
+                <label for="study_program">Study Program (optional)</label>
+                <input type="text" id="study_program" name="study_program" th:value="${run.studyProgram}"
+                       placeholder="E.g., Computer Science, Mathematics"/>
+            </div>
+
+            <div class="grid grid-2">
+                <div class="field">
+                    <label for="course_level">Course Level (optional)</label>
+                    <input type="text" id="course_level" name="course_level" th:value="${run.courseLevel}"
+                           placeholder="E.g., Beginner, Intermediate"/>
+                </div>
+                <div class="field">
+                    <label for="assigned_instructor">Assigned Instructor (optional)</label>
+                    <select id="assigned_instructor" name="assigned_instructor">
+                        <option value="">— None —</option>
+                        <option th:each="inst : ${instructors}"
+                                th:value="${inst.displayName}" th:text="${inst.displayName}"
+                                th:selected="${run.assignedInstructor != null && run.assignedInstructor == inst.displayName}"></option>
+                        <option th:if="${run.assignedInstructor != null}"
+                                th:value="${run.assignedInstructor}" th:text="'(custom): ' + ${run.assignedInstructor}"
+                                th:selected="${instructors.stream().noneMatch(i -> i.displayName.equals(run.assignedInstructor))}"></option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="status">Status *</label>
+                <select id="status" name="status" required>
+                    <option value="active" th:selected="${'active'.equals(run.status)}">Active</option>
+                    <option value="completed" th:selected="${'completed'.equals(run.status)}">Completed</option>
+                    <option value="demo" th:selected="${'demo'.equals(run.status)}">Demo</option>
+                </select>
+            </div>
+
+            <!-- Needs review warning -->
+            <p th:if="${run.needsReview()}" style="color: var(--warning); font-weight: bold; margin-top: 0.5rem;">
+                ⚠ This run needs review — one or more identity fields are empty.
+            </p>
+
+            <div class="flex flex-between mt">
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}"
+                   class="btn-secondary">Cancel</a>
+                <button type="submit" class="btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

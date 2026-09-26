@@ -10,29 +10,76 @@
         <div th:replace="~{base :: flash}"></div>
         <h1>Course Runs – <span th:text="${course.title}">Course</span></h1>
 
+        <!-- Toolbar: Sorting & Filtering -->
+        <div class="toolbar mb">
+            <form method="get" th:action="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="flex flex-gap">
+                <label>
+                    Sort by:
+                    <select name="sort" onchange="this.form.submit()">
+                        <option value="" th:selected="${currentSort == null || currentSort == 'semester'}">Semester (desc)</option>
+                        <option th:each="s : ${#strings.list('startDate,title,studyProgram,courseLevel,instructor,status')}"
+                                th:value="${s}" th:text="${#strings.capitalize(s)}"
+                                th:selected="${s == currentSort}">Status</option>
+                    </select>
+                </label>
+                <label>
+                    Filter status:
+                    <select name="statusFilter" onchange="this.form.submit()">
+                        <option value="" th:selected="${currentStatusFilter == null || currentStatusFilter == ''}">All</option>
+                        <option value="active" th:selected="${'active' == currentStatusFilter}">Active</option>
+                        <option value="completed" th:selected="${'completed' == currentStatusFilter}">Completed</option>
+                        <option value="demo" th:selected="${'demo' == currentStatusFilter}">Demo</option>
+                    </select>
+                </label>
+            </form>
+        </div>
+
         <div th:if="${runs.isEmpty()}" class="card muted">No course runs configured.</div>
 
         <div th:each="run : ${runs}" class="card mb">
-            <div class="flex flex-between mb">
-                <strong th:text="${run.title}">Run</strong>
-                <span class="muted small">
-                    <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
-                    <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
+            <!-- Title row with status badge and needs-review indicator -->
+            <div class="flex flex-between mb align-center">
+                <strong>
+                    <span th:text="${run.title}">Run</span>
+                    <span th:if="${run.needsReview()}" class="needs-review-badge" style="color: var(--warning); font-weight: bold; margin-left: 0.5rem;">Needs review</span>
+                </strong>
+                <span>
+                    <!-- Status badge -->
+                    <span class="badge" th:classappend="${run.status == 'active'} ? 'badge-active' : (${run.status == 'completed'} ? 'badge-completed' : 'badge-demo')"
+                          th:text="${#strings.toUpperCase(run.status != null ? run.status : 'ACTIVE')}">STATUS</span>
+                    <span class="muted small" style="margin-left: 0.5rem;">
+                        <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> -
+                        <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
+                    </span>
                 </span>
             </div>
-            <p>
-                <span th:if="${run.enrollmentOpen}" class="status status-green">Open</span>
-                <span th:unless="${run.enrollmentOpen}" class="status status-grey">Closed</span>
-                <span class="small muted" th:text="${enrollmentCounts[run.id] ?: 0} + ' participants'"></span>
-            </p>
 
-            <div class="flex mb" style="gap:0.5rem;">
-                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
-                   class="btn-primary">View Schedule</a>
-                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates/(slug=${course.slug},id=${run.id})}"
-                   class="btn-secondary">Create test dates</a>
+            <!-- Identity fields summary -->
+            <div class="flex flex-gap small muted mb" style="gap: 2rem;">
+                <span th:if="${run.semester != null}" th:text="'Semester: ' + ${run.semester}"></span>
+                <span th:if="${run.studyProgram != null}" th:text="'Study Program: ' + ${run.studyProgram}"></span>
+                <span th:if="${run.courseLevel != null}" th:text="'Course Level: ' + ${run.courseLevel}"></span>
+                <span th:if="${run.assignedInstructor != null}" th:text="'Instructor: ' + ${run.assignedInstructor}"></span>
             </div>
 
+            <!-- Enrollment status -->
+            <p>
+                <span th:if="${run.enrollmentOpen}" style="color: var(--success);">Enrollment Open</span>
+                <span th:unless="${run.enrollmentOpen}" style="color: var(--danger);">Enrollment Closed</span>
+                <span class="small muted" th:text="'– ' + ${enrollmentCounts[run.id] ?: 0} + ' participants'"></span>
+            </p>
+
+            <!-- Action buttons -->
+            <div class="flex mb" style="gap: 0.5rem;">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
+                   class="btn-primary">View Schedule</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+                   class="btn-secondary">Create test dates</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}"
+                   class="btn-secondary">Edit run</a>
+            </div>
+
+            <!-- Test dates table -->
             <table th:if="${not #lists.isEmpty(testDatesByCourseRunId[run.id])}">
                 <thead>
                     <tr>
@@ -62,6 +109,10 @@
             </table>
             <p th:if="${#lists.isEmpty(testDatesByCourseRunId[run.id])}" class="muted small">No test dates scheduled for this run.</p>
         </div>
+
+        <!-- Create new run button at bottom -->
+        <a th:href="@{/courses/{slug}/instructor/courseruns/new(slug=${course.slug})}"
+           class="btn-primary mt" style="display: inline-block; margin-top: 1rem;">Create course run</a>
     </main>
 </div>
 
@@ -69,3 +120,4 @@
 <script th:replace="~{base :: sidebar-script}"></script>
 </body>
 </html>
+

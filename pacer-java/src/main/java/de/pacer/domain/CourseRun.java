@@ -37,6 +37,22 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // === Identity attributes ===
+    @Column
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @Column(name = "assigned_instructor")
+    private String assignedInstructor;
+
+    @Column(nullable = false)
+    private String status = "active";
+
     public CourseRun() {}
 
     public Long getId() { return id; }
@@ -65,4 +81,30 @@ public class CourseRun {
 
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
     public void setEnrollmentOpen(boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    // Identity getters/setters
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public String getAssignedInstructor() { return assignedInstructor; }
+    public void setAssignedInstructor(String assignedInstructor) { this.assignedInstructor = assignedInstructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    /**
+     * Returns true if any of the four identity fields is null or blank.
+     */
+    public boolean needsReview() {
+        return (semester == null || semester.isBlank()) ||
+               (studyProgram == null || studyProgram.isBlank()) ||
+               (courseLevel == null || courseLevel.isBlank()) ||
+               (assignedInstructor == null || assignedInstructor.isBlank());
+    }
 }
