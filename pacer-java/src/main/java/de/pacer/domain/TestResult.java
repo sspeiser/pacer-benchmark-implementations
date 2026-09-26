@@ -18,8 +18,12 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    /**
+     * Test score as a percentage value (0-100). May be fractional.
+     * Stored directly as percentage after migration from raw points.
+     */
+    @Column(name = "points", columnDefinition = "DOUBLE")
+    private Double points;
 
     @Column
     private Boolean passed;
@@ -45,8 +49,8 @@ public class TestResult {
     public boolean isAttended() { return attended; }
     public void setAttended(boolean attended) { this.attended = attended; }
 
-    public Integer getPoints() { return points; }
-    public void setPoints(Integer points) { this.points = points; }
+    public Double getPoints() { return points; }
+    public void setPoints(Double points) { this.points = points; }
 
     public Boolean getPassed() { return passed; }
     public void setPassed(Boolean passed) { this.passed = passed; }

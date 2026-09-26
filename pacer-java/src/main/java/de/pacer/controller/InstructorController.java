@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.PrintWriter;
+import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -459,19 +460,48 @@ public class InstructorController {
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
 
+        // Fetch results for each registration
+        Map<Long, TestResult> resultByRegistrationId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
+        }
+
         response.setContentType("text/csv");
         String filename = "testdate_" + id + "_registrations.csv";
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
         PrintWriter writer = response.getWriter();
-        writer.println("Name,Email,Test,Registered At");
+        writer.println("Name,Email,Test,Registered At,Attended,Score (%),Passed,Notes");
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+        NumberFormat nf = NumberFormat.getNumberInstance(Locale.US);
+        nf.setMinimumFractionDigits(0);
+        nf.setMaximumFractionDigits(2);
         for (TestRegistration reg : registrations) {
-            writer.printf("%s,%s,%s,%s%n",
+            TestResult result = resultByRegistrationId.get(reg.getId());
+            boolean attended = result != null && result.isAttended();
+            String scoreStr = result != null && result.getPoints() != null
+                    ? nf.format(result.getPoints()) : "";
+            String passedStr = result == null || result.getPassed() == null
+                    ? ""
+                    : (result.getPassed() ? "true" : "false");
+            String notes = result != null && result.getNotes() != null
+                    ? escapeCsv(result.getNotes())
+                    : "";
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
                     reg.getUser().getDisplayName(),
                     reg.getUser().getEmail(),
                     reg.getTest().getTitle(),
-                    reg.getRegisteredAt().format(fmt));
+                    reg.getRegisteredAt().format(fmt),
+                    attended,
+                    scoreStr,
+                    passedStr,
+                    notes);
         }
+    }
+
+    /** Escape a CSV field by wrapping it in quotes if it contains commas. */
+    private String escapeCsv(String text) {
+        if (text == null || !text.contains(",")) return text != null ? "\"" + text + "\"" : "";
+        return "\"" + text.replace("\"", "\"\"") + "\"";
     }
 
     // =========================================================================
@@ -538,8 +568,21 @@ public class InstructorController {
             String pointsStr = params.get(prefix + "points");
             if (pointsStr != null && !pointsStr.isBlank()) {
                 try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                    double percentage = Double.parseDouble(pointsStr.trim());
+                    // Validate percentage is in 0-100 range
+                    if (percentage < 0 || percentage > 100) {
+                        redirectAttributes.addFlashAttribute("errorMessage",
+                                "Score for a registration exceeds the allowed 0–100% range. Please correct and resubmit.");
+                        return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                    }
+                    result.setPoints(percentage);
+                } catch (NumberFormatException e) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "Invalid numeric score entered. Please enter a number between 0 and 100.");
+                    return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+                }
+            } else {
+                result.setPoints(null);
             }
 
             String passedStr = params.get(prefix + "passed");
