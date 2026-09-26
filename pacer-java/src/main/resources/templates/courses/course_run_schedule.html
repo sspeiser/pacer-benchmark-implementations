@@ -15,6 +15,41 @@
 
         <div class="grid grid-2 mb">
             <div class="card">
+                <label>Semester</label>
+                <p>
+                    <span th:if="${run.semester != null and !run.semester.isBlank()}" th:text="${run.semester}">–</span>
+                    <span th:unless="${run.semester != null and !run.semester.isBlank()}" class="needs-review">Needs review</span>
+                </p>
+            </div>
+            <div class="card">
+                <label>Study program</label>
+                <p>
+                    <span th:if="${run.studyProgram != null and !run.studyProgram.isBlank()}" th:text="${run.studyProgram}">–</span>
+                    <span th:unless="${run.studyProgram != null and !run.studyProgram.isBlank()}" class="needs-review">Needs review</span>
+                </p>
+            </div>
+            <div class="card">
+                <label>Course level</label>
+                <p>
+                    <span th:if="${run.courseLevel != null and !run.courseLevel.isBlank()}" th:text="${run.courseLevel}">–</span>
+                    <span th:unless="${run.courseLevel != null and !run.courseLevel.isBlank()}" class="needs-review">Needs review</span>
+                </p>
+            </div>
+            <div class="card">
+                <label>Instructor</label>
+                <p>
+                    <span th:if="${run.instructor != null}" th:text="${run.instructor.username}">–</span>
+                    <span th:unless="${run.instructor != null}" class="needs-review">Needs review</span>
+                </p>
+            </div>
+            <div class="card">
+                <label>Status</label>
+                <p>
+                    <span class="status" th:classappend="${run.statusCssClass()}"
+                          th:text="${run.statusLabel()}">Active</span>
+                </p>
+            </div>
+            <div class="card">
                 <label>Start Date</label>
                 <p th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</p>
             </div>
@@ -33,8 +68,10 @@
         </div>
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+               class="btn btn-primary">Test dates</a>
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
-               class="btn btn-primary">Manage Test Dates</a>
+               class="btn btn-secondary">Manage Test Dates</a>
         </div>
 
         <h2>Test Dates</h2>

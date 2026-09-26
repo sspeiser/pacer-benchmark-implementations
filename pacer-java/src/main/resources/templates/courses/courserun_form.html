@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Course run')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <div class="flex flex-between mb">
+            <h1 th:text="${mode} == 'create' ? 'Create course run' : 'Edit course run'">Create course run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}" class="btn">← Back</a>
+        </div>
+
+        <div class="card container-md">
+            <form th:action="${formAction}" method="post">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+                <div class="field">
+                    <label for="title">Title</label>
+                    <input type="text" id="title" name="title" th:value="${title}"
+                           placeholder="e.g. 2026-WS_BIF_PRO-1" required/>
+                </div>
+
+                <div class="field">
+                    <label for="semester">Semester</label>
+                    <input type="text" id="semester" name="semester" th:value="${semester}"
+                           placeholder="e.g. 2026-WS"/>
+                    <p class="muted small">Format: a four-digit year, a hyphen, then SS (summer) or WS (winter) — e.g. <code>2026-WS</code> or <code>2026-SS</code>. Not required for Demo runs.</p>
+                </div>
+
+                <div class="field">
+                    <label for="study-program">Study program</label>
+                    <select id="study-program" name="study_program">
+                        <option value="">(not set)</option>
+                        <option th:each="sp : ${studyProgramOptions}"
+                                th:value="${sp}" th:text="${sp}"
+                                th:selected="${sp == studyProgram}">BIF</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="course-level">Course level</label>
+                    <select id="course-level" name="course_level">
+                        <option value="">(not set)</option>
+                        <option th:each="cl : ${courseLevelOptions}"
+                                th:value="${cl}" th:text="${cl}"
+                                th:selected="${cl == courseLevel}">PRO-1</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="instructor">Instructor</label>
+                    <select id="instructor" name="instructor">
+                        <option value="">(not set)</option>
+                        <option th:each="user : ${instructorCandidates}"
+                                th:value="${user.username}" th:text="${user.username}"
+                                th:selected="${user.username == instructor}"></option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="status">Status</label>
+                    <select id="status" name="status">
+                        <option value="active" th:selected="${status == 'active'}">Active</option>
+                        <option value="completed" th:selected="${status == 'completed'}">Completed</option>
+                        <option value="demo" th:selected="${status == 'demo'}">Demo</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="start-date">Start date</label>
+                    <input type="date" id="start-date" name="start_date" th:value="${startDate}" required/>
+                </div>
+
+                <div class="field">
+                    <label for="end-date">End date</label>
+                    <input type="date" id="end-date" name="end_date" th:value="${endDate}" required/>
+                </div>
+
+                <div class="field">
+                    <label for="weeks">Weeks</label>
+                    <input type="number" id="weeks" name="weeks" th:value="${weeks}" min="1" max="104"/>
+                </div>
+
+                <div class="field">
+                    <label for="excluded-weeks">Excluded weeks</label>
+                    <input type="text" id="excluded-weeks" name="excluded_weeks" th:value="${excludedWeeks}"
+                           placeholder="Week numbers to omit from scheduling, e.g. 2, 5 (empty for none)"/>
+                </div>
+
+                <div class="field">
+                    <label for="test-date-count">Test date count</label>
+                    <input type="number" id="test-date-count" name="test_date_count"
+                           th:value="${testDateCount}" min="1" max="104"/>
+                </div>
+
+                <button type="submit" class="btn btn-primary"
+                        th:text="${mode} == 'create' ? 'Create course run' : 'Save changes'">Create course run</button>
+            </form>
+        </div>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

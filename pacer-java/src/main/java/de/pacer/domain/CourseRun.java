@@ -37,7 +37,59 @@ public class CourseRun {
     @Column(name = "enrollment_open")
     private boolean enrollmentOpen = true;
 
+    // Identity attributes: may be unset on runs created before the attribute
+    // existed; the list surfaces them as "Needs review" in that case.
+    @Column(name = "semester")
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    // "active" | "completed" | "demo" (lowercase in storage; displayed capitalized)
+    @Column(nullable = false)
+    private String status = "active";
+
     public CourseRun() {}
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    /** Display label for the stored status. */
+    public String statusLabel() {
+        return switch (status == null ? "" : status) {
+            case "completed" -> "Completed";
+            case "demo" -> "Demo";
+            default -> "Active";
+        };
+    }
+
+    /** Existing CSS class for the status badge. */
+    public String statusCssClass() {
+        return switch (status == null ? "" : status) {
+            case "completed" -> "status-grey";
+            case "demo" -> "status-yellow";
+            default -> "status-green";
+        };
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
