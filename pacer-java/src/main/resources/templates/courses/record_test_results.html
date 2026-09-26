@@ -47,6 +47,13 @@
                                    th:name="|reg_${reg.id}_attended|"
                                    th:checked="${results[reg.id] != null and results[reg.id].attended}"
                                    style="width: auto;"/>
+                            <span th:if="${results[reg.id] != null and not results[reg.id].attended
+                                          and results[reg.id].passed != null}"
+                                  class="muted small needs-review"
+                                  style="display:block; margin-top:0.25rem;"
+                                  title="A pass/fail result is stored but the student is marked as absent — attendance is authoritative, so this test is reported as not taken.">
+                                Result recorded without attendance — review needed
+                            </span>
                         </td>
                         <td style="width: 80px;">
                             <input type="number"

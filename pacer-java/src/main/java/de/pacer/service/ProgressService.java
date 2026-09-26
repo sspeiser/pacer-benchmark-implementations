@@ -243,7 +243,12 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+        // Attendance is authoritative: a recorded absence means the test was not taken,
+        // even if a stray pass/fail value is stored against it (a data-quality
+        // situation, never a pass or a failure). Such a test is overdue only by
+        // date, exactly like a test the student never registered for.
+        boolean taken = registration != null && (result == null || result.isAttended());
+        if (!taken) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
@@ -251,6 +256,9 @@ public class ProgressService {
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         }
+        // Registered or attended, but no pass-or-fail recorded: awaiting a grade.
+        // A score without a pass/fail decision is still awaiting a grade, never
+        // failed and never overdue.
         return TestStatus.REGISTERED;
     }
 
@@ -427,6 +435,7 @@ public class ProgressService {
             boolean failed = false;
             TestResult passedResult = null;
             TestResult failedResult = null;
+            TestResult anyResult = null;
             TestRegistration noResult = null;
             for (TestRegistration reg : regs) {
                 TestResult r = testResultRepository.findByTestRegistration(reg).orElse(null);
@@ -434,10 +443,14 @@ public class ProgressService {
                     if (noResult == null) noResult = reg;
                     continue;
                 }
-                if (Boolean.TRUE.equals(r.getPassed())) {
+                if (anyResult == null) anyResult = r;
+                // A result only counts as a pass or a failure if the student
+                // attended: absence is authoritative, so a stray pass/fail value
+                // recorded against an absence contributes nothing to the counts.
+                if (Boolean.TRUE.equals(r.getPassed()) && r.isAttended()) {
                     passed = true;
                     if (passedResult == null) passedResult = r;
-                } else if (Boolean.FALSE.equals(r.getPassed())) {
+                } else if (Boolean.FALSE.equals(r.getPassed()) && r.isAttended()) {
                     failed = true;
                     if (failedResult == null) failedResult = r;
                 }
@@ -445,8 +458,11 @@ public class ProgressService {
             // Prefer the registration without a result (used for the unregister
             // action); fall back to the first one otherwise.
             TestRegistration any = noResult != null ? noResult : regs.get(0);
+            // Expose any recorded result when none resolved to a pass/fail —
+            // an attendance record (or a score without a decision) is still
+            // information about this test, not nothing.
             TestResult result = passed && passedResult != null ? passedResult
-                    : (failed && failedResult != null ? failedResult : null);
+                    : (failed && failedResult != null ? failedResult : anyResult);
             aggregates.add(new TestAggregate(test, true, passed, failed, any, result));
         }
         return aggregates;
