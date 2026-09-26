@@ -461,7 +461,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.points
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -790,6 +790,50 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        # Validate that all points values are within 0-100 range
+        for reg in registrations:
+            prefix = f"reg_{reg.id}"
+            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            if points_str:
+                try:
+                    points_val = float(points_str)
+                    if points_val < 0 or points_val > 100:
+                        user_name = reg.user.get_full_name() or reg.user.username
+                        messages.error(
+                            request,
+                            f"Score for {user_name} "
+                            f"must be between 0 and 100 (got {points_val}). Please correct."
+                        )
+                        return render(
+                            request,
+                            "courses/instructor/record_test_results.html",
+                            {
+                                "course": course,
+                                "ctx": ctx,
+                                "active_tab": "manage_course_runs",
+                                "test_date": test_date,
+                                "registrations": registrations,
+                            },
+                        )
+                except ValueError:
+                    user_name = reg.user.get_full_name() or reg.user.username
+                    messages.error(
+                        request,
+                        f"Score for {user_name} "
+                        f"must be a valid number (got '{points_str}'). Please correct."
+                    )
+                    return render(
+                        request,
+                        "courses/instructor/record_test_results.html",
+                        {
+                            "course": course,
+                            "ctx": ctx,
+                            "active_tab": "manage_course_runs",
+                            "test_date": test_date,
+                            "registrations": registrations,
+                        },
+                    )
+
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
@@ -800,7 +844,8 @@ def record_test_results(
             points = None
             if points_str:
                 with contextlib.suppress(ValueError):
-                    points = int(points_str)
+                    # Accept float input but store as int (rounded)
+                    points = round(float(points_str))
 
             passed = None
             if passed_str == "true":
