@@ -7,7 +7,46 @@
     <form method="post">
         {% csrf_token %}
         <table>
-            {{ form.as_table }}
+            <tr>
+                <td><label for="{{ form.first_date.id_for_label }}">First date</label></td>
+                <td>{{ form.first_date }}</td>
+                <td>{% if form.first_date.errors %}<ul class="errorlist">{% for error in form.first_date.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}</td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.first_time.id_for_label }}">First time</label></td>
+                <td>{{ form.first_time }}</td>
+                <td>{% if form.first_time.errors %}<ul class="errorlist">{% for error in form.first_time.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}</td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.interval.id_for_label }}">Interval — weeks between generated test dates</label></td>
+                <td>{{ form.interval }}</td>
+                <td>{% if form.interval.errors %}<ul class="errorlist">{% for error in form.interval.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}</td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.number_of_tests.id_for_label }}">Number of test dates to generate</label></td>
+                <td>{{ form.number_of_tests }}</td>
+                <td>{% if form.number_of_tests.errors %}<ul class="errorlist">{% for error in form.number_of_tests.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}</td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.skip_date_1.id_for_label }}">Optional: First skip date</label></td>
+                <td>{{ form.skip_date_1 }}</td>
+                <td></td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.skip_date_2.id_for_label }}">Optional: Second skip date</label></td>
+                <td>{{ form.skip_date_2 }}</td>
+                <td></td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.skip_date_3.id_for_label }}">Optional: Third skip date</label></td>
+                <td>{{ form.skip_date_3 }}</td>
+                <td></td>
+            </tr>
+            <tr>
+                <td><label for="{{ form.remove_existing_test_dates.id_for_label }}">Remove existing test dates without registrations</label></td>
+                <td>{{ form.remove_existing_test_dates }}</td>
+                <td></td>
+            </tr>
         </table>
         <button type="submit" class="btn btn-primary">Save Test Dates</button>
     </form>
