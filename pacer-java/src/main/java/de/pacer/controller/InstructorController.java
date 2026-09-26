@@ -88,6 +88,12 @@ public class InstructorController {
         }
     }
 
+    private void requireAccess(CourseContext ctx) {
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -772,7 +778,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
 
         CourseRun run = loadRunForCourse(id, course);
 
@@ -809,6 +815,7 @@ public class InstructorController {
         model.addAttribute("run", run);
         model.addAttribute("enrolled", enrolled);
         model.addAttribute("candidates", candidates);
+        model.addAttribute("canInstruct", ctx.canInstruct());
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -828,7 +835,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments";
+        }
 
         CourseRun run = loadRunForCourse(id, course);
         CourseUser target = courseUserRepository.findById(courseUserId)
@@ -859,7 +870,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments";
+        }
 
         CourseRun run = loadRunForCourse(id, course);
         CourseUser target = courseUserRepository.findById(courseUserId)
@@ -884,7 +899,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireAccess(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments";
+        }
 
         CourseRun run = loadRunForCourse(id, course);
         CourseRun target = courseRunRepository.findWithCourseById(targetRunId)
