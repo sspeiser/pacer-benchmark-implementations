@@ -15,13 +15,14 @@
 </div>
 
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -31,8 +32,9 @@
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -63,8 +65,71 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  <!-- Change test controls - outside of main form to avoid nested forms -->
+  {% for reg in registrations %}
+    <div class="change-test-row mt small">
+      <span>Change {{ reg.user.username }}'s test: </span>
+      <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/change-test" style="display:inline-flex; gap:4px; align-items:center;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="registration_id" value="{{ reg.id }}">
+        {% set participant_default = default_test_map.get(reg.user.id) %}
+        <select name="new_test_id" style="width:160px;">
+          {% for t in course_tests %}
+            <option value="{{ t.id }}" {% if t.id == participant_default %}selected{% endif %}>{{ t.title }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm">Change test</button>
+      </form>
+    </div>
+  {% endfor %}
 {% else %}
-  <div class="alert alert-info">No participants registered for this test date.</div>
+  <div class="alert alert-info">No participants registered for this test date yet.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<!-- Add walk-in form -->
+<div class="add-participant-section mt">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/add-participant" style="display:inline-flex; gap:4px; align-items:center;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <select name="user_id" id="walk-in-user-select">
+      <option value="">— choose participant —</option>
+      {% for cu in course_participants %}
+        <option value="{{ cu.user_id }}" data-default-test="{{ default_test_map.get(cu.user_id, '') }}">
+          {{ cu.user.username }}
+        </option>
+      {% endfor %}
+    </select>
+    <select name="test_id" id="walk-in-test-select">
+      {% for t in course_tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary" autofocus>Add participant</button>
+  </form>
+</div>
+
+<script>
+(function() {
+  // When a participant is selected for walk-in, set the test dropdown to their
+  // next not-yet-passed test if available.
+  var userSelect = document.getElementById('walk-in-user-select');
+  var testSelect = document.getElementById('walk-in-test-select');
+
+  if (userSelect && testSelect) {
+    userSelect.addEventListener('change', function() {
+      var selectedOption = this.options[this.selectedIndex];
+      var defaultTestId = selectedOption.getAttribute('data-default-test');
+      if (defaultTestId) {
+        testSelect.value = defaultTestId;
+      } else {
+        // No next not-yet-passed test: reset to first option
+        testSelect.selectedIndex = 0;
+      }
+    });
+  }
+})();
+</script>
+
 {% endblock %}
