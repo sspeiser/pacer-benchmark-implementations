@@ -188,14 +188,26 @@ class CourseRun(Base):
     excluded_weeks: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON string
     test_date_count: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     enrollment_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Identity attributes (003)
+    semester: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    study_program: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    course_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    instructor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
 
     course: Mapped[Course] = relationship("Course", back_populates="course_runs")
+    instructor: Mapped[User | None] = relationship("User", foreign_keys=[instructor_id])
     enrollments: Mapped[list[CourseRunEnrollment]] = relationship(
         "CourseRunEnrollment", back_populates="course_run", cascade="all, delete-orphan"
     )
     test_dates: Mapped[list[TestDate]] = relationship(
         "TestDate", back_populates="course_run", cascade="all, delete-orphan"
     )
+
+    @property
+    def display_status(self) -> str:
+        """Human-readable status label."""
+        return self.status.capitalize()
 
     def __repr__(self) -> str:
         return f"<CourseRun {self.title}>"
