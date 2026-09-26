@@ -446,7 +446,9 @@ public class InstructorController {
         Map<Long, Long> enrollmentCounts = new HashMap<>();
         for (CourseRun run : runs) {
             testDateCounts.put(run.getId(), (long) testDateRepository.findByCourseRunOrderByScheduledAt(run).size());
-            enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.countByCourseRun(run));
+            // Enrolled count: participants only — staff-role users are never counted.
+            enrollmentCounts.put(run.getId(), courseRunEnrollmentRepository.findByCourseRunWithUser(run).stream()
+                    .filter(e -> !e.getUser().isStaff()).count());
         }
 
         model.addAttribute("ctx", ctx);
@@ -690,11 +692,12 @@ public class InstructorController {
     // Run overview
     // =========================================================================
 
-    /** The roster of a run: the course users of everyone enrolled in it. */
+    /** The roster of a run: the course users of everyone enrolled in it (staff excluded). */
     private List<CourseUser> runRoster(CourseRun run, Course course) {
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
         List<CourseUser> roster = new ArrayList<>();
         for (CourseRunEnrollment e : enrollments) {
+            if (e.getUser().isStaff()) continue;  // staff never appears on a run's overview
             courseUserRepository.findWithUserByUserAndCourse(e.getUser(), course)
                     .ifPresent(roster::add);
         }
@@ -716,7 +719,18 @@ public class InstructorController {
 
         CourseRun run = loadRunForCourse(id, course);
         List<CourseUser> roster = runRoster(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, roster);
+        // A real run's figures must never include results recorded in a Demo run.
+        boolean excludeDemo = !"demo".equals(run.getStatus());
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, roster, excludeDemo);
+
+        // Course-runs count per participant: the number of runs they are enrolled in
+        // (Demo-run enrollments excluded); reads the same from every run's overview.
+        Map<Long, Integer> courseRunCounts = new HashMap<>();
+        for (CourseUser cu : roster) {
+            int runsCount = (int) courseRunEnrollmentRepository.findByUserAndCourseId(cu.getUser(), course.getId()).stream()
+                    .filter(e -> !"demo".equals(e.getCourseRun().getStatus())).count();
+            courseRunCounts.put(cu.getUser().getId(), runsCount);
+        }
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
@@ -738,6 +752,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("courseRunCounts", courseRunCounts);
         model.addAttribute("activePage", "run-overview-" + run.getId());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
@@ -784,11 +799,31 @@ public class InstructorController {
                 .sorted(Comparator.comparing(cu -> cu.getUser().getUsername(), String.CASE_INSENSITIVE_ORDER))
                 .toList();
 
+        // Move-to-another-run destinations per enrolled participant: the course's other
+        // runs they are not already enrolled in. Never the source run, never a held run.
+        List<CourseRun> allRuns = courseRunRepository.findByCourseOrderByStartDate(course);
+        Map<Long, List<CourseRun>> moveOptions = new HashMap<>();
+        for (EnrolledRow row : enrolled) {
+            Long userId = row.enrollment.getUser().getId();
+            if (moveOptions.containsKey(userId)) continue;
+            Set<Long> enrolledRunIds = courseRunEnrollmentRepository
+                    .findByUserAndCourseId(row.enrollment.getUser(), course.getId()).stream()
+                    .map(e -> e.getCourseRun().getId())
+                    .collect(java.util.stream.Collectors.toSet());
+            List<CourseRun> options = allRuns.stream()
+                    .filter(r -> !enrolledRunIds.contains(r.getId()))
+                    .toList();
+            if (!options.isEmpty()) {
+                moveOptions.put(userId, options);
+            }
+        }
+
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("enrolled", enrolled);
         model.addAttribute("candidates", candidates);
+        model.addAttribute("moveOptions", moveOptions);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -848,6 +883,49 @@ public class InstructorController {
                 .ifPresent(courseRunEnrollmentRepository::delete);
         redirectAttributes.addFlashAttribute("successMessage",
                 "Removed " + target.getUser().getUsername() + " from " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments";
+    }
+
+    @PostMapping("/courseruns/{id}/enrollments/{courseUserId}/move")
+    @Transactional
+    public String moveParticipantBetweenRuns(@PathVariable String slug,
+                                             @PathVariable Long id,
+                                             @PathVariable Long courseUserId,
+                                             @RequestParam(name = "target_run_id") Long targetRunId,
+                                             @AuthenticationPrincipal UserDetails principal,
+                                             RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun source = loadRunForCourse(id, course);
+        CourseRun target = courseRunRepository.findWithCourseById(targetRunId)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (target.getId().equals(source.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Target run is the run being moved from.");
+        }
+        CourseUser targetUser = courseUserRepository.findById(courseUserId)
+                .filter(c -> c.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(targetUser.getUser(), target).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Already enrolled in the target run.");
+        }
+
+        // Move: drop the source enrollment and add the target enrollment. Every recorded
+        // test result stays intact — progress is read by test number across all runs.
+        courseRunEnrollmentRepository.findByUserAndCourseRun(targetUser.getUser(), source)
+                .ifPresent(courseRunEnrollmentRepository::delete);
+        long count = courseRunEnrollmentRepository.countByCourseRun(target);
+        CourseRunEnrollment enrollment = new CourseRunEnrollment();
+        enrollment.setUser(targetUser.getUser());
+        enrollment.setCourseRun(target);
+        enrollment.setSequence((int) count + 1);
+        courseRunEnrollmentRepository.save(enrollment);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Moved " + targetUser.getUser().getUsername() + " to " + target.getTitle() + ".");
         return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments";
     }
 

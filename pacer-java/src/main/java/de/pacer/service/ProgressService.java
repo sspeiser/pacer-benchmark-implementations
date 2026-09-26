@@ -293,6 +293,15 @@ public class ProgressService {
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+        return getInstructorOverview(course, participants, true);
+    }
+
+    /**
+     * @param excludeDemoResults when true, test results recorded in Demo runs are
+     *                           excluded from every per-test and aggregate figure, so
+     *                           Demo-run enrollment never leaks into a real run's figures.
+     */
+    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants, boolean excludeDemoResults) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
@@ -323,19 +332,23 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            // Aggregate per test number across every run this user has been enrolled in:
+            // a result recorded in one run and a result recorded in another both count
+            // toward the same progress, and moving the user between runs changes nothing.
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             Map<Long, TestResult> resultByTestId = new HashMap<>();
-            int registered = registrations.size();
+            int registered = 0;
             int passed = 0;
             int failed = 0;
-            for (TestRegistration tr : registrations) {
-                registrationByTestId.put(tr.getTest().getId(), tr);
-                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent()) {
-                    resultByTestId.put(tr.getTest().getId(), result.get());
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+            for (Test test : tests) {
+                TestProgress progress = aggregateTestForUser(user, course, test, excludeDemoResults);
+                if (progress.registration() == null) continue;
+                registered++;
+                registrationByTestId.put(test.getId(), progress.registration());
+                if (progress.result() != null) {
+                    resultByTestId.put(test.getId(), progress.result());
+                    if (Boolean.TRUE.equals(progress.result().getPassed())) passed++;
+                    else if (Boolean.FALSE.equals(progress.result().getPassed())) failed++;
                 }
             }
 
@@ -377,5 +390,39 @@ public class ProgressService {
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
+    }
+
+    // =========================================================================
+    // Cross-run test aggregation
+    // =========================================================================
+
+    /** The user's best registration and result for one test, across all runs. */
+    public record TestProgress(TestRegistration registration, TestResult result) {}
+
+    /**
+     * Picks the registration/result that represents the user's outcome for one test,
+     * aggregated by test number across every run they have ever been enrolled in.
+     * A passing result wins over any other result; a result wins over merely being registered.
+     */
+    public TestProgress aggregateTestForUser(User user, Course course, Test test, boolean excludeDemo) {
+        Set<Long> excludedDates = excludeDemo
+                ? testRegistrationRepository.findTestDateIdsByUserAndCourseAndRunStatus(user, course.getId(), "demo")
+                : Set.of();
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+        TestRegistration best = null, withResult = null, passed = null;
+        TestResult bestResult = null, passedResult = null;
+        for (TestRegistration tr : registrations) {
+            if (!tr.getTest().getId().equals(test.getId()) || excludedDates.contains(tr.getTestDate().getId())) continue;
+            if (best == null) best = tr;
+            Optional<TestResult> opt = testResultRepository.findByTestRegistration(tr);
+            if (opt.isEmpty()) continue;
+            TestResult r = opt.get();
+            if (withResult == null) { withResult = tr; bestResult = r; }
+            if (Boolean.TRUE.equals(r.getPassed())) { passed = tr; passedResult = r; }
+        }
+        if (passed != null) return new TestProgress(passed, passedResult);
+        if (withResult != null) return new TestProgress(withResult, bestResult);
+        return new TestProgress(best, null);
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface TestRegistrationRepository extends JpaRepository<TestRegistration, Long> {
     Optional<TestRegistration> findByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
@@ -18,6 +19,10 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
 
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
     List<TestRegistration> findByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** Ids of the user's test dates (in this course) that belong to runs with the given status. */
+    @Query("SELECT td.id FROM TestRegistration tr JOIN tr.testDate td WHERE tr.user = :user AND tr.test.course.id = :courseId AND td.courseRun.status = :status")
+    Set<Long> findTestDateIdsByUserAndCourseAndRunStatus(@Param("user") User user, @Param("courseId") Long courseId, @Param("status") String status);
 
     @Query("SELECT tr FROM TestRegistration tr WHERE tr.testDate.courseRun.id = :courseRunId AND tr.user = :user")
     List<TestRegistration> findByUserAndCourseRunId(@Param("user") User user, @Param("courseRunId") Long courseRunId);
