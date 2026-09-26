@@ -652,6 +652,9 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Build the next-test summary table (Requirement 6)
+    summary = calc.build_next_test_summary(participants, course_run)
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run_id}_overview.csv"
@@ -668,7 +671,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Next Unit",
             "Next Test",
             "Status",
@@ -685,7 +691,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
+                p.test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✓" if p.registered_ahead else "",
                 f"Unit {p.next_unit_number}" if p.next_unit_number else "",
                 f"Test {p.next_test_number}" if p.next_test_number else "",
                 p.status.label,
@@ -702,6 +711,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "summary": summary,
         },
     )
 
