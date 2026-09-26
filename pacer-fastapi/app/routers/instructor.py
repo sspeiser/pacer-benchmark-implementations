@@ -641,7 +641,7 @@ def course_run_overview(
         raise HTTPException(status_code=404)
 
     calc = ProgressCalculator(db, ctx.course)
-    participants = calc.get_run_participant_overview(course_run)
+    participants, summary_rows = calc.get_run_participant_overview(course_run)
 
     if format == "csv":
         output = io.StringIO()
@@ -650,28 +650,38 @@ def course_run_overview(
             [
                 "Name",
                 "Email",
+                "Course Runs",
                 "Completed Units",
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test Failures",
+                "Open Failures",
+                "Days Since Last Attended",
+                "Registered Ahead",
                 "Status",
             ]
         )
         for p in participants:
+            # Open failures: None means no next test (passed everything)
+            open_fail_str = str(p.open_failures) if p.open_failures is not None else "—"
+            # Days since last attended: None means never attended
+            days_str = str(p.days_since_last_attended) if p.days_since_last_attended is not None else "—"
+            # Registered ahead: checkmark or empty
+            reg_ahead = "✓" if p.has_future_registration else ""
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_run_count,
                     p.completed_units,
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_test_failures,
+                    open_fail_str,
+                    days_str,
+                    reg_ahead,
                     p.status.label,
                 ]
             )
@@ -685,7 +695,7 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "summary_rows": summary_rows})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
