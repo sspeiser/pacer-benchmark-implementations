@@ -591,7 +591,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -653,7 +653,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_in_run(
     request: HttpRequest,
     slug: str,
@@ -662,12 +662,18 @@ def enroll_in_run(
 ) -> HttpResponseRedirect:
     """
     Enroll a course participant into a run (if not already enrolled).
+
+    Instructors only — other course members are refused with a message.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -692,7 +698,7 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request: HttpRequest,
     slug: str,
@@ -702,12 +708,18 @@ def remove_from_run(
 ) -> HttpResponseRedirect:
     """
     Remove a participant from a run.
+
+    Instructors only — other course members are refused with a message.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
@@ -723,7 +735,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -737,12 +749,18 @@ def move_to_run(
     Leaves every previously recorded test result intact — results belong
     to the user and the course, not to the run — so the participant's
     progress reads the same after the move.
+
+    Instructors only — other course members are refused with a message.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
     if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
