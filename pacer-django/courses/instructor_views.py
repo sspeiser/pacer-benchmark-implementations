@@ -1460,3 +1460,120 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant.
+
+    Shows all of the participant's history in the course in one place:
+    headline statistics, course runs, unit progress, and test history.
+
+    This is reached by clicking a student's name on the run overview.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from courses.models import UnitProgress
+
+    # Get the user - must be a participant in this course
+    course_user = get_object_or_404(
+        CourseUser,
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    user = course_user.user
+
+    # Use ProgressCalculator to get the same statistics as the overview
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    participant_row = None
+    for p in all_overview:
+        if p.user_id == user_id:
+            participant_row = p
+            break
+
+    if participant_row is None:
+        # User not found in overview (shouldn't happen if they're a participant)
+        return redirect("courses:participant_overview", slug=slug)
+
+    # Get course runs the student is enrolled in (with sequence info)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress - finished and in-progress units
+    all_unit_progress = (
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    finished_units = []
+    in_progress_units = []
+    for up in all_unit_progress:
+        if up.finished_at:
+            finished_units.append({
+                "number": up.unit.running_number,
+                "title": up.unit.title,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "number": up.unit.running_number,
+                "title": up.unit.title,
+            })
+
+    # Get test history - all registrations with results
+    all_registrations = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    test_sittings = []
+    for reg in all_registrations:
+        sitting = {
+            "registration": reg,
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        if hasattr(reg, "result") and reg.result is not None:
+            result = reg.result
+            sitting["has_result"] = True
+            sitting["attended"] = result.attended
+            sitting["percentage"] = result.percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        else:
+            sitting["has_result"] = False
+            sitting["notes"] = ""
+        test_sittings.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "user": user,
+            "course_user": course_user,
+            "participant_row": participant_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+        },
+    )
