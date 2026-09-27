@@ -3,69 +3,73 @@
 {% block title %}Course runs – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<div class="flex flex-between mb">
-  <h1>Course runs</h1>
-  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+<h1>Course runs</h1>
+
+<div class="flex mb" style="gap:0.75rem;align-items:center;flex-wrap:wrap">
+  <a href="/courses/{{ course.slug }}/instructor/" class="btn">&larr; Back to dashboard</a>
+  {% if ctx.is_instructor %}
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% else %}
+    <div class="muted">Only instructors can change enrollments.</div>
+  {% endif %}
 </div>
 
-<form method="get" class="flex mb" style="gap:1rem;align-items:flex-end">
+<div class="flex mb" style="gap:0.75rem;align-items:flex-end;flex-wrap:wrap">
   <div class="field" style="margin-bottom:0">
     <label for="status">Status</label>
-    <select id="status" name="status" onchange="this.form.submit()">
-      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
-      <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
-      <option value="demo" {% if status_filter == 'demo' %}selected{% endif %}>Demo</option>
-      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+    <select id="status" name="status" onchange="this.form.requestSubmit()">
+      {% for s in ['all', 'active', 'completed'] %}
+        <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>
+          {{ "All" if s == 'all' else s | capitalize }}
+        </option>
+      {% endfor %}
     </select>
   </div>
+
   <div class="field" style="margin-bottom:0">
-    <label for="scope">Scope</label>
-    <select id="scope" name="scope" onchange="this.form.submit()">
-      <option value="my" {% if scope_filter == 'my' %}selected{% endif %}>My runs</option>
+    <label for="scope">My runs</label>
+    <select id="scope" name="scope" onchange="this.form.requestSubmit()">
       <option value="all" {% if scope_filter == 'all' %}selected{% endif %}>All runs</option>
+      <option value="my" {% if scope_filter == 'my' %}selected{% endif %}>My runs</option>
     </select>
   </div>
-  <button type="submit" class="btn">Filter</button>
-</form>
+</div>
 
 {% if course_runs %}
-  <table>
-    <thead>
+<table>
+  <thead>
+    <tr>
+      <th>Title</th>
+      <th>Semester</th>
+      <th>Study program</th>
+      <th>Level</th>
+      <th>Instructor</th>
+      <th>Enrollments</th>
+      <th>Status</th>
+      {% if ctx.is_instructor %}<th>Actions</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in course_runs %}
       <tr>
-        <th>Semester</th>
-        <th>Study program</th>
-        <th>Course level</th>
-        <th>Title</th>
-        <th>Instructor</th>
-        <th>Status</th>
-        <th>Test dates</th>
-        <th>Enrolled</th>
-        <th>Actions</th>
+        <td><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/">{{ run.title }}</a></td>
+        <td>{{ run.semester or "—" }}</td>
+        <td>{{ run.study_program or "—" }}</td>
+        <td>{{ run.course_level or "—" }}</td>
+        <td>{% if run.instructor %}{{ run.instructor.username }}{% else %}—{% endif %}</td>
+        <td>{{ enrolled_counts.get(run.id, 0) }}</td>
+        <td>{{ run.status | capitalize }}</td>
+        {% if ctx.is_instructor %}
+        <td>
+          <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn btn-small">Edit</a>
+          <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/enrollments/" class="btn btn-small">Enrollments</a>
+        </td>
+        {% endif %}
       </tr>
-    </thead>
-    <tbody>
-      {% for run in course_runs %}
-        <tr>
-          <td>{{ run.semester if run.semester else "Needs review" }}</td>
-          <td>{{ run.study_program if run.study_program else "Needs review" }}</td>
-          <td>{{ run.course_level if run.course_level else "Needs review" }}</td>
-          <td>{{ run.title }}</td>
-          <td>{% if run.instructor %}{{ run.instructor.username or run.instructor.full_name }}{% else %}Needs review{% endif %}</td>
-          <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
-          <td>{{ run.test_dates | length }}</td>
-          <td>{{ enrolled_counts.get(run.id, 0) }}</td>
-          <td>
-            <div class="flex" style="gap:0.5rem">
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/" class="btn" style="font-size:0.8rem">Create test dates</a>
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
-            </div>
-          </td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+    {% endfor %}
+  </tbody>
+</table>
 {% else %}
-  <p class="muted">No course runs yet.</p>
+  <p class="muted">No course runs found.</p>
 {% endif %}
 {% endblock %}
