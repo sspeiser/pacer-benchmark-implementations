@@ -13,6 +13,9 @@
     </ul>
     {% endif %}
     
+    {% if not ctx.is_instructor %}
+    <p class="alert alert-info">Only instructors can change enrollments.</p>
+    {% else %}
     <div class="flex" style="gap: 1rem; margin-bottom: 1rem; align-items: center;">
         <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
         
@@ -32,6 +35,7 @@
             </select>
         </form>
     </div>
+    {% endif %}
     
     <table class="runs-table">
         <thead>
@@ -44,7 +48,9 @@
                 <th>Status</th>
                 <th>Test dates</th>
                 <th>Enrolled</th>
+                {% if ctx.is_instructor %}
                 <th>Actions</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -68,15 +74,17 @@
                 </td>
                 <td>{{ run.num_test_dates }}</td>
                 <td>{{ run.num_enrolled }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <a href="{% url 'courses:course_run_test_dates' course.slug run.id %}" name="Create test dates" class="btn-secondary">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug run.id %}" name="Edit" class="btn-secondary">Edit</a>
                     <a href="{% url 'courses:course_run_overview' course.slug run.id %}" name="View" class="btn-secondary">View</a>
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
             <tr>
-                <td colspan="9" class="muted">No course runs yet.</td>
+                <td colspan="{% if ctx.is_instructor %}9{% else %}8{% endif %}" class="muted">No course runs yet.</td>
             </tr>
             {% endfor %}
         </tbody>
