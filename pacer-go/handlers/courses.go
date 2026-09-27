@@ -140,11 +140,11 @@ func CourseOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		tmpl.Render(w, "courses/course_overview.html", PageData{
-			User:      user,
-			Course:    course,
+			User:       user,
+			Course:     course,
 			CourseUser: cu,
-			Flash:     flash,
-			ActiveTab: "overview",
+			Flash:      flash,
+			ActiveTab:  "overview",
 			Data: map[string]any{
 				"Units":          units,
 				"CompletedUnits": completedUnits,
@@ -549,7 +549,7 @@ func CourseTests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "tests",
 			Data: map[string]any{
-				"Tests":    tests,
+				"Tests":      tests,
 				"CourseRuns": runItems,
 			},
 		})
