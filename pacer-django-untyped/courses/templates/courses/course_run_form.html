@@ -5,6 +5,9 @@
 <section>
     <h2>{% if is_create %}Create course run{% else %}Edit course run{% endif %}</h2>
     
+    {% if not can_manage_runs %}
+    <p>Only instructors can create or edit course runs.</p>
+    {% else %}
     {% if form.non_field_errors %}
     <div class="alert alert-error">
         <ul>
@@ -26,6 +29,7 @@
             {% if is_create %}Create{% else %}Save changes{% endif %}
         </button>
     </form>
+    {% endif %}
 </section>
 
 {% endblock %}

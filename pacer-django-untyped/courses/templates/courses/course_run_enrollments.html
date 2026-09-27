@@ -18,6 +18,9 @@
 </ul>
 {% endif %}
 
+{% if not can_modify_enrollments %}
+<p>Only instructors can change enrollments.</p>
+{% else %}
 <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
     <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}" style="display: inline-flex; gap: 0.5rem; align-items: center;">
         {% csrf_token %}
@@ -32,6 +35,7 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
 </div>
+{% endif %}
 
 {% if enrollments %}
 <table>
@@ -39,7 +43,9 @@
         <tr>
             <th>Participant</th>
             <th>Email</th>
+            {% if can_modify_enrollments %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -47,6 +53,7 @@
     <tr>
         <td>{{ enrollment.user.username }}</td>
         <td>{{ enrollment.user.email }}</td>
+        {% if can_modify_enrollments %}
         <td>
             <form method="post" action="{% url 'courses:unenroll_from_run' course.slug course_run.id enrollment.id %}" style="display: inline;">
                 {% csrf_token %}
@@ -66,6 +73,7 @@
             {% endif %}
             {% endwith %}
         </td>
+        {% endif %}
     </tr>
     {% endfor %}
     </tbody>
