@@ -1194,7 +1194,7 @@ def _get_run_participants_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1208,6 +1208,9 @@ def course_run_enrollments(
     Lists participants enrolled in this run with their email, allows adding
     new participants and removing enrolled ones. Also supports moving
     a participant to another run (Requirement 4).
+
+    Only instructors can perform enrollment changes. Non-instructors can
+    view the page but cannot modify enrollments.
 
     Excludes staff users from the enrollment list (Requirement 6).
     """
@@ -1257,6 +1260,13 @@ def course_run_enrollments(
         alternative_runs_by_user[uid] = list(target_runs)
 
     if request.method == "POST":
+        # Only instructors can make enrollment changes
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         # Move a participant to another run (Requirement 4)
         move_user_id = request.POST.get("move_user_id")
         target_run_id = request.POST.get("target_run_id")
@@ -1288,9 +1298,8 @@ def course_run_enrollments(
                     messages.error(
                         request, f"Participant is already enrolled in {target_run.title}."
                     )
-            return redirect(
-                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
-            )
+            redirect_name = "courses:course_run_enrollments"
+            return redirect(redirect_name, slug=slug, course_run_id=course_run_id)
 
         # Enroll a participant
         course_user_id = request.POST.get("course_user_id")
