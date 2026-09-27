@@ -63,6 +63,7 @@
     <thead>
         <tr>
             <th data-sort="string">Name</th>
+            <th data-sort="number">Course runs</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
             <th data-sort="number">Failed</th>
@@ -77,6 +78,9 @@
             <td>
                 <strong>{{ p.display_name }}</strong>
                 <div class="muted small">{{ p.email }}</div>
+            </td>
+            <td data-sort-value="{{ p.course_runs_count }}">
+                {{ p.course_runs_count }}
             </td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}
@@ -151,7 +155,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     return isAsc ? bVal - aVal : aVal - bVal;
                 }
 
-                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(aVal);
             });
 
             header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');

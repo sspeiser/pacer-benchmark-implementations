@@ -26,7 +26,7 @@
     </thead>
     <tbody>
     {% for test in tests %}
-        {% with reg=test.user_registrations.0 test_s=test_status_map|get_item:test.id %}
+        {% with test_s=test_status_map|get_item:test.id %}
         <tr>
             <td>{{ test.running_number }}</td>
             <td>
@@ -42,17 +42,15 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
+                {% if test_s.status.name == 'PASSED_ON_TIME' or test_s.status.name == 'PASSED_LATE' %}
                     <span class="status status-passed">Passed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
+                    {% if test_s.percentage is not None %}<small>({{ test_s.percentage }}%)</small>{% endif %}
+                {% elif test_s.status.name == 'FAILED' %}
                     <span class="status status-failed">Failed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg %}
+                    {% if test_s.percentage is not None %}<small>({{ test_s.percentage }}%)</small>{% endif %}
+                {% elif test_s.status.name == 'REGISTERED_NOT_GRADED' %}
                     <span class="status status-registered">Registered</span>
-                    <small>{{ reg.test_date.scheduled_at|date }}</small>
+                    {% if test_s.test_date %}<small>{{ test_s.test_date|date }}</small>{% endif %}
                 {% elif test_s %}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}
