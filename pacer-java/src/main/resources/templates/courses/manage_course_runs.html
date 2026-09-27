@@ -73,7 +73,8 @@
                               th:text="${run.statusLabel}">Active</span>
                     </td>
                     <td th:text="${testDateCounts[run.id] ?: 0}">0</td>
-                    <td th:text="${enrollmentCounts[run.id] ?: 0}">0</td>
+                    <!-- Requirement 1: Show "All X" including demo runs instead of per-run count -->
+                    <td><span class="muted">All </span><span th:text="${allStatusEnrollments == null ? '0' : allStatusEnrollments}"></span></td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
                            class="btn" style="font-size:0.8rem;">View</a>

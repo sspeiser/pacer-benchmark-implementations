@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Move participant')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-participants')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+
+        <h1>Move participant to another run</h1>
+
+        <div class="card" style="margin-bottom:1rem;">
+            <p><strong>Participant:</strong> <span th:text="${targetUser.displayName}">Name</span> (<span th:text="${targetUser.email}">email</span>)</p>
+            <p><strong>From run:</strong> <span th:text="${sourceRun.title}">Source Run</span></p>
+        </div>
+
+        <form action="#" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <input type="hidden" name="_method" value="POST"/>
+
+            <label for="target_run_id">Target course run</label>
+            <select id="target_run_id" name="target_run_id" required style="margin-bottom:1rem;">
+                <option value="">— Select a run —</option>
+                <option th:each="tr : ${targetRuns}"
+                        th:value="${tr.id}"
+                        th:text="'[' + ${tr.semester != null ? tr.semester : 'TBD'} + '] ' + ${tr.title}">Run</option>
+            </select>
+
+            <div th:if="${#lists.isEmpty(targetRuns)}" class="card muted" style="margin-bottom:1rem;">
+                No active or demo course runs available to move into.
+            </div>
+
+            <button type="submit" class="btn btn-primary"
+                    th:disabled="${#lists.isEmpty(targetRuns)}">Move participant</button>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/(slug=${course.slug},id=${sourceRun.id})}"
+               class="btn">Cancel</a>
+        </form>
+
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>

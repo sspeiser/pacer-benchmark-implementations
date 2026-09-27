@@ -18,6 +18,9 @@
                     <th>Name</th>
                     <th>Email</th>
                     <th>Pace</th>
+                    <!-- Requirement 2: Tests (registrations without results) and Course runs columns -->
+                    <th title="Test registrations that have no recorded results">Tests</th>
+                    <th title="Course run enrollments">Run(s)</th>
                     <th>Instructor</th>
                     <th>Actions</th>
                 </tr>
@@ -38,6 +41,8 @@
                             </select>
                         </form>
                     </td>
+                    <td th:text="${pendingTests[cu.user.id] ?: 0}"></td>
+                    <td th:text="${courseRunCounts[cu.user.id] ?: 0}"></td>
                     <td>
                         <span th:if="${cu.instructor}" class="status status-blue">Yes</span>
                         <span th:unless="${cu.instructor}" class="muted">–</span>
