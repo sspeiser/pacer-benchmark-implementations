@@ -5,7 +5,8 @@
 {% block content %}
 <h1>Test dates — {{ course_run.title }}</h1>
 
-{% if existing_dates %}
+{% if ctx.can_manage_enrollments %}
+  {% if existing_dates %}
   <h2>Existing test dates</h2>
   <table>
     <thead>
@@ -34,7 +35,7 @@
       {% endfor %}
     </tbody>
   </table>
-{% endif %}
+  {% endif %}
 
 <div class="card mt" style="max-width:600px">
   <h2>Generate new test dates</h2>
@@ -82,6 +83,9 @@
     <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
 </div>
+{% else %}
+<p class="error">Only instructors can change enrollments.</p>
+{% endif %}
 
 <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 {% endblock %}

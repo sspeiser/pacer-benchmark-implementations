@@ -7,6 +7,7 @@
 
 <p class="mb"><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if ctx.can_manage_enrollments %}
 <div class="card mb" style="max-width:600px">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/" class="flex" style="gap:0.5rem;align-items:flex-end">
@@ -63,5 +64,8 @@
   </table>
 {% else %}
   <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% else %}
+<p class="error">Only instructors can change enrollments.</p>
 {% endif %}
 {% endblock %}

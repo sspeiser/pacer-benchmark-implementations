@@ -5,9 +5,12 @@
 {% block content %}
 <div class="flex flex-between mb">
   <h1>Course runs</h1>
+  {% if ctx.can_manage_enrollments %}
   <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% endif %}
 </div>
 
+{% if ctx.can_manage_enrollments %}
 <form method="get" class="flex mb" style="gap:1rem;align-items:flex-end">
   <div class="field" style="margin-bottom:0">
     <label for="status">Status</label>
@@ -67,5 +70,8 @@
   </table>
 {% else %}
   <p class="muted">No course runs yet.</p>
+{% endif %}
+{% else %}
+<p class="error">Only instructors can change enrollments.</p>
 {% endif %}
 {% endblock %}

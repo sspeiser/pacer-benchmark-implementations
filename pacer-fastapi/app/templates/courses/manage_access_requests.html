@@ -5,7 +5,8 @@
 {% block content %}
 <h1>Access Requests</h1>
 
-{% if access_requests %}
+{% if ctx.can_manage_enrollments %}
+  {% if access_requests %}
   <table>
     <thead>
       <tr>
@@ -43,7 +44,10 @@
       {% endfor %}
     </tbody>
   </table>
-{% else %}
+  {% else %}
   <div class="alert alert-info">No pending access requests.</div>
+  {% endif %}
+{% else %}
+<p class="error">Only instructors can change enrollments.</p>
 {% endif %}
 {% endblock %}

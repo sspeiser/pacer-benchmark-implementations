@@ -9,6 +9,8 @@ from app.auth import get_session_user_id
 from app.database import get_db
 from app.models import Course, CourseUser, User
 
+_INSTRUCTOR_ERROR = "Only instructors can change enrollments."
+
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user_id = get_session_user_id(request)
@@ -24,6 +26,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    current_user: User | None = None
 
     @property
     def is_participant(self) -> bool:
@@ -41,6 +44,15 @@ class CourseContext:
     def pace(self) -> str:
         return self.course_user.pace if self.course_user else "normal"
 
+    @property
+    def is_staff(self) -> bool:
+        return self.current_user is not None and self.current_user.is_staff
+
+    @property
+    def can_manage_enrollments(self) -> bool:
+        """Instructors or staff users may manage course runs and enrollments."""
+        return self.is_instructor or self.is_staff
+
 
 def get_course_context(
     slug: str,
@@ -57,12 +69,12 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(course=course, course_user=course_user, current_user=current_user)
 
 
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
 ) -> CourseContext:
-    if not ctx.is_instructor:
-        raise HTTPException(status_code=403, detail="Instructor access required")
+    if not (ctx.is_instructor or ctx.is_staff):
+        raise HTTPException(status_code=403, detail=_INSTRUCTOR_ERROR)
     return ctx

@@ -5,7 +5,8 @@
 {% block content %}
 <h1>Participants</h1>
 
-{% if course_users %}
+{% if ctx.can_manage_enrollments %}
+  {% if course_users %}
   <table>
     <thead>
       <tr>
@@ -46,7 +47,10 @@
       {% endfor %}
     </tbody>
   </table>
-{% else %}
+  {% else %}
   <p class="muted">No participants enrolled yet. <a href="/courses/{{ course.slug }}/instructor/requests">Review access requests</a>.</p>
+  {% endif %}
+{% else %}
+<p class="error">Only instructors can change enrollments.</p>
 {% endif %}
 {% endblock %}
