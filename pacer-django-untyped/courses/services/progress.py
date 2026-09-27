@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -563,8 +565,11 @@ class ProgressCalculator:
         - Unit and test completion counts and percentages
         - Failed test count
         - Earliest course run enrolled
+        - Course runs count
         - Next unit and test
         - Overall status (green/yellow/red)
+
+        Excludes staff-role users from results.
 
         Returns:
             List of ParticipantOverviewRow sorted by participant name
@@ -578,9 +583,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants - exclude staff users
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -726,6 +731,8 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            # Count all course runs this user is enrolled in
+            course_runs_count = len(runs)
 
             results.append(
                 ParticipantOverviewRow(
@@ -736,6 +743,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -761,10 +769,13 @@ class ProgressCalculator:
         given course run. The progress is calculated based on their pace and
         only this specific run's schedule.
 
+        Excludes staff-role users and Demo-run-only enrollments from non-Demo runs.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -773,26 +784,54 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants enrolled in this specific run
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run_id=course_run_id
+        # Get the target course run
+        target_run = CourseRun.objects.get(id=course_run_id)
+
+        # Get participants enrolled in this specific run - exclude staff users
+        enrollments = (
+            CourseRunEnrollment.objects.filter(course_run_id=course_run_id)
+            .select_related("user")
+            .exclude(user__is_staff=True)
         )
-        
+
         if not enrollments:
             return []
 
         enrolled_user_ids = [e.user_id for e in enrollments]
 
-        # Get full participant info for these users
+        # For non-Demo runs: exclude participants who are ONLY enrolled in Demo runs
+        # (i.e., they have no other enrollment besides this one run that happened to be a demo)
+        # This check is needed so that Demo-run enrollments don't leak into Active/Completed figures
+        if target_run.status != CourseRun.Status.DEMO:
+            # Get ALL enrollments for these users across all runs of this course
+            all_user_enrollments = (
+                CourseRunEnrollment.objects.filter(
+                    user_id__in=enrolled_user_ids,
+                    course_run__course=self.course
+                ).select_related("course_run")
+            )
+            # Group by user
+            user_enrollment_runs = {}
+            for e in all_user_enrollments:
+                if e.user_id not in user_enrollment_runs:
+                    user_enrollment_runs[e.user_id] = []
+                user_enrollment_runs[e.user_id].append(e.course_run)
+            # Filter out users who are ONLY enrolled in Demo runs
+            demo_only_user_ids = set()
+            for uid, runs in user_enrollment_runs.items():
+                if all(r.status == CourseRun.Status.DEMO for r in runs):
+                    demo_only_user_ids.add(uid)
+            # Remove demo-only users from enrolled_user_ids
+            enrolled_user_ids = [uid for uid in enrolled_user_ids if uid not in demo_only_user_ids]
+
+        # Get full participant info for these users - exclude staff
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True, user_id__in=enrolled_user_ids
+            course=self.course, is_participant=True, user_id__in=enrolled_user_ids,
+            user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
             return []
-
-        # Build a map from user_id to enrollment info
-        enrollment_map = {e.user_id: e for e in enrollments}
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -829,10 +868,6 @@ class ProgressCalculator:
         now = timezone.now()
 
         results = []
-
-        # Get the target course run
-        from courses.models import CourseRun
-        target_run = CourseRun.objects.get(id=course_run_id)
 
         for participant in participants:
             user = participant.user
@@ -912,6 +947,11 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            # Count total course runs this user is enrolled in (across all runs)
+            all_user_enrollments = CourseRunEnrollment.objects.filter(
+                user=user, course_run__course=self.course
+            ).count()
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -921,6 +961,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=target_run.title,
+                    course_runs_count=all_user_enrollments,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
