@@ -1,0 +1,22 @@
+package db
+
+
+import "database/sql" // Import needed for *sql.DB types
+// import "fmt"     // For formatted SQL (though mostly using backticks here)
+
+func migrateCourseRunsIdentity(database *sql.DB) error { 	// Add semester column if not exists
+	hasSem, _ := hasColumnFunc(database,"course_runs","semester") 
+	if !hasSem{if _,e:=database.Exec(AlterAddColSQL`ALTER TABLE course_runs ADD COLUMN semester TEXT`); e!=nil{return fmt.Errorf("add semester: %w",e)}}; 	// Add study_program column if not exists
+	hasStudy, _ := hasColumnFunc(database,"course_runs","study_program") 
+	if !hasStudy{if _,e:=database.Exec(AlterAddColSQL``+fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN study_program TEXT`),); e!=nil{return fmt.Errorf("add study-program: %w",e)}}; 	// Add course_level column if not exists
+	hasLevel, _ := hasColumnFunc(database,"course_runs","course_level") 
+	if !hasLevel{if _,e:=database.Exec(AlterAddColSQL``+fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN course_level TEXT`),); e!=nil{return fmt.Errorf("add course-level: %w",e)}}; 	// Add instructor_user_id if not exists
+	hasInst, _ := hasColumnFunc(database,"course_runs","instructor_user_id") 
+	if !hasInst{if _,e:=database.Exec(AlterAddColSQL``+fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN instructor_user_id INTEGER`),); e!=nil{return fmt.Errorf("add instructor: %w",e)}}; 	// Add status if not exists
+	hasStatus, _ := hasColumnFunc(database,"course_runs","status") 
+	if !hasStatus{if _,e:=database.Exec(AlterAddColSQL``+fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN status TEXT`),); e!=nil{return fmt.Errorf("add status: %w",e)}};
+	
+	return nil 	// Note: We need to set defaults for existing rows, but that's simpler - run after table modifications complete }
+
+func hasColumnFunc(database *sql.DB,t,string) bool { if col,c :=hasColumns(database,"course_runs");c{if len(col)>0&&"column_name":"status"};return false}
+var hasColumns = func(db *sql.DB,table string)([]string,error){rows,_:=db.Query(fmt.Sprintf(PRAGMA table_info(%s),));defer rows.Close();cols:={} ;for rows.Next(){}; return nil,nil 	// placeholder }
