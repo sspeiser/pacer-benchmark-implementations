@@ -18,9 +18,28 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 
 from .context import CourseContext
+from .models import CourseRun
 
 P = ParamSpec("P")
 R = TypeVar("R", bound=HttpResponse)
+
+
+def _get_instructor_active_runs(user_id: int, course_slug: str | None) -> list[CourseRun]:
+    """Get active course runs assigned to a user as instructor."""
+    if not course_slug:
+        return []
+    try:
+        from .models import Course
+        course = Course.objects.get(slug=course_slug)
+        return list(
+            CourseRun.objects.filter(
+                course=course,
+                status=CourseRun.RunStatus.ACTIVE,
+                instructor_id=user_id,
+            ).order_by("-start_date")
+        )
+    except Course.DoesNotExist:
+        return []
 
 
 def with_course_context(
@@ -88,6 +107,16 @@ def with_course_context(
                 return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
+
+            # Store instructor active runs on request for use in templates/context
+            if ctx.course_user and ctx.course_user.is_instructor:
+                request.instructor_active_runs = _get_instructor_active_runs(  # type: ignore[attr-defined]
+                    request.user.id,  # type: ignore[attr-defined]
+                    slug,
+                )
+            else:
+                request.instructor_active_runs = []  # type: ignore[attr-defined]
+
             return view_func(request, slug, *args, **kwargs)
 
         return wrapper
