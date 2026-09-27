@@ -279,6 +279,7 @@ public class ProgressService {
     public record ParticipantOverviewRow(
             User user,
             String pace,
+            long courseRunCount,
             int unitsStarted,
             int unitsCompleted,
             int totalUnits,
@@ -291,6 +292,11 @@ public class ProgressService {
             String nextTest,
             ParticipantStatus status
     ) {}
+
+    /** Number of non-démono runs the given user is enrolled in for this course. */
+    public long countCourseRuns(User user, Course course) {
+        return courseRunEnrollmentRepository.countNonDemoRunsByUserAndCourse(user.getId(), course.getId());
+    }
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
@@ -383,7 +389,9 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
-            rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
+            rows.add(new ParticipantOverviewRow(user, pace,
+                    courseRunEnrollmentRepository.countNonDemoRunsByUserAndCourse(user.getId(), course.getId()),
+                    started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
         }
         return rows;
