@@ -1,0 +1,51 @@
+{{template "course_base" .}}
+
+{{define "course_heading"}}{{.Data.Run.Title}}{{end}}
+
+{{define "course_nav"}}
+  <span class="badge bg-secondary">{{statusLabel .Data.Run.Status}}</span>
+{{end}}
+
+{{define "course_content"}}
+<div class="row mb-4">
+  <div class="col-auto"><strong>Instructor:</strong></div>
+  <div class="col">{{if .Data.InstructorDisplay}}{{.Data.InstructorDisplay}}{{else}}Needs review{{end}}</div>
+</div>
+
+{{if gt (len .Data.Participants) 0}}
+{{/* CSV export link */}}
+<p><a href="?format=csv">Export participant data as CSV</a></p>
+
+<table class="table align-middle">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Units done / total</th>
+      <th>Tests passed / total</th>
+      <th>Failed tests</th>
+      <th>Next unit</th>
+      <th>Next test</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Data.Participants}}
+    <tr>
+      <td>{{.User.FirstName}} {{.User.LastName}}</td>
+      <td>{{.User.Email}}</td>
+      <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+      <td>{{.TestsDone}} / {{.TotalTests}}</td>
+      <td>{{.FailedCount}}</td>
+      <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
+      <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+      <td><span class="badge bg-{{statusClass .Status}}">{{.Status}}</span></td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No participants enrolled in this run.</p>
+{{end}}
+
+{{end}}

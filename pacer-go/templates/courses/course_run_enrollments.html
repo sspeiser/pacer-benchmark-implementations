@@ -1,0 +1,61 @@
+{{template "course_base" .}}
+
+{{define "course_heading"}}Enrollments: {{.Data.Run.Title}}{{end}}
+
+{{define "course_nav"}}
+  <a class="nav-link" href="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/overview/">Back to course run</a>
+{{end}}
+
+{{define "course_content"}}
+<div class="row mb-4">
+  <div class="col">
+    <h2>Enrolled participants</h2>
+
+    {{if gt (len .Data.EnrolledUsers) 0}}
+    <table class="table align-middle">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Data.EnrolledUsers}}
+        <tr>
+          <td>{{.Username}}</td>
+          <td>{{.Email}}</td>
+          <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$.Data.Run.ID}}/enrollments/{{.CourseUserID}}" class="d-inline">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>No participants enrolled in this run yet.</p>
+    {{end}}
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h3>Enroll a participant</h3>
+
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{.Data.Run.ID}}/enrollments/new">
+      <div class="mb-3">
+        <label for="course_user_id" class="form-label">Select participant</label>
+        <select id="course_user_id" name="course_user_id" class="form-select">
+          {{range .Data.NonEnrolledUsers}}
+          <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
+          {{end}}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  </div>
+</div>
+
+{{end}}
