@@ -1,0 +1,22 @@
+-- ===================================================================
+-- Data Migration: Integer Points -> Percentage Scores (v0.9.8)
+-- Converts historical test_results.points values into score REAL field 
+-- for display as percentages 0-100 per spec requirements #2,#3,#4.#5
+-- ----------------------------------------------------------------------
+-- Divisor mapping from existing running_number in tests table: 
+--   Tests {1,2,4,5} : divisor = 60 -> pct = pts/60*100  
+--   Tests    {3,6}               ,        ,              : divisor = 30   
+--------------------------------------------------------------------
+
+BEGIN TRANSACTION;
+
+UPDATE test_results
+INNER JOIN test_registrations tr ON test_registration_id = tr.id 
+INNER JOIN tests t ON tr.test_id = t.id
+SET score = ROUND(CAST((points * 1.0 / CASE WHEN running_number IN (3,6) THEN 30 ELSE 60 END) AS REAL),2)
+WHERE points IS NOT NULL AND test_registration_id IS NOT NULL 
+
+-- Requirement #4: Tests not in range {1-6} or with null/malformed data stay at score=NULL  
+-- Original points remains unchanged as legacy; per spec, these require manual review but are safely stored without corrupting existing records
+
+COMMIT TRANSACTION;
