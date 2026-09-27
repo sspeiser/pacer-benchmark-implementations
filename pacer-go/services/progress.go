@@ -72,6 +72,7 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 }
 
 // loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// Excludes Demo runs since they don't count toward scheduling.
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
@@ -79,7 +80,7 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		       cre.sequence
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
-		WHERE cre.user_id = ? AND cr.course_id = ?
+		WHERE cre.user_id = ? AND cr.course_id = ? AND cr.status != 'demo'
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -557,7 +558,9 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads aggregated test registration data per test,
+// considering all registrations from non-Demo runs. Results are aggregated by
+// test number across all runs a participant has been enrolled in (excluding Demo).
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,63 +571,127 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load all registrations from non-Demo runs for this user with their results
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.test_id, tr.test_date_id,
+		       CASE WHEN res.passed IS NOT NULL THEN res.passed ELSE NULL END as passed_val
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ? AND cr.status != 'demo'`, userID, p.course.ID)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 
-	var regIDs []int64
-	var testDateIDs []int64
+	// Group by test ID and determine aggregate status
+	type testStatus struct {
+		hasPassed  bool // true if any registration passed
+		bestRegID  int64 // reg that determines what we show
+		bestTDID   int64
+		allPassed  *int64 // aggregated pass/fail: nil=none, 0=fail, 1=pass
+	}
+
+	testAgg := make(map[int64]*testStatus)
+
 	for rows.Next() {
-		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var regID, testID, tdID int64
+		var passedInt sql.NullInt64
+		if err = rows.Scan(&regID, &testID, &tdID, &passedInt); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+
+		ts, exists := testAgg[testID]
+		if !exists {
+			hasPass := passedInt.Valid && passedInt.Int64 == 1
+			var passVal *int64
+			if passedInt.Valid {
+				pv := passedInt.Int64
+				passVal = &pv
+			}
+			testAgg[testID] = &testStatus{
+				hasPassed: hasPass,
+				bestRegID: regID,
+				bestTDID:  tdID,
+				allPassed: passVal,
+			}
+		} else if passedInt.Valid && passedInt.Int64 == 1 {
+			// Found a passing result - upgrade to passed status regardless of previous state
+			ts.hasPassed = true
+			pv := int64(1)
+			ts.allPassed = &pv
+			ts.bestRegID = regID
+			ts.bestTDID = tdID
+		} else if !ts.hasPassed && !passedInt.Valid {
+			// No result yet - keep updating to most recent registration
+			ts.bestRegID = regID
+			ts.bestTDID = tdID
+			// Keep allPassed as whatever previous state was (likely nil or 0)
+		} else if !ts.hasPassed && passedInt.Valid && passedInt.Int64 == 0 {
+			// Failed result and no pass seen yet - record the fail
+			pv := int64(0)
+			ts.allPassed = &pv
+			ts.bestRegID = regID
+			ts.bestTDID = tdID
 		}
+		// Update back to map (Go doesn't auto-update point values in map)
+		testAgg[testID] = ts
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
+	// Load the final registration details and results for aggregate status
+	for testID, ts := range testAgg {
+		// Load registration info
+		var reg models.TestRegistration
+		err = p.db.QueryRow(`
+			SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+			FROM test_registrations tr WHERE tr.id = ?`, ts.bestRegID).Scan(
+			&reg.ID, &reg.UserID, &reg.TestID, &reg.TestDateID, &reg.RegisteredAt)
+		if err != nil {
+			continue
 		}
-	}
+		copyReg := reg
+		regMap[testID] = &copyReg
 
-	// Load test dates
-	for _, tdID := range testDateIDs {
+		// Build result ONLY if we have actual pass/fail data (not just a registration without results)
+		if ts.allPassed != nil {
+			res := models.TestResult{
+				TestRegistrationID: ts.bestRegID,
+			}
+			passedBool := *ts.allPassed == 1
+			res.Passed = &passedBool
+
+			// Load additional result data if available
+			var att sql.NullInt64
+			var pct sql.NullFloat64
+			err := p.db.QueryRow(`
+				SELECT attended, percentage FROM test_results WHERE test_registration_id = ?`, ts.bestRegID).Scan(&att, &pct)
+			if err == nil {
+				if att.Valid {
+					res.Attended = att.Int64 == 1
+				}
+				if pct.Valid {
+					pctVal := pct.Float64
+					res.Percentage = &pctVal
+				}
+			}
+
+			resultMap[ts.bestRegID] = &res
+		}
+		// If allPassed == nil, we don't add anything to resultMap - the status will show as "registered without result"
+
+		// Load test date for UI reference
 		var td models.TestDate
-		scanErr := p.db.QueryRow(`
+		err = p.db.QueryRow(`
 			SELECT id, course_run_id, scheduled_at, registration_deadline
-			FROM test_dates WHERE id = ?`, tdID).Scan(
-			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
-		)
-		if scanErr == nil {
-			copy := td
-			testDateMap[tdID] = &copy
+			FROM test_dates WHERE id = ?`, ts.bestTDID).Scan(
+			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline)
+		if err == nil {
+			testDateMap[ts.bestTDID] = &td
 		}
 	}
 
