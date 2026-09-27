@@ -17,6 +17,7 @@
 
     <div class="flex mb" style="gap: 0.5rem;">
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
     <table>

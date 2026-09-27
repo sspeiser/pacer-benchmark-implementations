@@ -1,0 +1,115 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ course_run.title }}</h2>
+    <div style="margin-bottom: 1rem;">
+        {% if course_run.instructor %}
+        <span class="muted">Instructor: {{ course_run.instructor.username }}</span>
+        {% else %}
+        <span class="muted">Instructor: Needs review</span>
+        {% endif %}
+        <span class="badge status-{{ course_run.status }}">{% if course_run.get_status_display == 'Active' or course_run.get_status_display == 'Completed' or course_run.get_status_display == 'Demo' %}{{ course_run.get_status_display }}{% else %}Needs review{% endif %}</span>
+    </div>
+    <p class="muted">Course run overview for enrolled participants</p>
+
+    <div class="flex" style="gap: 0.5rem; margin-bottom: 1.5rem;">
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">View test dates</a>
+        <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Manage enrollments</a>
+    </div>
+
+    {% if participants %}
+    <div style="margin-bottom: 1rem;">
+        <table class="status-summary" style="margin-bottom: 1rem;">
+            <tr>
+                <td>Total enrolled:</td>
+                <td>{{ stats.total }}</td>
+            </tr>
+            <tr>
+                <td><span class="status-green">●</span> On track</td>
+                <td>{{ stats.green }}</td>
+            </tr>
+            <tr>
+                <td><span class="status-yellow">●</span> Behind</td>
+                <td>{{ stats.yellow }}</td>
+            </tr>
+            <tr>
+                <td><span class="status-red">●</span> At risk</td>
+                <td>{{ stats.red }}</td>
+            </tr>
+        </table>
+    </div>
+
+    <p style="margin-bottom: 1rem;">
+        <a href="?format=csv" class="btn-secondary">Download CSV</a>
+    </p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Pace</th>
+                <th>Units Completed / Due</th>
+                <th>Tests Completed / Due</th>
+                <th>Failed Tests</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in participants %}
+            <tr>
+                <td>{{ p.display_name }}</td>
+                <td>{{ p.email|default:"—" }}</td>
+                <td class="capitalize">{{ p.pace }}</td>
+                <td>
+                    {{ p.units_completed }} / {{ p.units_due }}
+                    {% if p.units_due > 0 %}
+                        ({{ p.units_percentage }}%)
+                    {% endif %}
+                </td>
+                <td>
+                    {{ p.tests_completed }} / {{ p.tests_due }}
+                    {% if p.tests_due > 0 %}
+                        ({{ p.tests_percentage }}%)
+                    {% endif %}
+                </td>
+                <td class="failed-count">
+                    {% if p.tests_failed > 0 %}
+                        <span class="text-danger">{{ p.tests_failed }}</span>
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.next_unit_number is not None %}
+                        Unit {{ p.next_unit_number }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.next_test_number is not None %}
+                        Test {{ p.next_test_number }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="{{ p.status.css_class }}">{{ p.status.label }}</span>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% else %}
+    <p class="muted">No participants enrolled in this course run yet.</p>
+    {% endif %}
+</section>
+
+{% endblock %}

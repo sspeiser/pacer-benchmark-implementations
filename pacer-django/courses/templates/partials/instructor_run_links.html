@@ -1,0 +1,4 @@
+{% for run in run_links %}
+<a href="{% url 'courses:course_run_overview' run.course.slug run.id %}"
+   class="{% if active_tab == 'course_run_overview' and request.resolver_match.kwargs.course_run_id|stringformat:'i' == run.id|stringformat:'s' %}active{% endif %}">{{ run.title }}</a>
+{% endfor %}
