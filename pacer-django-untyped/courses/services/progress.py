@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=None,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count if course_runs_count is not None else 0
 
     @property
     def units_percentage(self):
@@ -569,7 +571,9 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from accounts.models import User as AccountUser
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -578,10 +582,22 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Exclude staff users from the overview
+        staff_user_ids = set(
+            CourseUser.objects.filter(
+                course=self.course, is_instructor=True
+            ).values_list("user_id", flat=True)
+        )
+        staff_user_ids |= set(
+            AccountUser.objects.filter(is_staff=True).values_list("id", flat=True)
+        )
+
+        # Get all non-staff participants
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        ).exclude(user_id__in=list(staff_user_ids)).select_related("user").order_by(
+            "user__last_name", "user__first_name", "user__username"
+        )
 
         if not participants:
             return []
@@ -617,6 +633,12 @@ class ProgressCalculator:
             test__course=self.course,
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
+
+        # Filter out Demo-run registrations - they don't count toward progress
+        all_registrations = [
+            reg for reg in all_registrations
+            if reg.test_date.course_run.status != CourseRun.Status.DEMO
+        ]
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -727,6 +749,11 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Count non-Demo enrollments for this user
+            course_runs_count = sum(
+                1 for r in runs if r.status != CourseRun.Status.DEMO
+            )
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -748,6 +775,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_count,
                 )
             )
 

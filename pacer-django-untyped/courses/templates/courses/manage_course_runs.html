@@ -67,7 +67,7 @@
                     <span class="badge badge-{{ run.status }}">{{ run.get_status_display }}</span>
                 </td>
                 <td>{{ run.num_test_dates }}</td>
-                <td>{{ run.num_enrolled }}</td>
+                <td>{{ enrollment_count_map.get(run.id, 0) }}</td>
                 <td>
                     <a href="{% url 'courses:course_run_test_dates' course.slug run.id %}" name="Create test dates" class="btn-secondary">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug run.id %}" name="Edit" class="btn-secondary">Edit</a>
