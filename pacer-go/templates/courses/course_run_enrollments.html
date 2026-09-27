@@ -39,16 +39,33 @@
             <tr>
                 <th>Username</th>
                 <th>Email</th>
+                <th>Move to run</th>
                 <th>Actions</th>
             </tr>
         </thead>
         <tbody>
-        {{range $enrolled}}
+        {{range $participant := $enrolled}}
         <tr>
-            <td>{{.Username}}</td>
-            <td>{{.Email}}</td>
+            <td>{{$participant.Username}}</td>
+            <td>{{$participant.Email}}</td>
             <td>
-                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
+                {{if $participant.MoveOptions}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/move-participant/" style="display:inline;">
+                    <input type="hidden" name="user_id" value="{{$participant.UserID}}"/>
+                    <select name="course_run_id">
+                        <option selected disabled>Select a run to move to…</option>
+                        {{range $opt := $participant.MoveOptions}}
+                        <option value="{{$opt.ID}}">{{$opt.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to run</button>
+                </form>
+                {{else}}
+                <span class="muted">—</span>
+                {{end}}
+            </td>
+            <td>
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{$participant.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
             </td>
