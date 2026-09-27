@@ -7,14 +7,19 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$canModify := index .Data "AllowModifyFlag"}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
+
+{{if not $canModify}}
+<div class="alert alert-warning">Only instructors can change enrollments.</div>
+{{end}}
 
 <div class="card mb">
     <h3>Enroll participant</h3>
     {{if not $candidates}}
     <p class="muted">All course participants are already enrolled in this run.</p>
-    {{else}}
+    {{else if $canModify}}
     <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/add/">
         <div class="field">
             <label for="course_user_id">Participant</label>
@@ -26,6 +31,8 @@
         </div>
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
+    {{else}}
+    <p class="muted">Only instructors can change enrollments.</p>
     {{end}}
 </div>
 
@@ -33,7 +40,7 @@
     <h3>Enrolled participants</h3>
     {{if not $enrolled}}
     <p class="muted">No participants enrolled in this run yet.</p>
-    {{else}}
+    {{else if $canModify}}
     <table>
         <thead>
             <tr>
@@ -66,6 +73,8 @@
         {{end}}
         </tbody>
     </table>
+    {{else}}
+    <p class="muted">Only instructors can change enrollments.</p>
     {{end}}
 </div>
 

@@ -15,20 +15,36 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
-func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+// requireInstructor checks that the current user is an instructor or staff for the course.
+// Returns course, courseUser (nil if absent), and a boolean indicating whether the user
+// can modify data (IsStaff or IsInstructor). Writes error and returns nils on failure.
+func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
 	if err != nil || course == nil {
 		http.NotFound(w, r)
-		return nil, nil
+		return nil, nil, false
 	}
-	if cu == nil || !cu.IsInstructor {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return nil, nil
+	canModify := user.IsStaff || (cu != nil && cu.IsInstructor)
+	// Block non-instructors/staff from viewing these pages entirely
+	if !canModify {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return nil, nil, false
 	}
-	return course, cu
+	return course, cu, canModify
+}
+// requireCourseAccess checks that the current user has any access to the course.
+// Unlike requireInstructor, it allows participants to view pages but returns whether
+// they have modification permissions. Returns course, courseUser, canModify.
+func requireCourseAccess(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	canModify := user.IsStaff || (cu != nil && cu.IsInstructor)
+	return course, cu, canModify
 }
 
 // InstructorDashboard shows the instructor dashboard.
@@ -38,7 +54,7 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -71,7 +87,7 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -166,7 +182,7 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -217,7 +233,7 @@ func ApproveAccessRequest(db *sql.DB) http.HandlerFunc {
 		reqIDStr := r.PathValue("id")
 		reqID, _ := strconv.ParseInt(reqIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -271,7 +287,7 @@ func RejectAccessRequest(db *sql.DB) http.HandlerFunc {
 		reqIDStr := r.PathValue("id")
 		reqID, _ := strconv.ParseInt(reqIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -289,7 +305,7 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -342,7 +358,7 @@ func RemoveParticipant(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("id")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -377,7 +393,7 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("id")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -422,7 +438,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, mayModify := requireCourseAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -489,9 +505,10 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"CourseRuns":   runs,
-				"StatusFilter": statusFilter,
-				"Scope":        scope,
+				"CourseRuns":      runs,
+				"StatusFilter":    statusFilter,
+				"Scope":           scope,
+				"AllowModifyFlag": mayModify,
 			},
 		})
 	}
@@ -532,7 +549,7 @@ func instructorCandidates(db *sql.DB, courseID int64, includeID *int64) []models
 
 // renderCourseRunForm renders the create/edit form.
 func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmpl TemplateRenderer,
-	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string) {
+	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string, mayModify bool) {
 	tmpl.Render(w, "courses/course_run_form.html", PageData{
 		User:       MustGetUser(r),
 		Course:     course,
@@ -543,9 +560,10 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 			"Run":           &run,
 			"Heading":       heading,
 			"Action":        action,
-			"Instructors":   instructorCandidates(db, course.ID, run.InstructorID),
-			"StudyPrograms": []string{"BIF", "BWI"},
-			"CourseLevels":  []string{"PRO-1", "PRO-2"},
+			"Instructors":     instructorCandidates(db, course.ID, run.InstructorID),
+			"StudyPrograms":   []string{"BIF", "BWI"},
+			"CourseLevels":    []string{"PRO-1", "PRO-2"},
+			"AllowModifyFlag": mayModify,
 		},
 	})
 }
@@ -554,13 +572,13 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 func CourseRunNewForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, mayModify := requireCourseAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
 		run := models.CourseRun{Weeks: 12, TestDateCount: 6, Status: "active", EnrollmentOpen: true}
 		action := "/courses/" + slug + "/instructor/courseruns/new/"
-		renderCourseRunForm(w, r, db, tmpl, course, cu, run, "Create course run", action)
+		renderCourseRunForm(w, r, db, tmpl, course, cu, run, "Create course run", action, mayModify)
 	}
 }
 
@@ -569,7 +587,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, mayModify := requireCourseAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -579,7 +597,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 		action := fmt.Sprintf("/courses/%s/instructor/courseruns/%d/edit/", slug, runID)
-		renderCourseRunForm(w, r, db, tmpl, course, cu, *run, "Edit course run", action)
+		renderCourseRunForm(w, r, db, tmpl, course, cu, *run, "Edit course run", action, mayModify)
 	}
 }
 
@@ -640,7 +658,7 @@ func courseRunFormValues(w http.ResponseWriter, r *http.Request, backURL string)
 func CourseRunCreate(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -682,7 +700,7 @@ func CourseRunUpdate(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -757,7 +775,7 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -807,7 +825,7 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -908,7 +926,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, mayModify := requireCourseAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1010,11 +1028,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":            run,
-				"InstructorName": runInstructorName(db, run),
-				"StatusLabel":    statusLabel,
-				"StatusClass":    "status-" + run.Status,
-				"Participants":   participants,
+				"Run":             run,
+				"InstructorName":  runInstructorName(db, run),
+				"StatusLabel":     statusLabel,
+				"StatusClass":     "status-" + run.Status,
+				"Participants":    participants,
+				"AllowModifyFlag": mayModify,
 			},
 		})
 	}
@@ -1029,7 +1048,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, mayModify := requireCourseAccess(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1115,9 +1134,10 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        run,
-				"Enrolled":   enrolled,
-				"Candidates": candidates,
+				"Run":             run,
+				"Enrolled":        enrolled,
+				"Candidates":      candidates,
+				"AllowModifyFlag": mayModify,
 			},
 		})
 	}
@@ -1129,10 +1149,11 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
+
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1186,10 +1207,11 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
+
 
 		run, err := loadCourseRun(db, runID, course.ID)
 		if err != nil {
@@ -1222,7 +1244,7 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1301,7 +1323,7 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1347,10 +1369,11 @@ func CreateTestDatesPost(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
+
 
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -1475,7 +1498,7 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 		testDateIDStr := r.PathValue("id")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1543,7 +1566,7 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1642,7 +1665,7 @@ func RecordTestResultsPost(db *sql.DB) http.HandlerFunc {
 		testDateIDStr := r.PathValue("id")
 		testDateID, _ := strconv.ParseInt(testDateIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
 		}
