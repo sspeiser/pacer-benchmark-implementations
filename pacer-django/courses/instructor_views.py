@@ -24,9 +24,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -43,6 +44,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator, next_not_passed_test
 
@@ -1084,6 +1086,93 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    username: str,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Read-only detail page for one participant.
+
+    Shows the same headline figures as the run overview the page was
+    linked from (computed against that run), plus the participant's
+    whole history in the course: the runs they are enrolled in, their
+    finished and in-progress units, and every test registration with
+    its recorded result. It presents information only — it offers no
+    control that changes the participant's data.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    user = get_object_or_404(get_user_model(), username=username)
+
+    # The same row the run overview this page was linked from shows.
+    calc = ProgressCalculator(course)
+    stats = next(
+        (
+            p
+            for p in calc.get_instructor_overview(course_run=course_run)
+            if p.username == username
+        ),
+        None,
+    )
+    if stats is None:
+        raise Http404
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence", "course_run__start_date")
+    )
+
+    unit_progress = (
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in unit_progress if p.finished_at is not None]
+    in_progress_units = [
+        p for p in unit_progress if p.finished_at is None and p.started_at is not None
+    ]
+
+    sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test = next((t for t in tests if t.id == stats.next_test_id), None)
+
+    pace_display = dict(CourseUser.PaceLevel.choices).get(stats.pace, stats.pace)
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "active_run_id": course_run.id,
+            "course_run": course_run,
+            "participant": user,
+            "stats": stats,
+            "pace_display": pace_display,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+            "next_test": next_test,
         },
     )
 

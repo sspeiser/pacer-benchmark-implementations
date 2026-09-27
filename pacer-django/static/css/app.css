@@ -210,4 +210,14 @@ body.sidebar-collapsed .app-sidebar { display: none; }
 
 /* Filter rows (list page controls) */
 .filters { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
+
+/* Statistics definition list (participant detail) */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem 2rem;
+    margin: 0;
+}
+.stats-grid .stat dt { font-size: 0.8rem; color: var(--muted); }
+.stats-grid .stat dd { margin: 0; font-size: 1.05rem; font-weight: 600; }
 .filters label { display: inline-flex; align-items: center; gap: 0.4rem; }
