@@ -297,6 +297,10 @@ public class ProgressService {
             int inconsistentResults,
             String nextUnit,
             String nextTest,
+            int totalFailedSittings,
+            Integer openFailures,
+            Integer daysSinceLastAttended,
+            boolean registeredAhead,
             ParticipantStatus status
     ) {}
 
@@ -313,7 +317,17 @@ public class ProgressService {
             boolean notTaken,
             boolean inconsistent,
             TestRegistration anyRegistration,
-            TestResult result
+            TestResult result,
+            int failedSittings,
+            LocalDate lastAttendedOn,
+            LocalDate latestScheduledOn
+    ) {}
+
+    /** One row of the run's next-test summary: a course test with counts over the run's participants. */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,
+            int secondOrLaterTry
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -355,13 +369,27 @@ public class ProgressService {
             int passed = 0;
             int failed = 0;
             int inconsistentResults = 0;
+            int totalFailedSittings = 0;
+            LocalDate lastAttended = null;
+            boolean registeredAhead = false;
+            LocalDate today = LocalDate.now(BERLIN);
             for (TestAggregate agg : aggregates) {
                 aggregateByTestId.put(agg.test().getId(), agg);
                 if (agg.registered()) registered++;
                 if (agg.passed()) passed++;
                 else if (agg.failed()) failed++;
                 if (agg.inconsistent()) inconsistentResults++;
+                totalFailedSittings += agg.failedSittings();
+                if (agg.lastAttendedOn() != null && (lastAttended == null || agg.lastAttendedOn().isAfter(lastAttended))) {
+                    lastAttended = agg.lastAttendedOn();
+                }
+                if (agg.latestScheduledOn() != null && agg.latestScheduledOn().isAfter(today)) {
+                    registeredAhead = true;
+                }
             }
+            Integer daysSinceLastAttended = lastAttended != null
+                    ? (int) java.time.temporal.ChronoUnit.DAYS.between(lastAttended, today)
+                    : null;
 
             // Course runs enrolled in (Demo runs excluded from the count).
             int courseRuns = (int) courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
@@ -383,12 +411,16 @@ public class ProgressService {
             Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
             int testsOverdue = 0;
             String nextTest = null;
+            Integer openFailures = null;
             for (Test test : tests) {
                 TestAggregate agg = aggregateByTestId.get(test.getId());
                 TestRegistration reg = agg != null && agg.registered() ? agg.anyRegistration() : null;
                 TestResult result = agg != null ? agg.result() : null;
-                if (nextTest == null && result == null) {
+                // Next test = lowest-numbered test with no recorded passing
+                // result; failed (attended) sittings of it are the open failures.
+                if (nextTest == null && (agg == null || !agg.passed())) {
                     nextTest = test.getRunningNumber() + ". " + test.getTitle();
+                    openFailures = agg != null ? agg.failedSittings() : 0;
                 }
                 TestStatus status = calculateTestStatus(reg, agg != null && agg.notTaken(), result, testSchedule.get(test.getId()), now);
                 if (status == TestStatus.OVERDUE || status == TestStatus.FAILED) testsOverdue++;
@@ -404,7 +436,35 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, courseRuns, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, inconsistentResults, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, inconsistentResults, nextUnit, nextTest,
+                    totalFailedSittings, openFailures, daysSinceLastAttended, registeredAhead, overall));
+        }
+        return rows;
+    }
+
+    /**
+     * The run's next-test summary: one row per course test, in order.
+     * "Up next" is how many of the given participants have that test as their next test
+     * (the lowest-numbered test with no passing result); "second-or-later try" is the
+     * subset of those who have at least one failed sitting of it.
+     */
+    public List<NextTestSummaryRow> runNextTestSummary(Course course, List<User> participants) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        Map<Long, Integer> upNext = new HashMap<>();
+        Map<Long, Integer> failedBefore = new HashMap<>();
+        for (User user : participants) {
+            for (TestAggregate agg : aggregateTestProgress(user, course)) {
+                if (agg.passed()) continue;
+                upNext.merge(agg.test().getId(), 1, Integer::sum);
+                if (agg.failedSittings() > 0) failedBefore.merge(agg.test().getId(), 1, Integer::sum);
+                break;
+            }
+        }
+        List<NextTestSummaryRow> rows = new ArrayList<>();
+        for (Test test : tests) {
+            rows.add(new NextTestSummaryRow(test,
+                    upNext.getOrDefault(test.getId(), 0),
+                    failedBefore.getOrDefault(test.getId(), 0)));
         }
         return rows;
     }
@@ -444,17 +504,24 @@ public class ProgressService {
         for (Test test : tests) {
             List<TestRegistration> regs = byTestId.get(test.getId());
             if (regs == null || regs.isEmpty()) {
-                aggregates.add(new TestAggregate(test, false, false, false, false, false, null, null));
+                aggregates.add(new TestAggregate(test, false, false, false, false, false, null, null, 0, null, null));
                 continue;
             }
             boolean passed = false;
             boolean failed = false;
             boolean anyAbsent = false;
             boolean inconsistent = false;
+            int failedSittings = 0;
+            LocalDate lastAttendedOn = null;
+            LocalDate latestScheduledOn = null;
             TestResult passedResult = null;
             TestResult failedResult = null;
             TestRegistration noResult = null;
             for (TestRegistration reg : regs) {
+                LocalDate scheduled = reg.getTestDate().getScheduledAt().toLocalDate();
+                if (latestScheduledOn == null || scheduled.isAfter(latestScheduledOn)) {
+                    latestScheduledOn = scheduled;
+                }
                 TestResult r = testResultRepository.findByTestRegistration(reg).orElse(null);
                 if (r == null) {
                     if (noResult == null) noResult = reg;
@@ -467,11 +534,15 @@ public class ProgressService {
                     if (r.getPassed() != null) inconsistent = true;
                     continue;
                 }
+                if (lastAttendedOn == null || scheduled.isAfter(lastAttendedOn)) {
+                    lastAttendedOn = scheduled;
+                }
                 if (Boolean.TRUE.equals(r.getPassed())) {
                     passed = true;
                     if (passedResult == null) passedResult = r;
                 } else if (Boolean.FALSE.equals(r.getPassed())) {
                     failed = true;
+                    failedSittings++;
                     if (failedResult == null) failedResult = r;
                 }
             }
@@ -483,7 +554,8 @@ public class ProgressService {
             TestRegistration any = noResult != null ? noResult : regs.get(0);
             TestResult result = passed && passedResult != null ? passedResult
                     : (failed && failedResult != null ? failedResult : null);
-            aggregates.add(new TestAggregate(test, true, passed, failed, notTaken, inconsistent, any, result));
+            aggregates.add(new TestAggregate(test, true, passed, failed, notTaken, inconsistent, any, result,
+                    failedSittings, lastAttendedOn, latestScheduledOn));
         }
         return aggregates;
     }

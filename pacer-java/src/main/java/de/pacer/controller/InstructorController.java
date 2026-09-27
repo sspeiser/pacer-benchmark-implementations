@@ -735,14 +735,16 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"run_overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Failed,To Review,Next Unit,Next Test,Status");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Tests Registered,Tests Passed,Test failures,Open failures,Days since last attended,Registered ahead,To Review,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s%n",
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%s,%s,%s,%d,%s%n",
                         csv(row.user().getDisplayName()), csv(row.user().getEmail()), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
+                        row.testsRegistered(), row.testsPassed(), row.totalFailedSittings(),
+                        row.openFailures() != null ? String.valueOf(row.openFailures()) : "",
+                        row.daysSinceLastAttended() != null ? String.valueOf(row.daysSinceLastAttended()) : "",
+                        row.registeredAhead() ? "yes" : "",
                         row.inconsistentResults(),
-                        csv(row.nextUnit()), csv(row.nextTest()),
                         row.status().label());
             }
             return null;
@@ -752,6 +754,8 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", progressService.runNextTestSummary(course,
+                roster.stream().map(de.pacer.domain.CourseUser::getUser).toList()));
         model.addAttribute("activePage", "run-overview-" + run.getId());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
