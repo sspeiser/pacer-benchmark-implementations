@@ -1276,6 +1276,17 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Results with a pass/fail but no recorded attendance are contradictory:
+    # attendance is authoritative, so those tests are reported as not taken.
+    # Flag them for instructor review rather than repairing them silently.
+    inconsistent_results = [
+        f"{reg.user.get_full_name() or reg.user.username} — {reg.test.title}"
+        for reg in registrations
+        if getattr(reg, "result", None) is not None
+        and reg.result.passed is not None
+        and not reg.result.attended
+    ]
+
     if request.method == "POST":
         rejected: list[str] = []
         for reg in registrations:
@@ -1344,5 +1355,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "inconsistent_results": inconsistent_results,
         },
     )

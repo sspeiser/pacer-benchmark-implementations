@@ -15,6 +15,15 @@
     {% endfor %}
 {% endif %}
 
+{% if inconsistent_results %}
+<div class="alert alert-warning">
+    Needs review: a pass/fail result is recorded without attendance for
+    {{ inconsistent_results|join:"; " }}.
+    Attendance is authoritative, so these tests are reported as not taken until
+    attendance is recorded.
+</div>
+{% endif %}
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}

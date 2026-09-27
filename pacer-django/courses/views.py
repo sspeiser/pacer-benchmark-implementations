@@ -96,8 +96,9 @@ def course_detail(
     ).count()
 
     total_tests = Test.objects.filter(course=course).count()
+    # Only attended tests with a recorded passing result count as passed
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__attended=True, result__passed=True
     ).count()
 
     # Log activity
@@ -217,6 +218,16 @@ def course_units(
         .order_by("running_number")
     )
 
+    # Per test, the registration shown is the one with a recorded result
+    # (across every run) if there is one, matching the tests page
+    test_reg_map = {}
+    for test in tests:
+        registrations = list(getattr(test, "user_registrations", []))
+        graded = [r for r in registrations if getattr(r, "result", None) is not None]
+        chosen = graded[0] if graded else (registrations[0] if registrations else None)
+        if chosen is not None:
+            test_reg_map[test.id] = chosen
+
     return render(
         request,
         "courses/course_units.html",
@@ -228,6 +239,7 @@ def course_units(
             "tests": tests,
             "unit_status_map": unit_status_map,
             "test_status_map": test_status_map,
+            "test_reg_map": test_reg_map,
         },
     )
 
