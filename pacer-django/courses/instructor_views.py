@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -43,6 +43,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator, next_not_passed_test
 
@@ -1084,6 +1085,86 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest,
+    slug: str,
+    user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponse:
+    """
+    Read-only detail page for one participant.
+
+    Gathers, across the participant's whole history in the course, the
+    headline figures the run overview shows, the course runs they are
+    enrolled in, their finished and in-progress units, and their
+    complete test history with the recorded results. It presents
+    information only — nothing here changes the participant's data.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, user_id=user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    # The course runs this student is enrolled in, in their sequence.
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    runs = enrollments
+    first_run = enrollments[0].course_run if enrollments else None
+
+    # Headline figures: the student's overview row scoped to one of their
+    # own runs, so the numbers read the same as in the run overviews
+    # they appear in (whole-history figures are run-independent).
+    calc = ProgressCalculator(course)
+    if first_run is not None:
+        overview = calc.get_instructor_overview(course_run=first_run)
+    else:
+        overview = calc.get_instructor_overview()
+    stats = next((p for p in overview if p.user_id == user.id), None)
+    if stats is None:
+        raise Http404
+
+    # Units finished vs. started but not finished.
+    progress = (
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in progress if p.finished_at]
+    in_progress_units = [p for p in progress if p.started_at and not p.finished_at]
+
+    # Complete test history, oldest sitting first.
+    sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "user": user,
+            "stats": stats,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
         },
     )
 
