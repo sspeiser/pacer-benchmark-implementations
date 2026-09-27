@@ -16,8 +16,10 @@ from typing import Any, ParamSpec, TypeVar
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
+from django.template.response import TemplateResponse
 
 from .context import CourseContext
+from .models import CourseRun, CourseUser
 
 P = ParamSpec("P")
 R = TypeVar("R", bound=HttpResponse)
@@ -88,7 +90,33 @@ def with_course_context(
                 return redirect("courses:detail", slug=slug)
 
             kwargs["ctx"] = ctx
-            return view_func(request, slug, *args, **kwargs)
+            
+            # Store course on request for context processor
+            request._course_context_course = ctx.course  # type: ignore[attr-defined]
+            
+            # For instructor views, pass active assigned runs for sidebar
+            if require_instructor and ctx.course is not None:
+                kwargs["instructor_active_runs"] = CourseRun.objects.filter(
+                    course=ctx.course,
+                    instructor=request.user,
+                    status=CourseRun.Status.ACTIVE,
+                ).order_by("-start_date")
+            
+            response = view_func(request, slug, *args, **kwargs)
+            
+            # If it's a TemplateResponse, also add instructor_active_runs to context
+            if isinstance(response, TemplateResponse):
+                if require_instructor and ctx.course is not None:
+                    response.context_data.setdefault(
+                        "instructor_active_runs", 
+                        CourseRun.objects.filter(
+                            course=ctx.course,
+                            instructor=request.user,
+                            status=CourseRun.Status.ACTIVE,
+                        ).order_by("-start_date")
+                    )
+            
+            return response
 
         return wrapper
 
