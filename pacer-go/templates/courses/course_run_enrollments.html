@@ -7,6 +7,7 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$candidates := index .Data "Candidates"}}
+{{$enrolledRuns := index .Data "EnrolledRuns"}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
 
@@ -51,6 +52,17 @@
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                     <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
                 </form>
+                {{$targets := index $enrolledRuns .UserID}}
+                {{if $targets}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/move/" style="display:inline;">
+                    <select name="target_run_id" onchange="this.form.submit()" style="font-size:0.8rem;">
+                        <option value="">Move to...</option>
+                        {{range $targets}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                </form>
+                {{end}}
             </td>
         </tr>
         {{end}}
