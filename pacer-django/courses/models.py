@@ -430,6 +430,8 @@ class CourseRun(models.Model):
         default=True, help_text="Whether participants can enroll in this run"
     )
 
+
+
     class Meta:
         db_table = "course_runs"
         ordering = ["course", "-start_date"]
@@ -618,6 +620,14 @@ class UnitProgress(models.Model):
 
 
 class LearningGoalProgress(models.Model):
+    """
+    Tracks when a user achieves a learning goal.
+    """
+
+    class CourseRunStatus(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
     """
     Tracks when a user achieves a learning goal.
     """
