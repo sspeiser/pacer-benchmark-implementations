@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+import logging
+from typing import Sequence, Union
+  
+import sqlalchemy as sa
+from alembic import op
+  
+log = logging.getLogger(__name__)
+
+
+# Revision identifiers used by Alembic. 
+revision: str = "09"  # Need to fix - correct would be "002"  
+down_revision: Union[str | None] = "001"    
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+class TestScoreConverter:   
+    scale_map = { 
+        60: [1,2,4,5],  
+        30: [3,6]
+     } 
+    
+def get_test_divisor(test_id) -> int | None :  
+   from app.database import SessionLocal
+   
+   session = SessionLocal()
+
