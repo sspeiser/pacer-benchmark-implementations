@@ -14,7 +14,9 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <div th:if="${!canInstruct}" class="alert alert-warning mb">Only instructors can change enrollments.</div>
+
+        <div th:if="${canInstruct}" class="card container-md mb">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -47,12 +49,14 @@
                     <td th:text="${e.user.username}">–</td>
                     <td th:text="${e.user.email}">–</td>
                     <td>
-                        <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                              method="post" style="display:inline;">
-                            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                            <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
-                        </form>
-                        <span th:if="${moveTargets[e.user.id] != null and !moveTargets[e.user.id].isEmpty()}">
+                        <span th:if="${canInstruct}">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                  method="post" style="display:inline;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                            </form>
+                        </span>
+                        <span th:if="${canInstruct and moveTargets[e.user.id] != null and !moveTargets[e.user.id].isEmpty()}">
                             | 
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/move/(slug=${course.slug},id=${run.id})}"
                                   method="post" style="display:inline;">

@@ -695,31 +695,44 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
-        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
-        Set<Long> enrolledUserIds = new HashSet<>();
-        for (CourseRunEnrollment e : enrollments) enrolledUserIds.add(e.getUser().getId());
 
-        List<CourseUser> available = new ArrayList<>();
-        for (CourseUser cu : courseUserRepository.findParticipantsByCourse(course)) {
-            if (!enrolledUserIds.contains(cu.getUser().getId())) available.add(cu);
-        }
+        // Non-instructors can view the page but cannot make changes.
+        model.addAttribute("canInstruct", ctx.canInstruct());
 
-        // Prepare move-target options per enrolled user (only runs they're not already in)
-        Map<Long, List<CourseRun>> moveTargets = new HashMap<>();
-        for (CourseRunEnrollment en : enrollments) {
-            List<CourseRun> targets = courseRunEnrollmentRepository.findRunsUserNotEnrolledIn(en.getUser(), course.getId());
-            moveTargets.put(en.getUser().getId(), targets);
+        if (!ctx.canInstruct()) {
+            // Show the roster but not controls;
+            List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
+            Set<Long> enrolledUserIds = new HashSet<>();
+            for (CourseRunEnrollment e : enrollments) enrolledUserIds.add(e.getUser().getId());
+
+            model.addAttribute("enrollments", enrollments);
+        } else {
+            List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
+            Set<Long> enrolledUserIds = new HashSet<>();
+            for (CourseRunEnrollment e : enrollments) enrolledUserIds.add(e.getUser().getId());
+
+            List<CourseUser> available = new ArrayList<>();
+            for (CourseUser cu : courseUserRepository.findParticipantsByCourse(course)) {
+                if (!enrolledUserIds.contains(cu.getUser().getId())) available.add(cu);
+            }
+
+            // Prepare move-target options per enrolled user (only runs they're not already in)
+            Map<Long, List<CourseRun>> moveTargets = new HashMap<>();
+            for (CourseRunEnrollment en : enrollments) {
+                List<CourseRun> targets = courseRunEnrollmentRepository.findRunsUserNotEnrolledIn(en.getUser(), course.getId());
+                moveTargets.put(en.getUser().getId(), targets);
+            }
+
+            model.addAttribute("enrollments", enrollments);
+            model.addAttribute("available", available);
+            model.addAttribute("moveTargets", moveTargets);
         }
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
-        model.addAttribute("enrollments", enrollments);
-        model.addAttribute("available", available);
-        model.addAttribute("moveTargets", moveTargets);
         model.addAttribute("currentUser", user);
         return "courses/course_run_enrollments";
     }
@@ -734,7 +747,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -765,7 +781,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
@@ -793,7 +812,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun sourceRun = resolveRun(id, course);
         CourseRun targetRun = resolveRun(targetRunId, course);
