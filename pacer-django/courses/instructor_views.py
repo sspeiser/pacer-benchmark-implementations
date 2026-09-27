@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -350,7 +350,11 @@ def manage_course_runs(
         course_runs.select_related("instructor")
         .annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                distinct=True,
+                filter=~Q(enrollments__course_run__status="demo"),
+            ),
         )
         .order_by("-semester", "study_program", "course_level")
     )
@@ -1180,25 +1184,89 @@ def course_run_enrollments(
                     f"Removed {username} from {course_run.title}.",
                 )
 
+        elif action == "move":
+            # Move a participant to another run
+            enrollment_id = request.POST.get("enrollment_id")
+            target_run_id = request.POST.get("target_run_id")
+            if enrollment_id and target_run_id:
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment, id=enrollment_id, course_run=course_run
+                )
+                target_run = get_object_or_404(
+                    CourseRun, id=target_run_id, course=course
+                )
+                # Check if already enrolled in target run
+                existing = CourseRunEnrollment.objects.filter(
+                    user=enrollment.user, course_run=target_run
+                ).first()
+                if not existing:
+                    username = enrollment.user.username
+                    enrollment.delete()
+                    new_seq = (
+                        CourseRunEnrollment.objects.filter(user=enrollment.user)
+                        .values_list("sequence", flat=True)
+                        .order_by("-sequence")
+                        .first()
+                    )
+                    seq = (new_seq + 1) if new_seq is not None else 1
+                    CourseRunEnrollment.objects.create(
+                        user=enrollment.user,
+                        course_run=target_run,
+                        sequence=seq,
+                    )
+                    messages.success(
+                        request,
+                        f"Moved {username} to {target_run.title}.",
+                    )
+                else:
+                    messages.info(
+                        request,
+                        f"{enrollment.user.username} is already enrolled in {target_run.title}.",
+                    )
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
 
-    # GET request - show current enrollments
-    enrolled_users = (
+    # GET request - show current enrollments (exclude staff)
+    enrolled_users_qs = (
         CourseRunEnrollment.objects.filter(course_run=course_run)
+        .exclude(user__is_staff=True)
         .select_related("user")
         .order_by("user__username")
     )
 
     # Get all course participants not already enrolled in this run
-    enrolled_user_ids = set(e.user_id for e in enrolled_users)
+    enrolled_user_ids = set(e.user_id for e in enrolled_users_qs)
     available_participants = (
         CourseUser.objects.filter(course=course, is_participant=True)
         .exclude(user_id__in=enrolled_user_ids)
         .select_related("user")
         .order_by("user__username")
     )
+
+    # Get all other runs for move targets (exclude demo runs, and current run)
+    other_runs = list(
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run_id)
+        .exclude(status="demo")
+        .order_by("-semester", "study_program", "course_level")
+    )
+
+    # Build combined enrollment rows with move targets for each participant
+    from collections import namedtuple
+
+    EnrollmentRow = namedtuple(
+        "EnrollmentRow", ["enrollment", "move_targets"]
+    )
+    enrollment_rows = []
+    for enrollment in enrolled_users_qs:
+        user_run_ids = set(
+            CourseRunEnrollment.objects.filter(user=enrollment.user)
+            .values_list("course_run_id", flat=True)
+        )
+        available = [r for r in other_runs if r.id not in user_run_ids]
+        enrollment_rows.append(EnrollmentRow(enrollment, available))
 
     return render(
         request,
@@ -1208,7 +1276,7 @@ def course_run_enrollments(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
-            "enrolled_users": enrolled_users,
+            "enrollment_rows": enrollment_rows,
             "available_participants": available_participants,
         },
     )
