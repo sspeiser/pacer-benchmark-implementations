@@ -189,6 +189,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs_count: int = 1
 
     @property
     def units_percentage(self) -> int:
@@ -757,6 +758,9 @@ class ProgressCalculator:
 
         Same as get_instructor_overview but scoped to participants of one run.
 
+        Excludes staff-role users and Demo-run-only enrollments from the list.
+        Test results are aggregated across ALL runs by test number.
+
         Args:
             course_run_id: The ID of the course run to scope to
 
@@ -775,10 +779,10 @@ class ProgressCalculator:
 
         course_run = CourseRun.objects.get(id=course_run_id, course=self.course)
 
-        # Get only participants enrolled in this specific run
+        # Get only participants enrolled in this specific run (exclude staff users)
         enrollments = CourseRunEnrollment.objects.filter(
             course_run=course_run
-        ).select_related("user").order_by(
+        ).select_related("user").filter(user__is_staff=False).order_by(
             "user__last_name", "user__first_name", "user__username"
         )
 
@@ -787,17 +791,24 @@ class ProgressCalculator:
 
         participant_ids = [e.user_id for e in enrollments]
 
-        # Get all user runs (for schedule calculation)
+        # Get all user runs (for schedule calculation) - exclude staff filter here
         all_enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
+        # Count non-Demo runs per user
+        user_non_demo_runs_count: dict[int, int] = {}
         for enrollment in all_enrollments:
-            if enrollment.user_id not in user_runs_map:
-                user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
+            uid = enrollment.user_id
+            if uid not in user_runs_map:
+                user_runs_map[uid] = []
+                user_non_demo_runs_count[uid] = 0
+            user_runs_map[uid].append(enrollment.course_run)
+            # Count non-Demo runs for course_runs_count column
+            if enrollment.course_run.status != "demo":
+                user_non_demo_runs_count[uid] += 1
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -905,12 +916,15 @@ class ProgressCalculator:
                 if is_failed:
                     tests_failed += 1
 
-                # Count due tests
+                # Count all passing test results regardless of due_date (results aggregate across runs)
+                if is_passed:
+                    tests_completed += 1
+
+                # Count due tests for overdue tracking
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    # Overdue only if not passed - already_failed counted separately
+                    if not is_passed and not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -933,6 +947,9 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Count non-Demo runs for this user
+            cr_count = user_non_demo_runs_count.get(user.id, 0)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -954,6 +971,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=cr_count,
                 )
             )
 

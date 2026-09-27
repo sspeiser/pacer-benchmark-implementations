@@ -1180,6 +1180,48 @@ def course_run_enrollments(
                     f"Removed {username} from {course_run.title}.",
                 )
 
+        elif action == "move":
+            # Move a participant to another run (preserve results, just change enrollment)
+            enrollment_id = request.POST.get("enrollment_id")
+            target_course_run_id = request.POST.get("target_course_run_id")
+            if enrollment_id and target_course_run_id:
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment, id=enrollment_id, course_run=course_run
+                )
+                target_run = get_object_or_404(
+                    CourseRun, id=target_course_run_id, course=course
+                )
+                # Reject moves to Demo runs per spec requirement 3c
+                if target_run.status == 'demo':
+                    messages.error(
+                        request,
+                        "Cannot move participant to a Demo run.",
+                    )
+                else:
+                    username = enrollment.user.username
+                    # Delete current enrollment and create new one in target run
+                    sequence = enrollment.sequence
+                    enrollment.delete()
+                    # Check not already enrolled in target run
+                    existing_target = CourseRunEnrollment.objects.filter(
+                        user=enrollment.user, course_run=target_run
+                    ).first()
+                    if not existing_target:
+                        CourseRunEnrollment.objects.create(
+                            user=enrollment.user,
+                            course_run=target_run,
+                            sequence=sequence,
+                        )
+                        messages.success(
+                            request,
+                            f"Moved {username} from {course_run.title} to {target_run.title}.",
+                        )
+                    else:
+                        messages.error(
+                            request,
+                            f"{username} is already enrolled in {target_run.title}.",
+                        )
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1200,6 +1242,26 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Get all course runs for the current course (to offer as move targets)
+    # Per spec requirement 3c: include active/completed only, exclude demo
+    from courses.models import CourseRun as CR
+    valid_statuses = ['active', 'completed']
+    all_course_runs = CourseRun.objects.filter(
+        course=course, status__in=valid_statuses
+    ).order_by("-start_date")
+
+    # Build a mapping of user_id to their available target runs (excluding already enrolled runs)
+    user_available_runs_map: dict[int, list[CourseRun]] = {}
+    for enrollment in enrolled_users:
+        uid = enrollment.user_id
+        # Get ALL runs this user is ALREADY enrolled in across the course
+        already_enrolled_run_ids = set(CourseRunEnrollment.objects.filter(
+            user=enrollment.user, course_run__course=course
+        ).values_list("course_run_id", flat=True))
+        # Available target runs are all runs minus those already enrolled in
+        available = [r for r in all_course_runs if r.id not in already_enrolled_run_ids]
+        user_available_runs_map[uid] = available
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1210,5 +1272,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_users": enrolled_users,
             "available_participants": available_participants,
+            "all_course_runs": all_course_runs,
+            "user_available_runs_map": user_available_runs_map,
         },
     )
