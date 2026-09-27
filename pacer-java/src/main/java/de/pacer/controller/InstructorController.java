@@ -37,6 +37,7 @@ public class InstructorController {
     private final TestRepository testRepository;
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final UserRepository userRepository;
     private final ProgressService progressService;
 
@@ -50,6 +51,7 @@ public class InstructorController {
                                 TestRepository testRepository,
                                 TestRegistrationRepository testRegistrationRepository,
                                 TestResultRepository testResultRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 UserRepository userRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
@@ -62,6 +64,7 @@ public class InstructorController {
         this.testRepository = testRepository;
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.userRepository = userRepository;
         this.progressService = progressService;
     }
@@ -767,6 +770,85 @@ public class InstructorController {
     /** One participant table row: the progress row plus its richer per-run metrics. */
     public record RunOverviewPair(ProgressService.ParticipantOverviewRow row,
                                   ProgressService.RunParticipantMetrics metrics) {}
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    @GetMapping("/students/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        CourseUser cu = courseUserRepository.findWithUserByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        ProgressService.ParticipantOverviewRow row =
+                progressService.getInstructorOverview(course, List.of(cu)).get(0);
+        ProgressService.RunParticipantMetrics metrics =
+                progressService.getRunOverview(course, List.of(cu)).metrics().get(0);
+
+        // The course runs the student is enrolled in (Demo runs excluded),
+        // ordered by start date, each with the student's sequence in it.
+        List<StudentRunRow> runs = courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId()).stream()
+                .filter(e -> !"demo".equals(e.getCourseRun().getStatus()))
+                .sorted(Comparator
+                        .comparing((CourseRunEnrollment e) -> {
+                            LocalDate d = e.getCourseRun().getStartDate();
+                            return d == null ? LocalDate.MAX : d;
+                        })
+                        .thenComparing(e -> e.getCourseRun().getId()))
+                .map(e -> new StudentRunRow(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        // Finished vs. in-progress units, each ordered by unit number.
+        List<StudentUnitRow> units = unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId()).stream()
+                .map(up -> new StudentUnitRow(up.getUnit(), up.getFinishedAt() != null, up.getFinishedAt()))
+                .sorted(Comparator
+                        .comparing((StudentUnitRow u) -> u.finished() ? 0 : 1)
+                        .thenComparing(u -> u.unit().getRunningNumber())
+                        .thenComparing(u -> u.finished() ? "" : "·"))
+                .toList();
+
+        // Test sittings: one entry per registration (Demo-run registrations
+        // excluded), with the recorded result where one exists.
+        List<StudentTestSitting> sittings = new ArrayList<>();
+        for (TestRegistration tr : testRegistrationRepository.findWithTestByUserAndCourseId(student, course.getId())) {
+            if ("demo".equals(tr.getTestDate().getCourseRun().getStatus())) continue;
+            TestResult result = testResultRepository.findByTestRegistration(tr).orElse(null);
+            sittings.add(new StudentTestSitting(tr.getTest(), tr.getTestDate().getScheduledAt(), result));
+        }
+        sittings.sort(Comparator
+                .comparing((StudentTestSitting s) -> s.testDate() == null ? LocalDateTime.MAX : s.testDate())
+                .thenComparing(s -> s.test().getRunningNumber()));
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("row", row);
+        model.addAttribute("metrics", metrics);
+        model.addAttribute("runs", runs);
+        model.addAttribute("units", units);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
+    }
+
+    /** One enrolled course run with the student's sequence within it. */
+    public record StudentRunRow(CourseRun run, int sequence) {}
+
+    /** One unit of the student's progress: finished (with finish date) or in progress. */
+    public record StudentUnitRow(Unit unit, boolean finished, LocalDateTime finishedAt) {}
+
+    /** One test sitting: the registration's test, date and recorded result (if any). */
+    public record StudentTestSitting(Test test, LocalDateTime testDate, TestResult result) {}
 
     /** Quote a CSV cell only when it contains a comma, quote, or newline. */
     private static String csv(String s) {
