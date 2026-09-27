@@ -71,6 +71,7 @@
                 <td>
                     <a href="{% url 'courses:course_run_test_dates' course.slug run.id %}" name="Create test dates" class="btn-secondary">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug run.id %}" name="Edit" class="btn-secondary">Edit</a>
+                    <a href="{% url 'courses:course_run_overview' course.slug run.id %}" name="View" class="btn-secondary">View</a>
                 </td>
             </tr>
             {% empty %}
