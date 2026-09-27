@@ -191,6 +191,22 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    # History-wide test metrics (run overview page):
+    # total_failed_sittings — all failed sittings (attended, graded failing)
+    # across the participant's whole course history.
+    total_failed_sittings: int = 0
+    # open_failures — failed sittings of the participant's next test;
+    # None when the participant has no next test (passed everything).
+    open_failures: int | None = None
+    # days_since_last_attended — whole days since the most recent test the
+    # participant attended; None when they have never attended one.
+    days_since_last_attended: int | None = None
+    # has_upcoming_registration — True when at least one registration is
+    # for a date still in the future.
+    has_upcoming_registration: bool = False
+    # next_test — lowest-numbered test with no recorded passing result
+    # (None when every test has been passed).
+    next_test: Test | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -648,6 +664,13 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # All registrations per user (every attempt, not just the most
+        # recent per test) — the history-wide test metrics below count
+        # each sitting individually.
+        all_regs_by_user: dict[int, list[TestRegistration]] = {}
+        for all_reg in all_registrations:
+            all_regs_by_user.setdefault(all_reg.user_id, []).append(all_reg)
+
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -743,6 +766,53 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # History-wide test metrics, computed over every registration
+            # the participant holds for this course (all runs, all
+            # attempts). Attendance is authoritative: a sitting only
+            # counts as passed/failed when attended and graded, matching
+            # the notion of "attended and failed" used elsewhere.
+            total_failed_sittings = 0
+            passed_test_ids: set[int] = set()
+            failed_by_test: dict[int, int] = {}
+            last_attended: datetime | None = None
+            has_upcoming_registration = False
+            for attempt in all_regs_by_user.get(user.id, []):
+                scheduled_at = (
+                    attempt.test_date.scheduled_at if attempt.test_date else None
+                )
+                if scheduled_at is not None and scheduled_at > now:
+                    has_upcoming_registration = True
+                result = getattr(attempt, "result", None)
+                if result is None or not result.attended:
+                    continue
+                if result.passed is True:
+                    passed_test_ids.add(attempt.test_id)
+                elif result.passed is False:
+                    total_failed_sittings += 1
+                    failed_by_test[attempt.test_id] = (
+                        failed_by_test.get(attempt.test_id, 0) + 1
+                    )
+                if (
+                    scheduled_at is not None
+                    and (last_attended is None or scheduled_at > last_attended)
+                ):
+                    last_attended = scheduled_at
+
+            # Next test: lowest-numbered test with no recorded passing
+            # result (None when the participant has passed every test).
+            next_test: Test | None = None
+            for test in tests:
+                if test.id not in passed_test_ids:
+                    next_test = test
+                    break
+
+            open_failures: int | None = (
+                failed_by_test.get(next_test.id, 0) if next_test is not None else None
+            )
+            days_since_last_attended: int | None = (
+                (now - last_attended).days if last_attended is not None else None
+            )
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -787,6 +857,11 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    total_failed_sittings=total_failed_sittings,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_upcoming_registration=has_upcoming_registration,
+                    next_test=next_test,
                 )
             )
 

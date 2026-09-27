@@ -580,6 +580,25 @@ def course_run_overview(
 
         return response
 
+    # Next-test summary for this run's participants: for each course test,
+    # how many have it as their next test, and of those how many have
+    # already failed it at least once (second-or-later try).
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary: list[dict[str, object]] = []
+    for test in tests:
+        with_this_next = [
+            p
+            for p in participants
+            if p.next_test is not None and p.next_test.id == test.id
+        ]
+        next_test_summary.append(
+            {
+                "test": test,
+                "up_next": len(with_this_next),
+                "second_try": sum(1 for p in with_this_next if p.open_failures),
+            }
+        )
+
     # Get summary stats for the header
     total = len(participants)
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
@@ -596,6 +615,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
