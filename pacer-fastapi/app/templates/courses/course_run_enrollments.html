@@ -42,6 +42,23 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn">Remove from run</button>
             </form>
+            {% if target_runs %}
+            <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/move" style="display:inline;margin-left:1rem">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <select name="target_run_id" required>
+                <option value="" disabled selected>Move to ...</option>
+                {% set available_runs = [tr for tr in target_runs if tr.id not in user_run_map.get(e.user_id, set())] %}
+                {% if available_runs %}
+                  {% for tr in available_runs %}
+                    <option value="{{ tr.id }}">{{ tr.title }}</option>
+                  {% endfor %}
+                {% else %}
+                  <option value="" disabled>No valid targets</option>
+                {% endif %}
+              </select>
+              <button type="submit" class="btn btn-primary">Go</button>
+            </form>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
