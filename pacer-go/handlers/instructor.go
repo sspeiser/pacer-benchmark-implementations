@@ -31,6 +31,49 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// isRunManager checks whether the current user may mutate course-run or enrollment
+// data: any staff user, or any instructor of the course.
+// Returns (course, courseUser, canManage) — callers must check canManage before
+// allowing mutations. For viewing pages, callers should still allow access even
+// when canManage is false.
+func isRunManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+
+	// Staff users can always manage.
+	if user.IsStaff {
+		return course, cu, true
+	}
+
+	// Course instructors can manage.
+	if cu != nil && cu.IsInstructor {
+		return course, cu, true
+	}
+
+	// Everyone else (participants, non-enrolled users) can view but not mutate.
+	return course, cu, false
+}
+
+// requireRunManager checks that the current user may mutate run/enrollment data
+// (instructor or staff). Refuses with a flash message and redirect otherwise.
+func requireRunManager(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, fallbackURL string) (*models.Course, *models.CourseUser) {
+	_, cu, ok := isRunManager(w, r, db, slug)
+	if !ok {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, fallbackURL, http.StatusFound)
+		return nil, nil
+	}
+
+	// Reload course for caller
+	user := MustGetUser(r)
+	course, _, _ := LoadCourseAndCourseUser(db, slug, user.ID)
+	return course, cu
+}
+
 // CourseRunOverview shows the overview for a specific course run: participants enrolled in it.
 func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +282,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, canManage := isRunManager(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -347,6 +390,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Enrolled":   enrolled,
 				"Available":  available,
+				"CanManage":  canManage,
 			},
 		}
 		data = WithInstructorSidebar(db, data, course.ID, user.ID)
@@ -362,7 +406,7 @@ func EnrollParticipantToRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireRunManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
 		if course == nil {
 			return
 		}
@@ -435,7 +479,7 @@ func RemoveFromRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireRunManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
 		if course == nil {
 			return
 		}
@@ -483,7 +527,7 @@ func MoveParticipantToRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireRunManager(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/enrollments/")
 		if course == nil {
 			return
 		}
@@ -956,7 +1000,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, canManage := isRunManager(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1026,6 +1070,7 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"CourseRuns":   runs,
 				"StatusFilter": statusFilter,
 				"Scope":        scope,
+				"CanManage":    canManage,
 			},
 		}
 		data = WithInstructorSidebar(db, data, course.ID, user.ID)
