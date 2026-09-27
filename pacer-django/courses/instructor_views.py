@@ -95,6 +95,9 @@ def instructor_dashboard(
     overview = calc.get_participant_overview()
     stats2 = calc.get_summary_stats()
 
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(course, request.user)
+
     return render(
         request,
         "courses/instructor_dashboard.html",
@@ -108,6 +111,7 @@ def instructor_dashboard(
             "pace_choices": CourseUser.PaceLevel.choices,
             "overview": overview,
             "stats2": stats2,
+            "course_runs_for_instructor_menu": menu_runs,
         },
     )
 
@@ -130,6 +134,9 @@ def manage_access_requests(
         .order_by("-requested_at")
     )
 
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(ctx.course, request.user)
+
     return render(
         request,
         "courses/manage_access_requests.html",
@@ -138,6 +145,7 @@ def manage_access_requests(
             "ctx": ctx,
             "active_tab": "manage_access",
             "pending_requests": pending_requests,
+            "course_runs_for_instructor_menu": menu_runs,
         },
     )
 
@@ -232,6 +240,9 @@ def manage_participants(
         .order_by("user__username")
     )
 
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(ctx.course, request.user)
+
     return render(
         request,
         "courses/manage_participants.html",
@@ -241,6 +252,7 @@ def manage_participants(
             "active_tab": "manage_participants",
             "participants": participants,
             "pace_choices": CourseUser.PaceLevel.choices,
+            "course_runs_for_instructor_menu": menu_runs,
         },
     )
 
@@ -354,6 +366,9 @@ def manage_course_runs(
         .order_by("-semester", "study_program", "course_level")
     )
 
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(course, user)
+
     return render(
         request,
         "courses/manage_course_runs.html",
@@ -365,6 +380,7 @@ def manage_course_runs(
             "status_filter": status_filter,
             "scope": scope,
             "status_choices": CourseRun.Status.choices,
+            "course_runs_for_instructor_menu": menu_runs,
         },
     )
 
@@ -460,6 +476,9 @@ def course_run_test_dates(
         course=course,
     )
 
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(course, request.user)
+
     return render(
         request,
         "courses/course_run_test_dates.html",
@@ -468,7 +487,9 @@ def course_run_test_dates(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
+            "running_run_id": course_run.id,
             "form": CreateTestDatesForm(),
+            "course_runs_for_instructor_menu": menu_runs,
         },
     )
 
@@ -703,6 +724,9 @@ def participant_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(course, request.user)
+
     return render(
         request,
         "courses/participant_overview.html",
@@ -717,6 +741,7 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "course_runs_for_instructor_menu": menu_runs,
         },
     )
 
@@ -900,6 +925,8 @@ def course_run_schedule(
             "weeks": weeks,
             "columns": columns,
             "course_run": course_run,
+            "running_run_id": course_run.id,
+            "course_runs_for_instructor_menu": [],
         },
     )
 
@@ -1014,3 +1041,285 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+# --------------------------------------------------------------------------- #
+#  Course-run overview & enrollments                                          #
+# --------------------------------------------------------------------------- #
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Overview of participants enrolled in a specific course run.
+
+    Shows exactly the participants registered for this single run (via
+    CourseRunEnrollment), including unit/test progress scoped to the runs
+    that cover each participant's pace.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from accounts.utils import get_authenticated_user
+
+    user = get_authenticated_user(request)
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Participants enrolled in this run (ordered alphabetically)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # --- progress calculation (reuses the course-wide calculator) ---
+    from .services import ProgressCalculator, UnitStatus
+
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview()
+
+    # Build a lookup keyed by user_id so we can match enrollments to progress
+    row_by_user: dict[int, Any] = {row.user_id: row for row in overview_rows}
+
+    # --- CSV export -------------------------------------------------------- #
+    fmt = request.GET.get("format")
+    if fmt == "csv":
+        response = HttpResponse(content_type="text/csv")
+        filename = f"{course.slug}_{course_run.title.replace(' ', '_')}_overview.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Name",
+            "Email",
+            "Pace",
+            "Earliest Course Run",
+            "Units Completed",
+            "Units Due",
+            "Units %",
+            "Tests Completed",
+            "Tests Due",
+            "Tests %",
+            "Tests Failed",
+            "Next Unit",
+            "Next Test",
+            "Overdue Units",
+            "Overdue Tests",
+            "Status",
+        ])
+
+        for enrollment in enrollments:
+            row = row_by_user.get(enrollment.user_id, None)
+            if row is None:
+                continue
+
+            writer.writerow([
+                row.display_name,
+                row.email,
+                row.pace,
+                row.earliest_course_run or "",
+                row.units_completed,
+                row.units_due,
+                f"{row.units_percentage}%",
+                row.tests_completed,
+                row.tests_due,
+                f"{row.tests_percentage}%",
+                row.tests_failed,
+                f"Unit {row.next_unit_number}" if row.next_unit_number else "",
+                f"Test {row.next_test_number}" if row.next_test_number else "",
+                row.overdue_units,
+                row.overdue_tests,
+                row.status.label,
+            ])
+
+        return response
+
+    # --- Summary stats ----------------------------------------------------- #
+    run_participants = list(enrollments)
+    total = len(run_participants)
+    green = sum(1 for e in run_participants if row_by_user.get(e.user_id, None) and
+                row_by_user[e.user_id].status.name == "GREEN")
+    yellow = sum(1 for e in run_participants if row_by_user.get(e.user_id, None) and
+                 row_by_user[e.user_id].status.name == "YELLOW")
+    red = sum(1 for e in run_participants if row_by_user.get(e.user_id, None) and
+              row_by_user[e.user_id].status.name == "RED")
+
+    # Get instructor menu runs for sidebar
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(course, request.user)
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "running_run_id": course_run.id,
+            "participants": [
+                {"enrollment": e, "progress": row_by_user.get(e.user_id)}
+                for e in run_participants
+            ],
+            "stats": {
+                "total": total,
+                "green": green,
+                "yellow": yellow,
+                "red": red,
+            },
+            "course_runs_for_instructor_menu": menu_runs,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_enrollments(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Manage participants enrolled in a specific course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Participants currently enrolled in this run
+    enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+    # Prefetch pace from CourseUser
+    enrollment_users = set(e.user_id for e in enrollments)
+    paces = (
+        CourseUser.objects.filter(user_id__in=enrollment_users, course=course)
+        .values_list("user_id", "pace")
+    )
+    pace_map = {p[0]: p[1] for p in paces}
+
+    # All course participants NOT yet enrolled in this run (for the select box)
+    course_user_ids = CourseUser.objects.filter(
+        course=course, is_participant=True
+    ).values_list("user_id", flat=True)
+
+    already_enrolled = set(e.user_id for e in enrollments)
+    available_users = (
+        __import__("accounts.models", fromlist=["User"]).User.objects
+        .filter(id__in=course_user_ids, id__notin=already_enrolled)
+        .order_by("last_name", "first_name", "username")
+    )
+
+    # Instructor menu runs for sidebar
+    from .decorators import get_instructor_menu_runs
+    menu_runs = get_instructor_menu_runs(course, request.user)
+
+    return render(
+        request,
+        "courses/course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "course_run": course_run,
+            "enrollments": enrollments,
+            "available_users": available_users,
+            "course_runs_for_instructor_menu": menu_runs,
+            "pace_map": pace_map,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def enroll_participant_in_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Enroll a participant into a specific course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    participant_id = request.POST.get("course_user_id")
+
+    if participant_id:
+        # Check that user is a course participant (not just any user)
+        cu = CourseUser.objects.filter(
+            user_id=participant_id,
+            course=course,
+            is_participant=True,
+        ).first()
+
+        if cu:
+            try:
+                enrollment = CourseRunEnrollment.objects.get(
+                    user_id=participant_id,
+                    course_run=course_run,
+                )
+                # Already enrolled: remove them (toggle)
+                enrollment.delete()
+                messages.success(
+                    request,
+                    f"Removed {cu.user.username} from {course_run.title}.",
+                )
+            except CourseRunEnrollment.DoesNotExist:
+                # Not yet enrolled: create
+                CourseRunEnrollment.objects.create(
+                    user=cu.user,
+                    course_run=course_run,
+                    sequence=CourseRunEnrollment.objects.filter(
+                        user=cu.user
+                    ).count() + 1,
+                )
+                messages.success(
+                    request,
+                    f"Enrolled {cu.user.username} in {course_run.title}.",
+                )
+        else:
+            messages.error(request, "Select is empty or invalid.")
+
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def remove_participant_from_run(
+    request: HttpRequest,
+    slug: str,
+    course_run_id: int,
+    course_user_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Remove a participant's enrollment record for this specific run.
+    """
+    assert ctx is not None
+    if request.method != "POST":
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    enrollment = CourseRunEnrollment.objects.filter(
+        user_id=course_user_id,
+        course_run=course_run,
+    ).first()
+
+    if enrollment:
+        username = enrollment.user.username
+        enrollment.delete()
+        messages.success(request, f"Removed {username} from {course_run.title}.")
+    else:
+        messages.info(request, "Participant was not enrolled in this run.")
+
+    return redirect("courses:course_run_enrollments", slug=slug, course_run_id=course_run_id)
+

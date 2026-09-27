@@ -93,3 +93,19 @@ def with_course_context(
         return wrapper
 
     return decorator
+
+
+def get_instructor_menu_runs(course, user) -> list:
+    """
+    Get active course runs where the given user is assigned as instructor,
+    filtered to a specific course instance.
+
+    Returns a list of CourseRun objects ordered by semester / program / level.
+    """
+    from courses.models import CourseRun
+
+    return list(
+        CourseRun.objects.filter(
+            course=course, instructor=user, status="active"
+        ).order_by("semester", "study_program", "course_level")
+    )

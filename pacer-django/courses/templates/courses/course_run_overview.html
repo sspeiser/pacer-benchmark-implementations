@@ -1,0 +1,153 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>{{ course_run.title }}</h1>
+    <div style="display:flex;gap:0.5rem;">
+        {% if request.GET.format != 'csv' %}
+            <a href="?format=csv" class="btn">Export CSV</a>
+        {% endif %}
+        {% if running_run_id %}
+            <a href="{% url 'courses:course_run_test_dates' course.slug running_run_id %}" class="btn-secondary">Test Dates</a>
+            <a href="{% url 'courses:course_run_schedule' course.slug running_run_id %}" class="btn-secondary">Schedule</a>
+            <a href="{% url 'courses:course_run_enrollments' course.slug running_run_id %}" class="btn-secondary">Enrollments</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="grid grid-2 mb-2">
+    <div class="card">
+        <div class="muted small">Total Participants</div>
+        <div style="font-size: 1.5rem; font-weight: 600;">{{ stats.total }}</div>
+    </div>
+    <div class="card flex" style="gap: 1.5rem;">
+        <div>
+            <div class="muted small">On Track</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--success);">{{ stats.green }}</div>
+        </div>
+        <div>
+            <div class="muted small">Behind</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--warning);">{{ stats.yellow }}</div>
+        </div>
+        <div>
+            <div class="muted small">At Risk</div>
+            <div style="font-size: 1.25rem; font-weight: 600; color: var(--danger);">{{ stats.red }}</div>
+        </div>
+    </div>
+</div>
+
+{% if participants %}
+<div style="overflow-x: auto;">
+<table id="overview-table">
+    <thead>
+        <tr>
+            <th data-sort="string">Name &amp; Email</th>
+            <th data-sort="number">Units</th>
+            <th data-sort="number">Tests</th>
+            <th data-sort="number">Failed</th>
+            <th data-sort="string">Next Unit</th>
+            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for pair in participants %}
+        {% if pair.progress %}
+        <tr>
+            <td>
+                <strong>{{ pair.progress.display_name }}</strong><br/>
+                <span class="muted small">{{ pair.progress.email|default:"—" }}</span>
+            </td>
+            <td>
+                {{ pair.progress.units_completed }}/{{ pair.progress.units_due }}
+                <span class="muted small">({{ pair.progress.units_percentage }}%)</span>
+                {% if pair.progress.overdue_units > 0 %}
+                <br><span class="status status-red">{{ pair.progress.overdue_units }} overdue</span>
+                {% endif %}
+            </td>
+            <td>
+                {{ pair.progress.tests_completed }}/{{ pair.progress.tests_due }}
+                <span class="muted small">({{ pair.progress.tests_percentage }}%)</span>
+                {% if pair.progress.overdue_tests > 0 %}
+                <br><span class="status status-red">{{ pair.progress.overdue_tests }} overdue</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if pair.progress.tests_failed > 0 %}
+                <span class="status status-red">{{ pair.progress.tests_failed }}</span>
+                {% else %}
+                <span class="muted">0</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if pair.progress.next_unit_number %}
+                Unit {{ pair.progress.next_unit_number }}
+                <div class="muted small">{{ pair.progress.next_unit_title|truncatewords:5 }}</div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if pair.progress.next_test_number %}
+                Test {{ pair.progress.next_test_number }}
+                <div class="muted small">{{ pair.progress.next_test_title|truncatewords:5 }}</div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td data-sort-value="{{ pair.progress.status.name }}">
+                <span class="status {{ pair.progress.status.css_class }}">{{ pair.progress.status.label }}</span>
+            </td>
+        </tr>
+        {% endif %}
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const table = document.getElementById('overview-table');
+    if (!table) return;
+    const headers = table.querySelectorAll('th[data-sort]');
+
+    headers.forEach((header, index) => {
+        header.style.cursor = 'pointer';
+        header.addEventListener('click', () => {
+            const tbody = table.querySelector('tbody');
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            const sortType = header.dataset.sort;
+            const isAsc = header.classList.contains('sort-asc');
+
+            headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+
+            rows.sort((a, b) => {
+                let aVal = a.children[index].dataset.sortValue || a.children[index].textContent.trim();
+                let bVal = b.children[index].dataset.sortValue || b.children[index].textContent.trim();
+
+                if (sortType === 'number') {
+                    aVal = parseFloat(aVal) || 0;
+                    bVal = parseFloat(bVal) || 0;
+                    return isAsc ? bVal - aVal : aVal - bVal;
+                }
+
+                return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+            });
+
+            header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
+            rows.forEach(row => tbody.appendChild(row));
+        });
+    });
+});
+</script>
+
+<style>
+th[data-sort]:hover { background: var(--border); }
+th.sort-asc::after { content: ' \2191'; }
+th.sort-desc::after { content: ' \2193'; }
+</style>
+
+{% else %}
+<p class="muted">No participants enrolled in this course run yet.</p>
+{% endif %}
+{% endblock %}
