@@ -93,6 +93,14 @@ class ParticipantStatus(Enum):
     YELLOW = "yellow"
     RED = "red"
 
+    @property
+    def label(self) -> str:
+        return {
+            "green": "On track",
+            "yellow": "Behind",
+            "red": "At risk",
+        }[self.value]
+
 
 @dataclass
 class UnitInfo:
@@ -125,6 +133,9 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit: str = ""
+    next_test: str = ""
 
 
 class ProgressCalculator:
@@ -453,6 +464,154 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
+                )
+            )
+
+        return participants
+
+    def get_run_participant_overview(self, course_run_id: int) -> list[ParticipantInfo]:
+        """Return overview of participants enrolled in a specific run."""
+        from app.models import CourseUser
+
+        # Get enrollments for this specific run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .all()
+        )
+
+        now = datetime.now(tz=BERLIN_TZ)
+        user_ids = [e.user_id for e in enrollments]
+
+        # Get the run
+        course_run = self.db.get(CourseRun, course_run_id)
+        if not course_run:
+            return []
+
+        participants = []
+        for enrollment in enrollments:
+            user = enrollment.user
+            if not user:
+                continue
+
+            # Get CourseUser for pace info
+            cu = (
+                self.db.query(CourseUser)
+                .filter(CourseUser.user_id == user.id, CourseUser.course_id == self.course.id)
+                .first()
+            )
+            pace = cu.pace if cu else "normal"
+
+            # Use this specific run for schedule calculation
+            schedule = self._build_schedule(pace, [course_run])
+
+            # Fetch unit progress
+            unit_progress_map: dict[int, UnitProgress] = {}
+            if self.course.units:
+                unit_ids_list = [u.id for u in self.course.units]
+                records = (
+                    self.db.query(UnitProgress)
+                    .filter(
+                        UnitProgress.user_id == user.id,
+                        UnitProgress.unit_id.in_(unit_ids_list),
+                    )
+                    .all()
+                )
+                unit_progress_map = {r.unit_id: r for r in records}
+
+            # Calculate unit stats
+            overdue_units = 0
+            completed_units = 0
+            next_unit_title = ""
+            for unit in self.course.units:
+                due_date = schedule.get(unit.id)
+                progress = unit_progress_map.get(unit.id)
+                status = self._calculate_unit_status(progress, due_date, now)
+
+                if status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND):
+                    overdue_units += 1
+                elif status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                    completed_units += 1
+                elif not next_unit_title:
+                    next_unit_title = unit.title
+
+            # Fetch test progress - use only this run's test dates for scheduling
+            registrations = (
+                self.db.query(TestRegistration)
+                .filter(TestRegistration.user_id == user.id)
+                .join(TestRegistration.test)
+                .filter(Test.course_id == self.course.id)
+                .all()
+            )
+            reg_by_test: dict[int, TestRegistration] = {}
+            for reg in registrations:
+                if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+                    reg_by_test[reg.test_id] = reg
+
+            # Available test dates for this run only
+            all_test_dates: dict[int, list[TestDate]] = {}
+            if self.course.tests:
+                for t in self.course.tests:
+                    dates = (
+                        self.db.query(TestDate)
+                        .filter(
+                            TestDate.course_run_id == course_run_id,
+                            TestDate.test_id == t.id,
+                        )
+                        .order_by(TestDate.scheduled_at)
+                        .all()
+                    )
+                    all_test_dates[t.id] = dates
+
+            overdue_tests = 0
+            passed_tests = 0
+            failed_tests = 0
+            next_test_title = ""
+            for test in self.course.tests:
+                due_date = schedule.get(test.after_unit_id) if test.after_unit_id else None
+                registration = reg_by_test.get(test.id)
+                test_result = registration.result if registration else None
+                status = self._calculate_test_status(test, due_date, registration, test_result, now)
+
+                if status == TestStatus.OVERDUE:
+                    overdue_tests += 1
+                elif status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                    passed_tests += 1
+                elif status == TestStatus.FAILED:
+                    failed_tests += 1
+                elif not next_test_title:
+                    # Tests that are registered/not_graded or future tests don't count as "next"
+                    if status in (TestStatus.REGISTERED_NOT_GRADED,):
+                        pass  # Already registered, could be next
+                    elif status == TestStatus.NOT_YET_DUE:
+                        next_test_title = test.title
+
+            total_units = len(self.course.units)
+            total_tests = len(self.course.tests)
+
+            if overdue_units >= 4 or overdue_tests >= 2:
+                status_enum = ParticipantStatus.RED
+            elif overdue_units >= 2 or overdue_tests >= 1:
+                status_enum = ParticipantStatus.YELLOW
+            else:
+                status_enum = ParticipantStatus.GREEN
+
+            participants.append(
+                ParticipantInfo(
+                    user_id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    pace=pace,
+                    overdue_units=overdue_units,
+                    overdue_tests=overdue_tests,
+                    status=status_enum,
+                    completed_units=completed_units,
+                    total_units=total_units,
+                    passed_tests=passed_tests,
+                    total_tests=total_tests,
+                    failed_tests=failed_tests,
+                    next_unit=next_unit_title,
+                    next_test=next_test_title,
                 )
             )
 
