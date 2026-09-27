@@ -45,7 +45,10 @@
             {{if .CourseUser}}{{if .CourseUser.IsInstructor}}
             <h4>Instructor</h4>
             <a href="/courses/{{.Course.Slug}}/instructor" {{if eq .ActiveTab "instructor"}}class="active"{{end}}>Dashboard</a>
-            <a href="/courses/{{.Course.Slug}}/instructor/overview">Participant Overview</a>
+            {{$activeRuns := index .Data "ActiveRuns"}}
+            {{range $activeRuns}}
+            <a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.ID}}/overview/">Overview: {{.Title}}</a>
+            {{end}}
             <a href="/courses/{{.Course.Slug}}/instructor/requests">Access Requests</a>
             <a href="/courses/{{.Course.Slug}}/instructor/participants">Participants</a>
             <a href="/courses/{{.Course.Slug}}/instructor/courseruns">Course Runs</a>

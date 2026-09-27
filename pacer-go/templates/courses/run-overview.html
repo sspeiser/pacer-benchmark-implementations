@@ -1,0 +1,58 @@
+{{define "courses/run-overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Run Overview – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+
+<h1>Progress</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">Schedule</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn">Enrollments</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units Complete</th>
+            <th>Tests Done</th>
+            <th>Status</th>
+            <th>Next Unit/Test</th>
+            <th>Enrolled Date</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.FirstName}} {{.User.LastName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>{{.UnitsComplete}}</td>
+        <td>{{.TestsDone}}{{if gt .TestsFailed 0}} ({{.TestsFailed}} failed){{end}}</td>
+        <td>
+            {{if eq .Status "ParticipantGreen"}}<span class="status status-completed">On Track</span>{{end}}
+            {{if eq .Status "ParticipantYellow"}}<span class="status status-progress">Behind</span>{{end}}
+            {{if eq .Status "ParticipantOrange"}}<span class="status status-warning">At Risk</span>{{end}}
+            {{if eq .Status "ParticipantRed"}}<span class="status status-failed">Critical</span>{{end}}
+        </td>
+        <td>{{.NextItem}}</td>
+        <td>{{formatDate .EnrolledAt}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+</div>
+{{end}}
