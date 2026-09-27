@@ -2,9 +2,11 @@
 
 {% block course_content %}
 
-<h2>Test dates</h2>
+<h2>Test dates — {{ course_run.title }}</h2>
 
-<p class="muted mb">{{ course_run.title }} &mdash; {{ course_run.start_date|date }} to {{ course_run.end_date|date }}</p>
+<a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary mb">Back to course run</a>
+
+<p class="muted mb">{{ course_run.start_date|date }} to {{ course_run.end_date|date }}</p>
 
 {% if messages %}
     {% for message in messages %}
@@ -49,7 +51,5 @@
 {% else %}
 <p class="muted">No test dates scheduled for this run.</p>
 {% endif %}
-
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary mt">Back to Course runs</a>
 
 {% endblock %}

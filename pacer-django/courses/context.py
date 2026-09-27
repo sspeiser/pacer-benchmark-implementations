@@ -7,13 +7,13 @@ user permissions and course information for views.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 
-from .models import Course, CourseUser
+from .models import Course, CourseRun, CourseUser
 
 if TYPE_CHECKING:
     from accounts.models import User
@@ -56,6 +56,7 @@ class CourseContext:
     # Course-specific (populated when course_slug is provided)
     course: Course | None = None
     course_user: CourseUser | None = None
+    _active_runs: list[CourseRun] | None = field(default=None, repr=False, init=False)
 
     @property
     def is_instructor(self) -> bool:
@@ -84,6 +85,31 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def active_assigned_runs(self) -> list[CourseRun]:
+        """
+        Get active course runs assigned to the current user as instructor.
+
+        Only meaningful when user is an instructor of the course.
+        Returns empty list for non-instructors or if no active runs are assigned.
+        """
+        if self._active_runs is not None:
+            return self._active_runs
+
+        if not (self.is_instructor and self.course):
+            self._active_runs = []
+            return self._active_runs
+
+        runs = list(
+            CourseRun.objects.filter(
+                course=self.course,
+                instructor_id=self.user_id,
+                status=CourseRun.RunStatus.ACTIVE,
+            ).order_by("start_date")
+        )
+        self._active_runs = runs
+        return self._active_runs
 
     @classmethod
     def from_request(
