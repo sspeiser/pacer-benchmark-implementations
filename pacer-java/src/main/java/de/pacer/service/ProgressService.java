@@ -522,6 +522,61 @@ public class ProgressService {
         return null;
     }
 
+    // =========================================================================
+    // Student detail
+    // =========================================================================
+
+    /** One unit of the student's progress: finished (with finish datetime) or in progress. */
+    public record UnitEntry(Unit unit, LocalDateTime finishedAt) {}
+
+    /** One test sitting: a registration together with its recorded result, if any. */
+    public record TestSitting(Test test, TestDate testDate, TestResult result) {}
+
+    /** A student's whole history in the course: the run overview's headline figures,
+     *  their course-run enrollments, their finished / in-progress units, and every
+     *  test sitting with its recorded result (or none). */
+    public record StudentDetail(
+            ParticipantOverviewRow overview,
+            RunParticipantMetrics metrics,
+            List<CourseRunEnrollment> enrollments,
+            List<UnitEntry> finishedUnits,
+            List<UnitEntry> inProgressUnits,
+            List<TestSitting> sittings
+    ) {}
+
+    public StudentDetail getStudentDetail(Course course, de.pacer.domain.CourseUser cu) {
+        User user = cu.getUser();
+
+        ParticipantOverviewRow overview = getInstructorOverview(course, List.of(cu)).get(0);
+        RunParticipantMetrics metrics = getRunOverview(course, List.of(cu)).metrics().get(0);
+
+        List<CourseRunEnrollment> enrollments =
+                courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
+                        .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                        .toList();
+
+        List<UnitEntry> finished = new ArrayList<>();
+        List<UnitEntry> inProgress = new ArrayList<>();
+        for (UnitProgress p : unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId())) {
+            if (p.getFinishedAt() != null) {
+                finished.add(new UnitEntry(p.getUnit(), p.getFinishedAt()));
+            } else if (p.getStartedAt() != null) {
+                inProgress.add(new UnitEntry(p.getUnit(), null));
+            }
+        }
+        finished.sort(Comparator.comparingInt(u -> u.unit().getRunningNumber()));
+        inProgress.sort(Comparator.comparingInt(u -> u.unit().getRunningNumber()));
+
+        List<TestSitting> sittings = testRegistrationRepository.findByUserWithTestAndDate(user, course.getId()).stream()
+                .map(tr -> new TestSitting(tr.getTest(), tr.getTestDate(),
+                        testResultRepository.findByTestRegistration(tr).orElse(null)))
+                .sorted(Comparator.comparing((TestSitting s) -> s.testDate().getScheduledAt())
+                        .thenComparing(s -> s.test().getRunningNumber()))
+                .toList();
+
+        return new StudentDetail(overview, metrics, enrollments, finished, inProgress, sittings);
+    }
+
     /**
      * The participant's course test progress: one entry per course test, aggregating
      * the user's registrations and results by test number across every course run

@@ -294,6 +294,36 @@ public class InstructorController {
     }
 
     // =========================================================================
+    // Student detail
+    // =========================================================================
+
+    /** Read-only detail page for one student, across their whole history in the course. */
+    @GetMapping("/participants/{id}/detail")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        de.pacer.domain.CourseUser cu = courseUserRepository.findWithUserById(id)
+                .filter(c -> c.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+
+        ProgressService.StudentDetail detail = progressService.getStudentDetail(course, cu);
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", cu.getUser());
+        model.addAttribute("detail", detail);
+        model.addAttribute("activePage", "instructor-participants");
+        model.addAttribute("currentUser", user);
+        return "courses/participant_detail";
+    }
+
+    // =========================================================================
     // Course runs
     // =========================================================================
 
@@ -755,7 +785,7 @@ public class InstructorController {
         model.addAttribute("rows", rows);
         List<RunOverviewPair> pairs = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
-            pairs.add(new RunOverviewPair(rows.get(i), runData.metrics().get(i)));
+            pairs.add(new RunOverviewPair(rows.get(i), runData.metrics().get(i), roster.get(i)));
         }
         model.addAttribute("pairs", pairs);
         model.addAttribute("summaryRows", runData.summary());
@@ -764,9 +794,11 @@ public class InstructorController {
         return "courses/course_run_overview";
     }
 
-    /** One participant table row: the progress row plus its richer per-run metrics. */
+    /** One participant table row: the progress row, its richer per-run metrics, and
+     *  the course user (for the student detail link). */
     public record RunOverviewPair(ProgressService.ParticipantOverviewRow row,
-                                  ProgressService.RunParticipantMetrics metrics) {}
+                                  ProgressService.RunParticipantMetrics metrics,
+                                  de.pacer.domain.CourseUser courseUser) {}
 
     /** Quote a CSV cell only when it contains a comma, quote, or newline. */
     private static String csv(String s) {
