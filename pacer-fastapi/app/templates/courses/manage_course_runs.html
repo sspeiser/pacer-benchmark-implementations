@@ -5,8 +5,16 @@
 {% block content %}
 <div class="flex flex-between mb">
   <h1>Course runs</h1>
-  <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% if can_manage_runs %}
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/new/" class="btn btn-primary">Create course run</a>
+  {% endif %}
 </div>
+
+{% if not can_manage_runs %}
+  <div class="card mt">
+    <p>Only instructors can change enrollments.</p>
+  </div>
+{% endif %}
 
 <form method="get" class="flex mb" style="gap:1rem;align-items:flex-end">
   <div class="field" style="margin-bottom:0">
@@ -40,7 +48,9 @@
         <th>Status</th>
         <th>Test dates</th>
         <th>Enrolled</th>
-        <th>Actions</th>
+        {% if can_manage_runs %}
+          <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -54,13 +64,15 @@
           <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
           <td>{{ run.test_dates | length }}</td>
           <td>{{ run.enrollments | length }}</td>
-          <td>
-            <div class="flex" style="gap:0.5rem">
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/" class="btn" style="font-size:0.8rem">Create test dates</a>
-              <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
-            </div>
-          </td>
+          {% if can_manage_runs %}
+            <td>
+              <div class="flex" style="gap:0.5rem">
+                <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
+                <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/" class="btn" style="font-size:0.8rem">Create test dates</a>
+                <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/" class="btn" style="font-size:0.8rem">Edit</a>
+              </div>
+            </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
