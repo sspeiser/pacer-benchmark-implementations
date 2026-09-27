@@ -45,7 +45,20 @@
             <tr>
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
-                <td>
+                <td class="flex" style="gap: 0.5rem;">
+                    {% if not is_demo_run %}
+                    <form method="post" action="{% url 'courses:move_participant_to_run' course.slug enrollment.id %}" style="display: inline-flex; gap: 0.25rem;">
+                        {% csrf_token %}
+                        <select name="target_run_id" onchange="this.form.submit()">
+                            <option value="">Move to another run...</option>
+                            {% for available_run in available_runs %}
+                                {% if available_run.id != course_run.id %}
+                                    <option value="{{ available_run.id }}">{{ available_run.title }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                    </form>
+                    {% endif %}
                     <form method="post" action="{% url 'courses:remove_from_run' course.slug enrollment.id %}" style="display: inline;">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>

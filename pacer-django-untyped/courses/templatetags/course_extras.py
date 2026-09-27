@@ -25,7 +25,6 @@ def instructor_active_runs(context, course):
     if not request or not getattr(request.user, "is_authenticated", False):
         return []
 
-    from courses.context import CourseContext
     ctx = context.get("ctx")
     if ctx and hasattr(ctx, "is_instructor") and ctx.is_instructor:
         return (

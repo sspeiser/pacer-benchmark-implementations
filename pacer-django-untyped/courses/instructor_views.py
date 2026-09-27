@@ -835,6 +835,13 @@ def course_run_enrollments(
     User = get_user_model()
     available_users = User.objects.filter(id__in=available_user_ids).order_by("username")
 
+    # Get all course runs for move target selection (exclude demo)
+    available_runs = CourseRun.objects.filter(
+        course=course, status__neq="demo"
+    ).order_by("-start_date")
+
+    is_demo_run = course_run.status == "demo"
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -845,6 +852,8 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_enrollments": enrolled_enrollments,
             "available_users": available_users,
+            "available_runs": available_runs,
+            "is_demo_run": is_demo_run,
         },
     )
 
@@ -935,6 +944,81 @@ def remove_participant_from_run(
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_to_run(
+    request, slug, enrollment_id, ctx = None
+):
+    """
+    Move a participant from one course run to another.
+    All historical test results are preserved.
+    """
+    assert ctx is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment, id=enrollment_id, course_run__course=ctx.course
+    )
+
+    target_run_id = request.POST.get("target_run_id")
+    if not target_run_id:
+        messages.error(request, "Please select a target run to move the participant to.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=enrollment.course_run_id
+        )
+
+    target_run = get_object_or_404(
+        CourseRun, id=target_run_id, course=ctx.course
+    )
+
+    # Don't allow moving to the same run
+    if str(target_run.id) == str(enrollment.course_run.id):
+        messages.error(request, "Participant is already enrolled in this run.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=enrollment.course_run_id
+        )
+
+    username = enrollment.user.username
+    old_run_title = enrollment.course_run.title
+    new_run_title = target_run.title
+    course_run_id = enrollment.course_run_id
+
+    # Check if already enrolled in target run
+    existing = CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run=target_run
+    ).first()
+
+    if existing:
+        messages.warning(request, f"{username} is already enrolled in {new_run_title}.")
+        return redirect(
+            "courses:course_run_enrollments",
+            slug=slug,
+            course_run_id=course_run_id
+        )
+
+    # Move the enrollment - preserve sequence order based on run start dates
+    target_sequence = CourseRunEnrollment.objects.filter(
+        user=enrollment.user, course_run__course=ctx.course
+    ).count() + 1
+
+    enrollment.course_run = target_run
+    enrollment.sequence = target_sequence
+    enrollment.save()
+
+    messages.success(request, f"Moved {username} from \"{old_run_title}\" to \"{new_run_title}\".")
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=target_run.id
+    )
+
 
 
 class WeekScheduleCell:
