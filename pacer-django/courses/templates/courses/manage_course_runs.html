@@ -62,7 +62,8 @@
                 <td><span class="badge status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></td>
                 <td>{{ course_run.num_test_dates }}</td>
                 <td>{{ course_run.num_enrolled }}</td>
-                <td>
+                 <td>
+                    <a href="{% url 'courses:run_overview' course.slug course_run.id %}" class="btn-secondary">View</a>
                     <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}" class="btn-secondary">Edit</a>
                 </td>
