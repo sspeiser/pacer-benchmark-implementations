@@ -208,7 +208,7 @@ type TestResult struct {
 	ID                 int64
 	TestRegistrationID int64
 	Attended           bool
-	Points             *int
+	Points             *int // 0-100, stored as decimal (e.g., 75.0 or 92.5)
 	Passed             *bool
 	Notes              string
 	RecordedAt         time.Time
