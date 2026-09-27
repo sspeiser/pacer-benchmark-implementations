@@ -125,6 +125,27 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit: str | None = None
+    next_test: str | None = None
+
+
+@dataclass
+class RunParticipantRow:
+    """A row in the run-scoped participant overview table."""
+    course_user_id: int
+    user_id: int
+    email: str
+    username: str
+    full_name: str
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    failed_tests: int
+    next_unit: str | None = None
+    next_test: str | None = None
+    status_label: str = "On track"  # On track, Behind, At risk
 
 
 class ProgressCalculator:
@@ -457,3 +478,104 @@ class ProgressCalculator:
             )
 
         return participants
+
+    def get_run_participant_overview(self, course_run_id: int) -> list[RunParticipantRow]:
+        """Return overview of participants enrolled in a specific course run.
+
+        Each row shows the participant's progress figures (same as course-wide),
+        plus Failed test count, next due unit, next due test, and an overall
+        Status badge reading 'On track', 'Behind', or 'At risk'.
+        """
+        from app.models import CourseUser
+
+        # Get enrolled user_ids for this run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .all()
+        )
+        enrolled_user_ids = {e.user_id for e in enrollments}
+
+        if not enrolled_user_ids:
+            return []
+
+        # Get CourseUser records for these users on this course
+        course_users = (
+            self.db.query(CourseUser)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.user_id.in_(enrolled_user_ids),
+                CourseUser.is_participant == True,  # noqa: E712
+            )
+            .all()
+        )
+
+        rows = []
+        for cu in course_users:
+            user = cu.user
+            unit_infos = self.get_unit_progress_for_user(user.id)
+            test_infos = self.get_test_progress_for_user(user.id)
+
+            completed_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+            )
+            overdue_units = sum(
+                1
+                for ui in unit_infos
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+            )
+            passed_tests = sum(
+                1
+                for ti in test_infos
+                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+            )
+            failed_tests = sum(
+                1 for ti in test_infos if ti.status == TestStatus.FAILED
+            )
+
+            # Find next unit (not yet completed)
+            next_unit = None
+            for ui in unit_infos:
+                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE):
+                    next_unit = f"{ui.unit.running_number}: {ui.unit.title}"
+                    break
+
+            # Find next test (not yet completed/failed)
+            next_test = None
+            for ti in test_infos:
+                if ti.status not in (
+                    TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE,
+                    TestStatus.FAILED
+                ):
+                    next_test = f"Test {ti.test.running_number}: {ti.test.title}"
+                    break
+
+            # Calculate status badge
+            if overdue_units >= 4 or failed_tests >= 2:
+                status_label = "At risk"
+            elif overdue_units >= 2 or failed_tests >= 1:
+                status_label = "Behind"
+            else:
+                status_label = "On track"
+
+            rows.append(
+                RunParticipantRow(
+                    course_user_id=cu.id,
+                    user_id=user.id,
+                    email=user.email,
+                    username=user.username,
+                    full_name=user.full_name,
+                    completed_units=completed_units,
+                    total_units=len(unit_infos),
+                    passed_tests=passed_tests,
+                    total_tests=len(test_infos),
+                    failed_tests=failed_tests,
+                    next_unit=next_unit,
+                    next_test=next_test,
+                    status_label=status_label,
+                )
+            )
+
+        return rows
