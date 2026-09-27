@@ -13,9 +13,15 @@
         </div>
     {% endif %}
 
+    {% if not ctx.is_instructor %}
+    <p>Only instructors can change enrollments.</p>
+    {% else %}
+
     <p>
         <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
     </p>
+
+    {% endif %}
 
     <form method="get" class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
         <label>Status
@@ -46,7 +52,9 @@
                 <th>Status</th>
                 <th>Test dates</th>
                 <th>Enrolled</th>
+                {% if ctx.is_instructor %}
                 <th>Actions</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -60,11 +68,13 @@
                 <td><span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></td>
                 <td>{{ course_run.num_test_dates }}</td>
                 <td>{{ course_run.num_enrolled }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">View</a>
                     <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
                     <a href="{% url 'courses:edit_course_run' course.slug course_run.id %}" class="btn-secondary">Edit</a>
                 </td>
+                {% endif %}
             </tr>
             {% empty %}
             <tr><td colspan="9" class="muted">No course runs yet.</td></tr>
