@@ -27,6 +27,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final CourseUserRepository courseUserRepository;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -37,7 +38,8 @@ public class ProgressService {
                            TestRegistrationRepository testRegistrationRepository,
                            TestResultRepository testResultRepository,
                            CourseRunRepository courseRunRepository,
-                           CourseRunEnrollmentRepository courseRunEnrollmentRepository) {
+                           CourseRunEnrollmentRepository courseRunEnrollmentRepository,
+                           CourseUserRepository courseUserRepository) {
         this.objectMapper = objectMapper;
         this.unitRepository = unitRepository;
         this.unitProgressRepository = unitProgressRepository;
@@ -48,6 +50,7 @@ public class ProgressService {
         this.testResultRepository = testResultRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
+        this.courseUserRepository = courseUserRepository;
     }
 
     // =========================================================================
@@ -359,5 +362,24 @@ public class ProgressService {
                     goalsAchieved, totalGoals, registered, passed, overall));
         }
         return rows;
+    }
+
+    /**
+     * Returns overview rows for participants enrolled in a specific course run.
+     * The participant list is filtered to only those enrolled in the given run,
+     * but progress metrics are still computed course-wide (pace, unit progress, tests).
+     */
+    public List<ParticipantOverviewRow> getInstructorOverviewForRun(Course course, CourseRun run) {
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+        Set<Long> userIds = enrollments.stream()
+                .map(e -> e.getUser().getId())
+                .collect(Collectors.toSet());
+
+        List<de.pacer.domain.CourseUser> courseParticipants = courseUserRepository.findParticipantsByCourse(course);
+        List<de.pacer.domain.CourseUser> filteredParticipants = courseParticipants.stream()
+                .filter(cu -> userIds.contains(cu.getUser().getId()))
+                .collect(Collectors.toList());
+
+        return getInstructorOverview(course, filteredParticipants);
     }
 }
