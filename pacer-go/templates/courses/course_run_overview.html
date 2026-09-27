@@ -1,0 +1,46 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Course Run Overview - Pacer{{end}}
+{{define "content"}}
+{{$run := index .Data "Run"}}
+<h1>{{$run.Title}}</h1>
+<div class="run-meta">
+    <span>Instructor: {{index .Data "InstructorName"}}</span>
+    <button type="button" class="badge {{statusClass $run.Status}}">{{statusLabel $run.Status}}</button>
+</div>
+
+<p><a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="btn">Schedule</a>&nbsp;
+   <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn">Test Dates</a>&nbsp;
+   <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="btn">Enrollments</a>
+</p>
+
+<h3>Participants enrolled in this run</h3>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Units done</th>
+        <th>Failed tests</th>
+        <th>Status</th>
+    </tr>
+    </thead>
+    <tbody>
+    {{$participants := index .Data "Participants"}}
+    {{range $participants}}
+    <tr>
+        <td>{{.FirstName}} {{.LastName}}</td>
+        <td>{{.Email}}</td>
+        <td>{{.UnitsDone}}</td>
+        <td>{{.FailedCount}}</td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    {{if not $participants}}
+    <tr><td colspan="5">No participants enrolled yet.</td></tr>
+    {{end}}
+    </tbody>
+</table>
+
+<p><a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/?format=csv" class="btn">Export CSV</a></p>
+{{end}}

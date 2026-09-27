@@ -6,8 +6,10 @@
 {{$run := index .Data "Run"}}
 {{$weeks := index .Data "Weeks"}}
 
-<h1>Week Schedule</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>{{$run.Title}}</h1>
+
+<a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to Course Run</a>
+<br><br>
 
 <div class="card mb">
     <div class="grid grid-2">

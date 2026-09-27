@@ -1,0 +1,58 @@
+{{define "courses/manage_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Manage Enrollments - Pacer{{end}}
+{{define "content"}}
+{{$run := index .Data "Run"}}
+<h1>{{$run.Title}}</h1>
+<div class="run-meta">
+    <button type="button" class="badge {{statusClass $run.Status}}">{{statusLabel $run.Status}}</button>
+</div>
+
+<p><a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">← Back to Course Run</a></p>
+
+<h3>Enrolled participants</h3>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Action</th>
+    </tr>
+    </thead>
+    <tbody>
+    {{$enrolled := index .Data "Enrolled"}}
+    {{range $enrolled}}
+    <tr>
+        <td>{{.FirstName}} {{.LastName}}</td>
+        <td>{{.Email}}</td>
+        <td>
+            <form method="POST" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$.run.ID}}/unenroll/{{.UserID}}/">
+                <button type="submit" class="btn btn-danger">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    {{if not $enrolled}}
+    <tr><td colspan="3">No participants enrolled yet.</td></tr>
+    {{end}}
+    </tbody>
+</table>
+
+<h3>Add participant</h3>
+<form method="POST" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enroll/" class="row">
+    <div class="col-8">
+        <select name="course_user_id" required>
+            {{$candidates := index .Data "Candidates"}}
+            {{range $candidates}}
+            <option value="{{.ID}}">{{.FirstName}} {{.LastName}} ({{.Email}})</option>
+            {{end}}
+            {{if not $candidates}}
+            <option>— no candidates —</option>
+            {{end}}
+        </select>
+    </div>
+    <div class="col">
+        <button type="submit" class="btn btn-primary">Enroll</button>
+    </div>
+</form>
+{{end}}
