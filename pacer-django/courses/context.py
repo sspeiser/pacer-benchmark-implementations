@@ -56,6 +56,7 @@ class CourseContext:
     # Course-specific (populated when course_slug is provided)
     course: Course | None = None
     course_user: CourseUser | None = None
+    _instructor_active_runs: list | None = None  # cached active runs for instructor
 
     @property
     def is_instructor(self) -> bool:
@@ -84,6 +85,24 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def instructor_active_runs(self) -> list:
+        """Get Active runs where user is the assigned instructor (cached)."""
+        if self._instructor_active_runs is not None:
+            return self._instructor_active_runs
+        from .models import CourseRun
+        if not self.is_instructor or not self.course:
+            self._instructor_active_runs = []
+            return self._instructor_active_runs
+        self._instructor_active_runs = list(
+            CourseRun.objects.filter(
+                course=self.course,
+                status=CourseRun.Status.ACTIVE,
+                instructor_id=self.user_id,
+            ).order_by("-start_date")
+        )
+        return self._instructor_active_runs
 
     @classmethod
     def from_request(

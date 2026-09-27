@@ -11,3 +11,9 @@ def get_item(dictionary, key):
     if dictionary is None:
         return None
     return dictionary.get(key)
+
+
+@register.filter
+def run_tab_key(run_id):
+    """Generate the active_tab key for a course run overview."""
+    return f"course_run_{run_id}"
