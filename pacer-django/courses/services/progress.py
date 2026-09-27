@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
     last_name: str
     email: str
     pace: str
+    course_runs_count: int
     earliest_course_run: str | None
     units_completed: int
     units_due: int
@@ -724,6 +725,9 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            
+            # Count number of non-Demo runs the participant is enrolled in
+            course_runs_count = len([r for r in runs if r.status != CourseRun.RunStatus.DEMO])
 
             results.append(
                 ParticipantOverviewRow(
@@ -733,6 +737,7 @@ class ProgressCalculator:
                     last_name=user.last_name,
                     email=user.email,
                     pace=pace,
+                    course_runs_count=course_runs_count,
                     earliest_course_run=earliest_run_title,
                     units_completed=units_completed,
                     units_due=units_due,

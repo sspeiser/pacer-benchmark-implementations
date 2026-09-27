@@ -391,6 +391,8 @@ def course_run_overview(
     the underlying course. Each participant is shown with their unit-completion and
     test-completion figures, a Failed count of failed tests, their next unit and next
     test, and an overall Status badge.
+    
+    Staff-role users are excluded from the overview (Requirement 6).
     """
     assert ctx is not None
     course = ctx.course
@@ -398,10 +400,11 @@ def course_run_overview(
 
     run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get all participants enrolled in this specific run
+    # Get all participants enrolled in this specific run (excluding staff users)
     enrollments = (
         CourseRunEnrollment.objects.filter(course_run=run)
         .select_related("user")
+        .exclude(user__is_staff=True)
         .order_by("user__username")
     )
     enrolled_user_ids = [e.user_id for e in enrollments]
@@ -412,7 +415,7 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     all_participants = calc.get_instructor_overview()
 
-    # Filter to only those enrolled in this run
+    # Filter to only those enrolled in this run (staff already excluded by query above)
     run_participants = [p for p in all_participants if p.user_id in enrolled_user_ids]
 
     # Handle CSV export
@@ -491,7 +494,7 @@ def course_run_enrollments(
     """
     Manage enrollments for a specific course run.
 
-    Lists participants enrolled in this run and allows enrolling/removing them.
+    Lists participants enrolled in this run and allows enrolling/removing/moving them.
     """
     assert ctx is not None
     course = ctx.course
@@ -561,6 +564,51 @@ def course_run_enrollments(
                 except CourseRunEnrollment.DoesNotExist:
                     messages.error(request, "Enrollment not found.")
 
+        elif action == "move":
+            # Move a participant from this run to another run
+            enrollment_id = request.POST.get("enrollment_id")
+            target_run_id = request.POST.get("target_run_id")
+            
+            if enrollment_id and target_run_id:
+                try:
+                    enrollment = CourseRunEnrollment.objects.get(
+                        id=enrollment_id, course_run_id=course_run_id, course_run__course=course
+                    )
+                    target_run = get_object_or_404(
+                        CourseRun, id=target_run_id, course=course
+                    )
+                    username = enrollment.user.username
+
+                    # Check if already enrolled in target run
+                    already_enrolled = CourseRunEnrollment.objects.filter(
+                        user=enrollment.user, course_run=target_run
+                    ).exists()
+
+                    if already_enrolled:
+                        messages.warning(
+                            request, f"{username} is already enrolled in {target_run.title}."
+                        )
+                    else:
+                        # Remove from current run (allow even if they have registrations)
+                        enrollment.delete()
+                        
+                        # Enroll in target run with next sequence number
+                        max_seq = CourseRunEnrollment.objects.filter(
+                            user=enrollment.user, course_run__course=course
+                        ).aggregate(max_seq=Max("sequence"))["max_seq"]
+                        next_seq = (max_seq or 0) + 1
+
+                        CourseRunEnrollment.objects.create(
+                            user=enrollment.user,
+                            course_run=target_run,
+                            sequence=next_seq,
+                        )
+                        messages.success(
+                            request, f"Moved {username} to {target_run.title}."
+                        )
+                except CourseRunEnrollment.DoesNotExist:
+                    messages.error(request, "Enrollment not found.")
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -583,6 +631,38 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Get all other runs (excluding this run) for move targets
+    all_other_runs = CourseRun.objects.filter(course=course).exclude(id=run.id).order_by("-start_date")
+    
+    # Build mapping of user_id -> set of run_ids they're enrolled in
+    enrollment_map: dict[int, set[int]] = {}
+    for e in enrollments:
+        if e.user_id not in enrollment_map:
+            enrollment_map[e.user_id] = set()
+        enrollment_map[e.user_id].add(e.course_run_id)
+    
+    # Also include existing enrollments from other runs
+    other_enrollments = CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids,
+        course_run__course=course,
+        course_run__id__in=[r.id for r in all_other_runs]
+    )
+    for e in other_enrollments:
+        if e.user_id not in enrollment_map:
+            enrollment_map[e.user_id] = set()
+        enrollment_map[e.user_id].add(e.course_run_id)
+
+    # Build available targets per enrollment: enrollment_id -> list of (run_id, run_title)
+    move_targets: dict[int, list[tuple[int, str]]] = {}
+    for enrollment in enrollments:
+        user_enrolled_runs = enrollment_map.get(enrollment.user_id, set())
+        targets = [
+            (r.id, r.title) 
+            for r in all_other_runs 
+            if r.id not in user_enrolled_runs
+        ]
+        move_targets[enrollment.id] = targets
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -594,6 +674,8 @@ def course_run_enrollments(
             "course_run": run,
             "enrollments": enrollments,
             "available_participants": available_participants,
+            "other_runs": all_other_runs,
+            "move_targets": move_targets,
         },
     )
 
