@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -305,6 +306,8 @@ class ProgressCalculator:
 
         Optimized for instructor dashboard - loads all data in batch.
 
+        Excludes Demo runs and staff/superuser accounts from results.
+
         Returns:
             Dict mapping user_id to list of UnitStatusResult
         """
@@ -316,9 +319,15 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all enrollments for this course, ordered by user and sequence
+        # Get all non-demo enrollments for this course, ordered by user and sequence
+        # Exclude staff users at the query level
         all_enrollments = (
-            CourseRunEnrollment.objects.filter(course_run__course=self.course)
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course,
+                course_run__status__in=["active", "completed"],  # Exclude demo runs
+            )
+            .exclude(user__is_staff=True)
+            .exclude(user__is_superuser=True)
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
         )
@@ -436,17 +445,18 @@ class ProgressCalculator:
         """
         from courses.models import CourseRun, CourseRunEnrollment, CourseUser, Unit
 
-        # Get all participants in this course
+        # Get all participants in this course (exclude staff)
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user")
+        ).exclude(user__is_staff=True).exclude(user__is_superuser=True).select_related("user")
 
         # Get all units
         total_units = Unit.objects.filter(course=self.course).count()
 
-        # Get all course runs that are still open for enrollment
+        # Get all course runs that are still open for enrollment (exclude demo)
         available_runs = CourseRun.objects.filter(
-            course=self.course, enrollment_open=True
+            course=self.course, enrollment_open=True,
+            status__in=["active", "completed"]
         ).order_by("-start_date")
 
         if not available_runs.exists():
@@ -455,9 +465,10 @@ class ProgressCalculator:
 
         latest_available_run = available_runs.first()
 
-        # Get all enrollments
+        # Get all non-demo enrollments
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course
+            course_run__course=self.course,
+            course_run__status__in=["active", "completed"],
         ).select_related("course_run", "user")
 
         # Build a map of user_id to their enrollments
@@ -585,13 +596,15 @@ class ProgressCalculator:
         )
 
         # Get participants — either all of them, or only those enrolled in the run
+        # Exclude staff/superusers and demo runs from roster
         participants_qs = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        )
+        ).exclude(user__is_staff=True).exclude(user__is_superuser=True)
         if course_run is not None:
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
-                    course_run=course_run
+                    course_run=course_run,
+                    course_run__status__in=["active", "completed"],  # Non-demo runs
                 ).values_list("user_id", flat=True)
             )
             participants_qs = participants_qs.filter(user_id__in=enrolled_user_ids)
@@ -605,12 +618,14 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants (excluding demo runs)
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course,
+            user_id__in=participant_ids,
+            course_run__status__in=["active", "completed"],  # Exclude demo runs
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (only non-demo enrollments count)
         user_runs_map: dict[int, list[CourseRun]] = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
@@ -629,7 +644,7 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (preserve across moves)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
@@ -743,6 +758,8 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            # Count of non-demo enrollments for this user
+            course_runs_count = len(runs)
 
             results.append(
                 ParticipantOverviewRow(
@@ -753,6 +770,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
@@ -783,11 +801,13 @@ class ProgressCalculator:
             return "normal"
 
     def _get_runs_for_user(self, user: User) -> list[CourseRun]:
-        """Get course runs the user is enrolled in, ordered by sequence."""
+        """Get course runs the user is enrolled in (non-demo), ordered by sequence."""
         from courses.models import CourseRunEnrollment
 
         enrollments = CourseRunEnrollment.objects.filter(
-            user=user, course_run__course=self.course
+            user=user, 
+            course_run__course=self.course,
+            course_run__status__in=["active", "completed"],  # Exclude demo runs
         ).select_related("course_run").order_by("sequence")
 
         return [e.course_run for e in enrollments]
@@ -836,8 +856,12 @@ class ProgressCalculator:
         # If no specific runs found/provided, fall back to default logic
         if not available_runs:
             # Get available course runs for this course (earliest ones, chronological)
+            # Exclude demo runs from schedule calculation
             available_runs = list(
-                CourseRun.objects.filter(course=self.course).order_by("start_date")[
+                CourseRun.objects.filter(
+                    course=self.course,
+                    status__in=["active", "completed"]
+                ).order_by("start_date")[
                     :num_required_runs
                 ]
             )
