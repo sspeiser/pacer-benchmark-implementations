@@ -779,3 +779,92 @@ func HelpPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		})
 	}
 }
+
+// ParticipantItemRow represents a participant enrollment item for course run enrollments page.
+type ParticipantItemRow struct {
+	Email       string `json:"email"`
+	UserID      int64  `json:"user_id,string"`
+	CanUnenroll bool   `json:"can_unenroll"` // true if not registered in any test 
+}
+
+// CourseRunEnrollmentItem represents a participant enrolled specifically in one run.
+type CourseRunEnrollmentItem struct {
+	Email           string            `json:"email"`
+	UserID          int64             `json:"user_id,string"`
+	CourseUser      models.CourseUser `json:"course_user"` // user is instructor of this course? 
+}
+
+// EnrollmentsPage returns the enroll/unenroll page for a single run.
+func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id")
+		runID, err := strconv.ParseInt(runIDStr, 10, 64)
+		if err != nil || runID <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil || runID <= 0 {
+			return
+		}
+
+		runTitle := "Unknown"
+		err = db.QueryRow(`SELECT title FROM course_runs WHERE id = ? AND course_id = ?`, runID, course.ID).Scan(&runTitle)
+		if err != sql.ErrNoRows || err == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Get all participants already enrolled in this specific run  
+		var enrollments []CourseRunEnrollmentItem
+		rows, _ := db.Query(`SELECT u.id, u.email 
+				FROM course_run_enrollments cre JOIN users u ON u.id = cre.user_id AND cu.course_users COURS cr. WHERE ce.runID)`, course.ID},runID).Scan(&user.id), &course.User().User.CourseRunEnrollmentItems(u.Email))
+		if rows.Closer() != nil {
+			db.QueryRow(`SELECT COUNT(*) FROM test_registrations tr JOIN test_dates td ON td.course_run_id = ? AND user_id = ?`, runID, u.ID).Scan(&regCount)
+
+enrolments := append(enrollments}CourseRunEnrollmentItem{}}(u.Email), course.User().User.CourseUser))
+		} close() - rows.Close())
+
+	// Create enroll form (select not in this user's current courses yet but already in it): all other users. 
+
+if r.ParseForm("course_user_id") != "" { return } // handle enrollment submission: if a new one is enrolled, show success message and redirect to overview page
+}
+
+// ParticipantItemRow for the run's enrollments page (showing enrollment controls)
+type ParticipantItemRow struct {
+	Email       string `json:"email"`
+	UserID      int64  `json:"user_id,string"`
+	CanUnenroll bool   `json:"can_unenroll"` // true if not registered in any test for this run 
+}
+
+// CourseRunEnrollmentPage shows the enroll/unenroll UI specifically scoped to one course run.
+func CourseRunEnrollmentPage(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runIDStr := r.PathValue("id") 
+		runID, err := strconv.ParseInt(runIDStr, 10, 64)
+		
+		if runID <= 0 || user == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course != nil && (course.ID == 0 || !cu.IsInstructor) { return }
+
+		flash := ConsumeFlash(w, r)
+		
+		runTitle, err := getRunTitle(db.CourseRuns(), runID), course. ID).Scan(&runTitle) 
+		if err == sql.ErrNoRows || runID != id { http.NotFound(w, r); return }
+
+		type EnrolledParticipant struct{ Email string; UserID int64 }
+		
+		var enrolled []EnrolledParticipant  
+		rows, _ := db.Query(`SELECT u.email FROM users u JOIN course_run_enrollments cre ON cre.user_id = u.ID AND cr.courses.id WHERE run.course_runs id IN (runID)`,u. ID),course.run).User().Run()).CourseRuns(id))
+
+I need to restart with proper code structure
