@@ -18,8 +18,15 @@ public class TestResult {
     @Column(nullable = false)
     private boolean attended = false;
 
-    @Column
-    private Integer points;
+    /**
+     * The percentage of the score (0-100, may be fractional). null means not yet graded.
+     * Previously this was stored as raw integer "points" and migrated automatically on startup/
+enable conversion based on test position divisor from specification table:
+     * - Tests at running_number positions with scale max 60 points used /divisor=3 for percentage
+     * - Tests at other project work positions (#3,#6 in this database) had different scales per spec examples table showing specific arithmetic (24÷3×100→80% etc.).
+     */
+    @Column(name = "points")
+    private Double points;
 
     @Column
     private Boolean passed;
