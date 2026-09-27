@@ -5,10 +5,8 @@
 <section>
     <h2>Test dates &mdash; {{ course_run.title }}</h2>
 
-    <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
-
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View Schedule</a>
     </div>
 

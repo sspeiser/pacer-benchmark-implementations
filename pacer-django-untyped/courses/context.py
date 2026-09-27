@@ -5,10 +5,14 @@ This module provides the CourseContext class which centralizes
 user permissions and course information for views.
 """
 
+from collections import namedtuple
 
 from django.shortcuts import get_object_or_404
 
 from .models import Course, CourseUser
+
+# Named tuple for lightweight run references in templates
+CourseRunRef = namedtuple("CourseRunRef", ["id", "title"])
 
 
 class CourseContext:
@@ -77,6 +81,8 @@ class CourseContext:
         Returns:
             CourseContext with user info and optionally course info
         """
+        from .models import CourseRun
+
         user = request.user
         ctx = cls(
             user_id=user.id,
@@ -91,5 +97,17 @@ class CourseContext:
                 user=user,
                 course=ctx.course,
             ).first()
+
+            # Fetch active runs where the user is the assigned instructor
+            ctx.instructor_active_runs = [
+                CourseRunRef(*run)
+                for run in CourseRun.objects.filter(
+                    course=ctx.course,
+                    status=CourseRun.Status.ACTIVE,
+                    instructor=user,
+                ).order_by("-semester", "study_program", "course_level").values_list("id", "title")
+            ]
+        else:
+            ctx.instructor_active_runs = []
 
         return ctx
