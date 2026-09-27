@@ -2,60 +2,164 @@
 
 {% block course_content %}
 
-<div>
-    <h2>Course Runs</h2>
-    {% for course_run in course_runs %}
-    <div class="card mb">
-        <h3>{{ course_run.title }}</h3>
-        <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
-        <p>{{ course_run.num_test_dates }} test date{% if course_run.num_test_dates != 1 %}s{% endif %}</p>
-
-        <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-            <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-            <a href="{% url 'admin:courses_courserun_change' course_run.id %}" class="btn-secondary">Edit</a>
-            <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
-        </div>
-
-        {% if course_run.test_dates.all %}
-        <h4>Test Dates</h4>
-        <table>
-            <thead>
-                <tr>
-                    <th>Date & Time</th>
-                    <th>Registration Deadline</th>
-                    <th>Registrations</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for test_date in course_run.test_dates.all %}
-                <tr>
-                    <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
-                    <td>
-                        {% if test_date.registration_deadline %}
-                            {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
-                        {% else %}
-                            <span class="muted">—</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ test_date.registrations.all|length }}</td>
-                    <td>
-                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
-                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% endif %}
+<div class="course-runs-container">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem;">
+        <h2 style="margin:0;">Course Runs</h2>
+        <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">New run</a>
     </div>
-    {% empty %}
-    <p class="muted">No course runs yet.</p>
-    {% endfor %}
-    
-    <a href="{% url 'admin:courses_courserun_changelist' %}?course__id__exact={{ course.id }}">
-        View all runs for {{ course.title }}
-    </a>
+
+    <!-- Filters -->
+    <form method="get" style="display:flex; gap:1rem; margin-bottom:1.5rem;">
+        <label style="align-self:center; display:flex; gap:0.25rem;">
+            Filter by status
+            <select name="status">
+                <option value="all"{% if status_filter == 'all' %} selected{% endif %}>All</option>
+                <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Active</option>
+                <option value="completed"{% if status_filter == 'completed' %} selected{% endif %}>Completed</option>
+                <option value="demo"{% if status_filter == 'demo' %} selected{% endif %}>Demo</option>
+            </select>
+        </label>
+
+        <label style="align-self:center; display:flex; gap:0.25rem;">
+            Show only
+            <select name="scope">
+                <option value="all"{% if scope == 'all' %} selected{% endif %}>All runs</option>
+                <option value="mine"{% if scope == 'mine' %} selected{% endif %}>My runs</option>
+            </select>
+        </label>
+
+        <button type="submit" class="btn-secondary">Apply</button>
+    </form>
+
+    <!-- Table -->
+    <table class="course-runs-table">
+        <thead>
+            <tr>
+                <th>Semester</th>
+                <th>Study program</th>
+                <th>Course level</th>
+                <th>Title</th>
+                <th>Instructor</th>
+                <th>Status</th>
+                <th>Test dates</th>
+                <th>Enrolled</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for run in course_runs %}
+            <tr>
+                <td>{{ run.semester|default:"—" }}</td>
+                <td>{{ run.study_program|default:"—" }}</td>
+                <td>{{ run.course_level|default:"—" }}</td>
+                <td>
+                    {% if not run.semester or not run.study_program or not run.course_level or not run.instructor %}
+                        Needss review&nbsp;
+                    {% endif %}
+                    {{ run.title }}
+                    {% if not run.semester or not run.study_program or not run.course_level or not run.instructor %}
+                        <span class="badge badge-warning" style="font-size:0.75rem;">Needs review</span>
+                    {% endif %}
+                </td>
+                <td>{% if run.instructor %}{{ run.instructor.username }}{% else %}—{% endif %}</td>
+                <td>
+                    <span class="badge badge-{{ run.status }}">{{ run.get_status_display }}</span>
+                </td>
+                <td>{{ run.num_test_dates }}</td>
+                <td>{{ run.num_enrolled }}</td>
+                <td>
+                    <!-- Actions button with dropdown -->
+                    <div style="position:relative; display:inline-block;">
+                        <button class="btn-secondary actions-btn" onclick="this.nextElementSibling.toggleAttribute('hidden')">Options</button>
+                        <div hidden class="actions-dropdown">
+                            <a href="{% url 'courses:edit_course_run' course.slug run.id %}">Edit</a>
+                            <a href="{% url 'courses:create_test_dates' course.slug run.id %}">Create test dates</a>
+                            <a href="{% url 'courses:course_run_schedule' course.slug run.id %}">View schedule</a>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="9" style="text-align:center; padding:2rem;">No course runs found.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Info message -->
+    {% if not course_runs %}
+    <p class="muted">No course runs with the current filters. Adjust the filters above or check for other statuses.</p>
+    {% endif %}
 </div>
 
+<style>
+.course-runs-table {
+    width: 100%;
+    border-collapse: collapse;
+}.course-runs-table th, .course-runs-table td {
+    text-align: left;
+    padding: 0.75rem 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.course-runs-table th {
+    background: var(--color-bg-tertiary, #fafafa);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+}
+
+.course-runs-table tr:hover {
+    background: var(--color-bg-highlight, #f9f9f9);
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.375rem;
+    font-weight: 600;
+    font-size: 0.75rem;
+    line-height: 1.3;
+}
+
+.badge-active { background: var(--color-success-bg, #dcfce7); color: var(--color-success-text, #166534); }
+.badge-completed { background: var(--color-neutral-bg, #e5e7eb); color: var(--color-neutral-text, #374151); }
+.badge-demo { background: var(--color-warning-bg, #fef9c3); color: var(--color-warning-text, #854d0e); }
+.badge-warning {
+    background: #fef9c3;
+    color: #854d0e;
+}
+
+.actions-btn {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.6rem;
+}
+
+.actions-dropdown {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    background: white;
+    border: 1px solid var(--color-border);
+    border-radius: 0.375rem;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    z-index: 10;
+    min-width: 120px;
+    display: flex;
+    flex-direction: column;
+}
+
+.actions-dropdown a {
+    padding: 0.5rem 0.75rem;
+    text-decoration: none;
+    color: var(--color-text, #1f2937);
+    font-size: 0.875rem;
+}
+
+.actions-dropdown a:hover {
+    background: var(--color-bg-highlight, #f3f4f6);
+}.actions-dropdown.hidden { display: none; }
+</style>
 {% endblock %}
