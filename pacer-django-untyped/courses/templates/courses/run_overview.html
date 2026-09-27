@@ -1,0 +1,65 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ course_run.title }}</h2>
+
+    <p>
+        Instructor: {% if instructor_name %}{{ instructor_name }}{% else %}Needs review{% endif %}
+        <span class="status-badge {% if course_run.status == 'active' %}status-green{% elif course_run.status == 'completed' %}status-red{% endif %}">
+            {{ course_run.get_status_display }}
+        </span>
+    </p>
+
+    <div style="margin-bottom: 1.5rem;">
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}">Schedule</a>
+        | <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}">Test Dates</a>
+        | <a href="{% url 'courses:run_enrollments' course.slug course_run.id %}">Enrollments</a>
+    </div>
+
+    {% if participants %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name / Email</th>
+                <th>Unit Completion</th>
+                <th>Test Completion</th>
+                <th>Failed</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for p in participants %}
+            <tr>
+                <td>
+                    <div>{{ p.name }}</div>
+                    <div class="muted">{{ p.email }}</div>
+                </td>
+                <td>100%</td>
+                <td>-</td>
+                <td>{{ p.tests_failed }}</td>
+                <td>{% if p.next_unit_num %}{{ p.next_unit_num }}{% else %}-{% endif %}</td>
+                <td>-</td>
+                <td>
+                    <span class="status-badge {{ p.overall_status.css_class }}">
+                        {{ p.overall_status.label }}
+                    </span>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <p style="margin-top: 1rem;">
+        <a href="?format=csv">Export as CSV</a>
+    </p>
+    {% else %}
+    <p class="muted">No participants enrolled in this course run yet.</p>
+    {% endif %}
+
+</section>
+
+{% endblock %}

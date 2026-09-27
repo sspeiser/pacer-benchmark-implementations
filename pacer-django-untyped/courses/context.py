@@ -40,6 +40,7 @@ class CourseContext:
         # Course-specific (populated when course_slug is provided)
         self.course = course
         self.course_user = course_user
+        self.active_run_id = None
 
     @property
     def is_instructor(self):
@@ -68,6 +69,20 @@ class CourseContext:
         if self.course_user and self.course_user.is_participant:
             return self.course_user.pace
         return None
+
+    @property
+    def active_runs(self):
+        """Get Active runs for this course (instructor-facing navigation)."""
+        if not self.course or not self.is_instructor:
+            return []
+        from .models import CourseRun
+
+        # Show all Active runs for courses where user is an instructor
+        qs = CourseRun.objects.filter(
+            course=self.course,
+            status=CourseRun.Status.ACTIVE,
+        )
+        return list(qs.order_by("start_date"))
 
     @classmethod
     def from_request(cls, request, course_slug=None):

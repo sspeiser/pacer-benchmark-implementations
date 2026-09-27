@@ -2,9 +2,11 @@
     {% if course %}
     <h3>{{ course.title }}</h3>
     <nav>
+        {% if not ctx.is_instructor %}
         <a href="{% url 'courses:detail' course.slug %}"
            class="{% if active_tab == 'overview' %}active{% endif %}">Overview</a>
-        <a href=" {% url 'courses:units' course.slug %}"
+        {% endif %}
+        <a href="{% url 'courses:units' course.slug %}"
            class="{% if active_tab == 'units' %}active{% endif %}">Units</a>
         <a href="{% url 'courses:tests' course.slug %}"
            class="{% if active_tab == 'tests' %}active{% endif %}">Tests</a>
@@ -15,8 +17,10 @@
         <h4>Instructor</h4>
         <a href="{% url 'courses:instructor_dashboard' course.slug %}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+        {% for run in ctx.active_runs %}
+        <a href="{% url 'courses:run_overview' course.slug run.id %}"
+           class="{% if active_tab == 'run_overview' and ctx.active_run_id == run.id %}active{% endif %}">{{ run.title }}</a>
+        {% endfor %}
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
            class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
@@ -25,7 +29,6 @@
            class="{% if active_tab == 'manage_participants' %}active{% endif %}">Participants</a>
 
         {% endif %}
-
         {% if ctx.is_participant and ctx.pace %}
         <h4>Your Pace</h4>
         <span class="pace-badge">{{ ctx.pace|title }}</span>

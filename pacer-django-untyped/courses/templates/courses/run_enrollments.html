@@ -1,0 +1,85 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ course_run.title }} - Enrollments</h2>
+
+    <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
+        <a href="{% url 'courses:run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+    </div>
+
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+            <div class="alert {{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if unenrolled_participants %}
+    <h3>Enroll a participant</h3>
+    <form method="post" action="" style="display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="enroll">
+        <div style="flex: 1; min-width: 200px;">
+            <select name="course_user_id" id="id_course_user_id" required>
+                <option value="">-- Select participant --</option>
+                {% for cu in unenrolled_participants %}
+                    <option value="{{ cu.user_id }}">
+                        {% if cu.user.first_name or cu.user.last_name %}
+                            {{ cu.user.last_name }}, {{ cu.user.first_name }} ({{ cu.user.username }})
+                        {% else %}
+                            {{ cu.user.username }}
+                        {% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+    {% endif %}
+
+    <h3 style="margin-top: 1.5rem;">Enrolled participants</h3>
+
+    {% if enrollments %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Sequence</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for enrollment in enrollments %}
+            <tr>
+                <td>
+                    {% if enrollment.user.first_name or enrollment.user.last_name %}
+                        {{ enrollment.user.last_name }}, {{ enrollment.user.first_name }}
+                    {% else %}
+                        {{ enrollment.user.username }}
+                    {% endif %}
+                </td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>{{ enrollment.sequence }}</td>
+                <td>
+                    <form method="post" action="" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove">
+                        <input type="hidden" name="course_user_id" value="{{ enrollment.user_id }}">
+                        <button type="submit" class="btn-danger">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No participants enrolled in this course run yet.</p>
+    {% endif %}
+
+</section>
+
+{% endblock %}
