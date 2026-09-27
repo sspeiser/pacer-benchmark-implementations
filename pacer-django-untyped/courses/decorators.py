@@ -42,12 +42,14 @@ def with_course_context(
             ...
 
         @login_required
-        @with_course_context(require_access=False)
+        @with_course_context(require_access=False, require_instructor=True)
         def course_preview(request, slug, ctx=None):
-            # Anyone can see, but ctx still tells you their role
+            # Anyone can see, but ctx still tells you their role - instructor-only if set
             ...
 
     Args:
+        require_access (bool): Whether user must have course access.
+        require_instructor (bool): Whether user must be an instructor.
 
     The decorated view receives:
         - ctx.course: The Course object (already fetched)
@@ -70,7 +72,7 @@ def with_course_context(
             ctx = CourseContext.from_request(request, course_slug=slug)
 
             if require_instructor and not ctx.is_instructor:
-                raise PermissionDenied("Only instructors can access this.")
+                raise PermissionDenied("Only instructors can change enrollments.")
 
             if require_access and not ctx.has_course_access:
                 # Redirect rather than 403: course_detail renders the

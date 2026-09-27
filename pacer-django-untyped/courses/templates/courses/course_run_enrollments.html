@@ -5,6 +5,10 @@
 <section>
     <h2>Enrollments &mdash; {{ course_run.title }}</h2>
 
+    {% if not ctx.is_instructor %}
+        <div class="alert alert-warning">Only instructors can change enrollments.</div>
+    {% endif %}
+
     {% if messages %}
         <div class="messages">
         {% for message in messages %}
@@ -18,6 +22,7 @@
     </div>
 
     <h3>Enroll participant</h3>
+    {% if ctx.is_instructor %}
     <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}" class="flex" style="gap: 0.5rem;">
         {% csrf_token %}
         <select name="course_user_id">
@@ -27,6 +32,9 @@
         </select>
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
+    {% else %}
+    <p class="muted">Only instructors can change enrollments.</p>
+    {% endif %}
 
     {% if enrolled_rows %}
     <table>
@@ -45,6 +53,7 @@
                 </td>
                 <td>
                     <div class="flex" style="gap: 0.5rem; align-items: flex-start;">
+                        {% if ctx.is_instructor %}
                         <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id row.course_user_id %}">
                             {% csrf_token %}
                             <button type="submit" class="btn-secondary">Remove from run</button>
@@ -59,6 +68,7 @@
                             </select>
                             <button type="submit" class="btn-secondary">Move to another run</button>
                         </form>
+                        {% endif %}
                         {% endif %}
                     </div>
                 </td>
