@@ -12,6 +12,7 @@ This module defines the core domain models:
 
 from __future__ import annotations
 
+from decimal import Decimal
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -687,7 +688,8 @@ class TestResult(models.Model):
         "TestRegistration", on_delete=models.CASCADE, related_name="result"
     )
     attended = models.BooleanField(default=False)
-    points = models.IntegerField(null=True, blank=True)
+    score_pct = models.DecimalField(null=True, blank=True, decimal_places=2, max_digits=5,
+                                    help_text="Score as a percentage (0-100), may be fractional")
     passed = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
