@@ -28,6 +28,7 @@
                     <th>Tests Registered</th>
                     <th>Tests Passed</th>
                     <th>Status</th>
+                    <th>Course runs</th>
                 </tr>
             </thead>
             <tbody>
@@ -44,6 +45,7 @@
                         <span class="status" th:text="${row.status().label()}"
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
                     </td>
+                    <td th:text="${row.courseRunsCount()}">0</td>
                 </tr>
             </tbody>
         </table>
