@@ -29,6 +29,69 @@
         <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
     </div>
 
+    <!-- Move participant form -->
+    {% if available_course_runs %}
+    <form method="post" action="{% url 'courses:move_participant' course.slug %}" class="mb-2"
+          onsubmit="return confirm('Move participant from this run to another?');">
+        {% csrf_token %}
+        <input type="hidden" name="current_run_id" value="{{ course_run.pk }}">
+        <select name="course_user_id" id="id_move_user" class="form-select form-select-sm d-inline-block" style="width: auto;"
+                aria-label="Select participant to move"
+                onchange="filterTargetRuns()">
+          <option value="">-- Select participant --</option>
+          {% for row in participants %}
+            <option value="{{ row.course_user_pk }}" data-enrolled-runs='{{ row.enrolled_run_ids | default:"[]" }}'>{{ row.first_name }} {{ row.last_name }} ({{ row.username }})</option>
+          {% endfor %}
+        </select>
+        <select name="target_run_id" id="id_move_target" class="form-select form-select-sm d-inline-block ms-1" style="width: auto;"
+                aria-label="Select target course run">
+          <option value="">-- Select target run --</option>
+          {% for run in available_course_runs %}
+            <option value="{{ run.pk }}">{{ run.title }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm btn-secondary ms-1">Move to another run</button>
+    </form>
+    <script>
+    function filterTargetRuns() {
+        const userSelect = document.getElementById('id_move_user');
+        const targetSelect = document.getElementById('id_move_target');
+        const selectedOption = userSelect.options[userSelect.selectedIndex];
+        
+        // Get enrolled run IDs from data attribute
+        let enrolledRunIds = [];
+        try {
+            enrolledRunIds = JSON.parse(selectedOption.dataset.enrolledRuns || '[]');
+        } catch (e) {
+            enrolledRunIds = [];
+        }
+        
+        // Filter target options to exclude runs the participant is already in
+        for (const option of targetSelect.options) {
+            const runId = parseInt(option.value);
+            if (runId && enrolledRunIds.includes(runId)) {
+                option.disabled = true;
+                option.style.display = 'none';
+            } else {
+                option.disabled = false;
+                option.style.display = '';
+            }
+        }
+    }
+    // Initial filter on page load in case a user is pre-selected (shouldn't be, but just in case)
+    document.addEventListener('DOMContentLoaded', function() {
+        const targetSelect = document.getElementById('id_move_target');
+        if (targetSelect) {
+            // Enable all options initially when no participant selected
+            for (const option of targetSelect.options) {
+                disabled = false;
+                option.style.display = '';
+            }
+        }
+    });
+    </script>
+    {% endif %}
+
     {% if participants %}
     <div style="overflow-x: auto;">
     <table>
@@ -38,6 +101,7 @@
                 <th>Units</th>
                 <th>Tests</th>
                 <th>Failed</th>
+                <th>Course runs</th>
                 <th>Next Unit</th>
                 <th>Next Test</th>
                 <th>Status</th>
@@ -65,6 +129,7 @@
                     <span class="muted">0</span>
                     {% endif %}
                 </td>
+                <td class="text-end">{{ p.course_runs_count }}</td>
                 <td>
                     {% if p.next_unit_number %}
                     Unit {{ p.next_unit_number }}

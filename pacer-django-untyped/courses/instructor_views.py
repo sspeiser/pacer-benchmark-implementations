@@ -526,6 +526,13 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Get available course runs for move functionality (exclude demo runs)
+    available_course_runs = (
+        CourseRun.objects.filter(course=course)
+        .exclude(status="demo")
+        .order_by("-start_date")
+    )
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -536,6 +543,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "available_course_runs": available_course_runs,
             "stats": {
                 "total": total,
                 "green": green_count,
@@ -682,6 +690,91 @@ def remove_from_run(
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant(
+    request, slug, ctx = None
+):
+    """
+    Move a participant from one course run to another.
+
+    The participant's test results are preserved. This transfers the enrollment
+    from the current run to the target run while keeping existing TestRegistration
+    and TestResult records intact (they belong to the user, not the run directly).
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    current_run_id = request.POST.get("current_run_id")
+    target_run_id = request.POST.get("target_run_id")
+    course_user_id = request.POST.get("course_user_id")
+
+    if not (current_run_id and target_run_id and course_user_id):
+        messages.error(request, "Missing required parameters for move.")
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    try:
+        current_run = CourseRun.objects.get(id=current_run_id, course=course)
+        target_run = CourseRun.objects.get(id=target_run_id, course=course)
+    except CourseRun.DoesNotExist:
+        messages.error(request, "Invalid course run selected.")
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    if current_run.id == target_run.id:
+        messages.warning(request, "Cannot move to the same run.")
+        return redirect(
+            "courses:course_run_overview", slug=slug, course_run_id=current_run_id
+        )
+
+    # Get the CourseUser (participant)
+    try:
+        course_user = CourseUser.objects.get(
+            id=course_user_id, course=course, is_participant=True
+        )
+    except CourseUser.DoesNotExist:
+        messages.error(request, "Participant not found.")
+        return redirect("courses:manage_course_runs", slug=slug)
+
+    user = course_user.user
+
+    # Remove enrollment from current run (test results are preserved since they're
+    # linked to TestRegistration, not directly to CourseRunEnrollment)
+    old_enrollment = CourseRunEnrollment.objects.filter(
+        user=user, course_run=current_run
+    ).first()
+    if old_enrollment:
+        old_enrollment.delete()
+    else:
+        messages.warning(request, f"{user.username} was not enrolled in {current_run.title}.")
+        return redirect(
+            "courses:course_run_overview", slug=slug, course_run_id=current_run_id
+        )
+
+    # Check if already enrolled in target run
+    existing = CourseRunEnrollment.objects.filter(
+        user=user, course_run=target_run
+    ).exists()
+
+    if not existing:
+        CourseRunEnrollment.objects.create(user=user, course_run=target_run)
+        messages.success(
+            request, f"Moved {user.username} from {current_run.title} to {target_run.title}."
+        )
+    else:
+        messages.info(
+            request, f"{user.username} is already enrolled in {target_run.title}."
+        )
+
+    # Redirect to the overview of the target run
+    return redirect(
+        "courses:course_run_overview", slug=slug, course_run_id=target_run_id
     )
 
 
