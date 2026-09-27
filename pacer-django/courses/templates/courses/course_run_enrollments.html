@@ -11,6 +11,12 @@
         <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
     </div>
 
+    {% if not ctx.is_instructor %}
+    <div class="alert alert-warning mb">
+        Only instructors can change enrollments.
+    </div>
+    {% endif %}
+
     {% if messages %}
     <div class="messages mb">
         {% for message in messages %}
@@ -28,8 +34,10 @@
             <tr>
                 <th>Participant</th>
                 <th>Email</th>
+                {% if ctx.is_instructor %}
                 <th>Move to another run</th>
                 <th>Action</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -38,6 +46,7 @@
             <tr>
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
+                {% if ctx.is_instructor %}
                 <td>
                     <form method="post" style="display: inline;">
                         {% csrf_token %}
@@ -62,6 +71,7 @@
                         <button type="submit" class="btn-secondary btn-danger">Remove from run</button>
                     </form>
                 </td>
+                {% endif %}
             </tr>
             {% endwith %}
             {% endfor %}
@@ -72,6 +82,7 @@
     {% endif %}
 
     <!-- Enroll new participant form -->
+    {% if ctx.is_instructor %}
     <h3 style="margin-top: 2rem;">Enroll participant</h3>
 
     {% if available_participants %}
@@ -89,6 +100,7 @@
     </form>
     {% else %}
     <p class="muted">All course participants are already enrolled in this run.</p>
+    {% endif %}
     {% endif %}
 
 </section>
