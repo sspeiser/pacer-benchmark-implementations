@@ -26,7 +26,9 @@
       <p><strong>{{ excluded_weeks | join(", ") if excluded_weeks else "None" }}</strong></p>
     </div>
   </div>
-  <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
+  <p>
+    <a href="/courses/{{ course.slug }}/instructor/runs/{{ course_run.id }}/overview/">&larr; Back to overview</a>
+  </p>
 
 {% else %}
   <!-- Participant view: enrollments -->

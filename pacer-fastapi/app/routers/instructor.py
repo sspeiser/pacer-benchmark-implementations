@@ -48,11 +48,24 @@ def _instructor_base_ctx(
 ) -> dict:
     messages = get_and_clear_flash(request, response)
     csrf_token = get_csrf_token(request)
+
+    # Get active runs for sidebar navigation
+    active_runs = (
+        db.query(CourseRun)
+        .filter(
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status == "active",
+        )
+        .order_by(CourseRun.start_date.desc())
+        .all()
+    )
+
     return {
         "request": request,
         "current_user": current_user,
         "course": ctx.course,
         "ctx": ctx,
+        "active_runs": active_runs,
         "messages": messages,
         "csrf_token": csrf_token,
     }
@@ -582,6 +595,45 @@ def course_run_schedule_detail(
 
     base.update({"course_run": course_run, "excluded_weeks": excluded})
     return _templates().TemplateResponse(request, "courses/course_run_schedule.html", base)
+
+
+# ---- Run overview ----
+
+@router.get("/{slug}/instructor/runs/{run_id}/overview/", response_class=HTMLResponse)
+def run_overview(
+    slug: str,
+    run_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    course_run = db.get(CourseRun, run_id)
+    if not course_run or course_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Get participants enrolled in this specific run
+    calc = ProgressCalculator(db, ctx.course)
+    participants = calc.get_participant_overview(run_id=run_id)
+
+    # Count enrolled participants for this run specifically
+    enrolled_count = (
+        db.query(CourseRunEnrollment)
+        .filter(CourseRunEnrollment.course_run_id == run_id)
+        .count()
+    )
+
+    base.update(
+        {
+            "course_run": course_run,
+            "participants": participants,
+            "enrolled_count": enrolled_count,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/run_overview.html", base)
 
 
 # ---- Test date generation ----

@@ -1,0 +1,58 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Course Run Overview{% endblock %}
+
+{% block content %}
+<h1>Course Run Overview</h1>
+<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+
+<div style="display:flex; gap:8px; margin-bottom:24px;">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Course Runs</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/" class="btn">Schedule</a>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/" class="btn">Test dates</a>
+  <a href="/courses/{{ course.slug }}/instructor/participants" class="btn">Enrollments</a>
+</div>
+
+{% if participants|length == 0 %}
+<p>No participants are enrolled in this course run yet.</p>
+{% else %}
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Pace</th>
+      <th>Units</th>
+      <th>Tests</th>
+      <th>Overdue units</th>
+      <th>Overdue tests</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in participants %}
+    <tr>
+      <td>{{ p.full_name }}</td>
+      <td>
+        <a href="mailto:{{ p.email }}">{{ p.email|e }}</a>
+      </td>
+      <td>{{ p.pace }}</td>
+      <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+      <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+      <td>{{ p.overdue_units }}</td>
+      <td>{{ p.overdue_tests }}</td>
+      <td>
+        <span class="status-{{ p.status.value }}">{{ p.status.value|title }}</span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div style="margin-top:20px; font-size:13px;">
+  <p><span class="status-green">● Green</span> – On track</p>
+  <p><span class="status-yellow">● Yellow</span> – Some units/tests overdue (2+ overdue units or 1+ overdue tests)</p>
+  <p><span class="status-red">● Red</span> – Falling behind (4+ overdue units or 2+ overdue tests)</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -398,15 +398,29 @@ class ProgressCalculator:
 
         return result
 
-    def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+    def get_participant_overview(self, run_id: int | None = None) -> list[ParticipantInfo]:
+        """Return overview of all participants for instructor dashboard.
+
+        If run_id is provided, only participants enrolled in that specific run are returned.
+        """
         from app.models import CourseUser
 
+        # Get all course users who are participants
         course_users = (
             self.db.query(CourseUser)
             .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
             .all()
         )
+
+        # If filtered by run, get just the enrolled users for that run
+        if run_id is not None:
+            enrolled_user_ids = (
+                self.db.query(CourseRunEnrollment.user_id)
+                .filter(CourseRunEnrollment.course_run_id == run_id)
+                .all()
+            )
+            enrolled_user_ids = {eur[0] for eur in enrolled_user_ids}
+            course_users = [cu for cu in course_users if cu.user_id in enrolled_user_ids]
 
         participants = []
         for cu in course_users:
