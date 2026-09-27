@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs_count: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -585,8 +586,9 @@ class ProgressCalculator:
         )
 
         # Get participants — either all of them, or only those enrolled in the run
+        # Exclude staff/instructors from participant lists
         participants_qs = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, is_instructor=False
         )
         if course_run is not None:
             enrolled_user_ids = list(
@@ -605,10 +607,11 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants, excluding Demo runs
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+            course_run__course=self.course,
+            user_id__in=participant_ids
+        ).exclude(course_run__status=CourseRun.Status.DEMO).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
         user_runs_map: dict[int, list[CourseRun]] = {}
@@ -753,6 +756,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

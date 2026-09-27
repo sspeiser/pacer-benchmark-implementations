@@ -39,12 +39,12 @@
             </tr>
         </thead>
         <tbody>
-            {% for cu in enrolled %}
+            {% for entry in enrolled %}
             <tr>
-                <td>{{ cu.user.username }}</td>
-                <td>{{ cu.user.email }}</td>
+                <td>{{ entry.course_user.user.username }}</td>
+                <td>{{ entry.course_user.user.email }}</td>
                 <td>
-                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id cu.id %}">
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id entry.course_user.id %}">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
                     </form>
@@ -52,6 +52,38 @@
             </tr>
             {% empty %}
             <tr><td colspan="3" class="muted">No participants enrolled in this run.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h3 style="margin-top: 1.5rem;">Move participants</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Move to another run</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for entry in enrolled %}
+            <tr>
+                <td><strong>{{ entry.course_user.user.username }}</strong></td>
+                <td>
+                    <form method="post" action="{% url 'courses:move_to_run' course.slug course_run.id entry.course_user.id %}" style="display: inline-flex; gap: 0.5rem;">
+                        {% csrf_token %}
+                        <select name="target_run_id">
+                            {% for run in entry.move_target_runs %}
+                            <option value="{{ run.id }}">{{ run.title }}</option>
+                            {% empty %}
+                            <option disabled>No other runs available</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-primary">Move to another run</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="2" class="muted">No participants enrolled in this run.</td></tr>
             {% endfor %}
         </tbody>
     </table>
