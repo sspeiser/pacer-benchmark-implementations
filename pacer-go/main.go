@@ -15,6 +15,7 @@ import (
 	"pacer/db"
 	"pacer/handlers"
 	"pacer/models"
+	"pacer/services"
 
 	_ "modernc.org/sqlite"
 )
@@ -82,7 +83,6 @@ func main() {
 
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
-	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
@@ -94,9 +94,13 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/{$}", handlers.CourseRunCreate(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit/{$}", handlers.CourseRunUpdate(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview", handlers.CourseRunOverview(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/testdates/{$}", handlers.CreateTestDatesPost(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/enroll", handlers.EnrollInCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/remove/{userID}", handlers.RemoveFromCourseRun(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
@@ -286,6 +290,18 @@ func parseTemplates() (*template.Template, error) {
 				return l
 			}
 			return status
+		},
+		"participantStatusClass": func(status string) string {
+			switch status {
+			case services.ParticipantGreen, "On track":
+				return "status-green"
+			case services.ParticipantYellow, "Behind":
+				return "status-yellow"
+			case services.ParticipantRed, "At risk":
+				return "status-red"
+			default:
+				return "status-grey"
+			}
 		},
 		"add": func(a, b int) int { return a + b },
 		"sub": func(a, b int) int { return a - b },
