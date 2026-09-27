@@ -14,60 +14,87 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
-            <h2>Enroll participant</h2>
-            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
-                  method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                <div class="field" style="margin:0;">
-                    <label for="course_user_id">Participant</label>
-                    <select id="course_user_id" name="course_user_id" required>
-                        <option th:each="cu : ${available}"
-                                th:value="${cu.id}"
-                                th:text="${cu.user.username} + ' (' + ${cu.user.email} + ')'">user (email)</option>
-                    </select>
-                </div>
-                <button type="submit" class="btn btn-primary">Enroll participant</button>
-            </form>
+        <div th:if="${!ctx.canInstruct()}" class="alert alert-warning">
+            Only instructors can change enrollments.
         </div>
 
-        <h2>Enrolled participants</h2>
-        <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+        <div th:if="${ctx.canInstruct()}">
+            <div class="card container-md mb">
+                <h2>Enroll participant</h2>
+                <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
+                      method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <div class="field" style="margin:0;">
+                        <label for="course_user_id">Participant</label>
+                        <select id="course_user_id" name="course_user_id" required>
+                            <option th:each="cu : ${available}"
+                                    th:value="${cu.id}"
+                                    th:text="${cu.user.username} + ' (' + ${cu.user.email} + ')'">user (email)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Enroll participant</button>
+                </form>
+            </div>
 
-        <table th:unless="${enrollments.isEmpty()}">
-            <thead>
-                <tr>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="e : ${enrollments}">
-                    <td th:text="${e.user.username}">–</td>
-                    <td th:text="${e.user.email}">–</td>
-                    <td>
-                        <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
-                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                                  method="post">
-                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                                <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
-                            </form>
-                            <form th:if="${not #lists.isEmpty(moveCandidates[e.id])}"
-                                  th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
-                                  method="post" class="flex" style="gap:0.25rem;align-items:flex-end;">
-                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                                <select name="target_run_id" required>
-                                    <option th:each="cand : ${moveCandidates[e.id]}"
-                                            th:value="${cand.id}" th:text="${cand.title}">Run</option>
-                                </select>
-                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+            <h2>Enrolled participants</h2>
+            <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+
+            <table th:unless="${enrollments.isEmpty()}">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="e : ${enrollments}">
+                        <td th:text="${e.user.username}">–</td>
+                        <td th:text="${e.user.email}">–</td>
+                        <td>
+                            <div class="flex" style="gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
+                                <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                      method="post">
+                                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                    <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                                </form>
+                                <form th:if="${not #lists.isEmpty(moveCandidates[e.id])}"
+                                      th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/move/(slug=${course.slug},id=${run.id},eid=${e.id})}"
+                                      method="post" class="flex" style="gap:0.25rem;align-items:flex-end;">
+                                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                    <select name="target_run_id" required>
+                                        <option th:each="cand : ${moveCandidates[e.id]}"
+                                                th:value="${cand.id}" th:text="${cand.title}">Run</option>
+                                    </select>
+                                    <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Show roster without controls for non-instructors -->
+        <div th:if="${!ctx.canInstruct()}">
+            <h2>Enrolled participants</h2>
+            <div th:if="${enrollments.isEmpty()}" class="card muted">No participants enrolled in this run.</div>
+
+            <table th:unless="${enrollments.isEmpty()}">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="e : ${enrollments}">
+                        <td th:text="${e.user.username}">–</td>
+                        <td th:text="${e.user.email}">–</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </main>
 </div>
 
