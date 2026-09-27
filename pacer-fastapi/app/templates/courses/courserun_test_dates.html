@@ -1,0 +1,78 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Test dates — {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>{{ course_run.title }}</h1>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn muted-small">Back to course runs</a>
+</div>
+
+<h2>Create test dates</h2>
+<form method="post" class="form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="grid grid-4">
+    <div class="field">
+      <label for="first_date">First date/time</label>
+      <input id="first_date" name="first_date" type="date" value="" required />
+    </div>
+    <div class="field">
+      <label for="first_time">Time</label>
+      <input id="first_time" name="first_time" type="time" value="09:00" />
+    </div>
+    <div class="field">
+      <label for="interval">Repeat every (weeks)</label>
+      <select id="interval" name="interval">
+        {% for n in [2, 4, 6] %}
+          <option value="{{ n }}" {% if loop.index == 1 %}selected{% endif %}>{{ n }} weeks</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="number_of_tests">Number of tests</label>
+      <input id="number_of_tests" name="number_of_tests" type="number" step="1" min="1" value="{{ course_run.test_date_count or 6 }}" required />
+    </div>
+  </div>
+  <h3 class="mt">Skip dates</h3>
+  <div class="grid grid-3">
+    {% for n in [1, 2, 3] %}
+      <div class="field">
+        <label for="skip_date_{{ n }}">Date {{ n }}</label>
+        <input id="skip_date_{{ n }}" name="skip_date_{{ n }}" type="date" />
+      </div>
+    {% endfor %}
+  </div>
+  <div class="mt field">
+    <input id="remove_existing" name="remove_existing" type="checkbox" value="true" />
+    <label for="remove_existing" class="checkbox-label">Remove existing dates</label>
+  </div>
+  <div class="mt">
+    <button type="submit" class="btn">Create</button>
+  </div>
+</form>
+
+{% if existing_dates %}
+  <h2 class="mt">Overview</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Start date/time</th>
+        <th>Test</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in existing_dates %}
+        <tr>
+          <td>{{ item.scheduled_at | format_datetime }}</td>
+          <td>{{ item.test.title if item.test else "—" }}</td>
+          <td class="actions">
+            <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ item.id }}/results/" class="btn muted-small">Results</a>
+            <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ item.id }}/export" class="btn muted-small">Export CSV</a>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+{% endblock %}

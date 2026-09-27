@@ -1,0 +1,86 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Overview — {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>{{ course_run.title }}</h1>
+  <div class="flex">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn muted-small">Back to course runs</a>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/?format=csv" class="btn">Export CSV</a>
+  </div>
+</div>
+
+{% if participants %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Pace</th>
+        <th>Units</th>
+        <th>Tests</th>
+        <th>Overdue Units</th>
+        <th>Overdue Tests</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+        {% set overdue_u = p.progress_summary.overdue_units if p.progress_summary else 0 %}
+        {% set overdue_t = p.progress_summary.overdue_tests if p.progress_summary else 0 %}
+        {% if overdue_u >= 4 or overdue_t >= 2 %}
+          {% set status_class = "red" %}
+        {% elif overdue_u >= 2 or overdue_t >= 1 %}
+          {% set status_class = "yellow" %}
+        {% else %}
+          {% set status_class = "green" %}
+        {% endif %}
+        <tr>
+          <td>{{ p.full_name }}</td>
+          <td>{{ p.email }}</td>
+          <td>{{ p.pace }}</td>
+          <td>
+            {{ p.progress_summary.completed_units if p.progress_summary else 0 }} /
+            {{ p.progress_summary.total_units if p.progress_summary else 0 }}
+          </td>
+          <td>
+            {{ p.progress_summary.passed_tests if p.progress_summary else 0 }} /
+            {{ p.progress_summary.total_tests if p.progress_summary else 0 }}
+          </td>
+          <td>
+            {% if overdue_u > 0 %}
+              <span class="status status-red">{{ overdue_u }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if overdue_t > 0 %}
+              <span class="status status-red">{{ overdue_t }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="status status-{{ status_class }}">{{ status_class | capitalize }}</span>
+          </td>
+        </tr>
+      {% endfor %}
+          <td>
+            <span class="status status-{{ status_class }}">{{ status_class | capitalize }}</span>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="mt flex" style="gap:1rem">
+    <span><span class="status status-green">Green</span> On track</span>
+    <span><span class="status status-yellow">Yellow</span> Slightly behind (≥2 overdue units or ≥1 overdue test)</span>
+    <span><span class="status status-red">Red</span> Behind (≥4 overdue units or ≥2 overdue tests)</span>
+  </div>
+{% else %}
+  <p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+{% endblock %}

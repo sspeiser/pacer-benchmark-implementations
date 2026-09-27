@@ -1,0 +1,58 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments — {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>{{ course_run.title }}</h1>
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn muted-small">Back to course runs</a>
+</div>
+
+<h2>Enroll participants</h2>
+<form method="post" class="form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="course_user_id">Participant</label>
+    <select id="course_user_id" name="course_user_id" required>
+      {% if available_users %}
+        <option value="">— select —</option>
+        {% for cu, user in available_users %}
+          <option value="{{ user.id }}">{{ user.full_name }}</option>
+        {% endfor %}
+      {% else %}
+        <option value="">No participants available</option>
+      {% endif %}
+    </select>
+  </div>
+  <button type="submit" class="btn mt">Enroll</button>
+</form>
+
+{% if current_enrollments %}
+  <h2 class="mt">Current enrollments</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cr_enroll, user in current_enrollments %}
+        <tr>
+          <td>{{ user.full_name }}</td>
+          <td>{{ user.email }}</td>
+          <td class="actions">
+            <form method="post" action="/courses/{{ course.slug }}/instructor/participants/{{ cr_enroll.user_id }}/remove" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn muted-small">Remove</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="mt muted">No enrollments yet.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Schedule — {{ course_run.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>{{ course_run.title }}</h1>
+  <div class="flex">
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn muted-small">Back to course runs</a>
+    <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/edit/" class="btn">Edit run</a>
+  </div>
+</div>
+
+<div class="grid grid-2 mb">
+  <div class="field">
+    <label>Semester</label>
+    <div class="value">{{ course_run.semester or "—" }}</div>
+  </div>
+  <div class="field">
+    <label>Study program</label>
+    <div class="value">{{ course_run.study_program or "—" }}</div>
+  </div>
+  <div class="field">
+    <label>Course level</label>
+    <div class="value">{{ course_run.course_level or "—" }}</div>
+  </div>
+  <div class="field">
+    <label>Instructor</label>
+    <div class="value">{{ course_run.instructor.full_name if course_run.instructor else "—" }}</div>
+  </div>
+  <div class="field">
+    <label>Start date</label>
+    <div class="value">{{ course_run.start_date | format_date }}</div>
+  </div>
+  <div class="field">
+    <label>End date</label>
+    <div class="value">{{ course_run.end_date | format_date }}</div>
+  </div>
+  <div class="field">
+    <label>Program length</label>
+    <div class="value">{{ course_run.weeks }} weeks</div>
+  </div>
+  <div class="field">
+    <label>Status</label>
+    <div class="value">{{ course_run.status | capitalize }}</div>
+  </div>
+</div>
+
+{% if excluded_weeks and excluded_weeks|length > 0 %}
+  <h2>Excluded weeks</h2>
+  <ul>
+    {% for week in excluded_weeks %}
+      <li>Week {{ week }} ({{ course_run.start_date.strftime('%d.%m.%Y') | format_date ~ ' + ' ~ ((week - 1) * 7) ~ ' days' }})</li>
+    {% endfor %}
+  </ul>
+{% endif %}
+{% endblock %}
