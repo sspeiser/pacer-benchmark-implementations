@@ -3,6 +3,17 @@
 {% block title %}{% if mode == 'edit' %}Edit course run{% else %}Create course run{% endif %} – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
+{% if not can_mutate %}
+  {% if mode == 'edit' and course_run %}
+    <h1>{{ course_run.title }}</h1>
+  {% else %}
+    <h1>Create course run</h1>
+  {% endif %}
+  <div class="alert alert-error">
+    Only instructors can change enrollments.
+  </div>
+  <p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">← Back to course runs</a></p>
+{% else %}
 {% if mode == 'edit' %}
   <h1>Edit course run</h1>
 {% else %}
@@ -98,4 +109,5 @@
     </div>
   </form>
 </div>
+{% endif %}
 {% endblock %}

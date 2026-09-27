@@ -5,6 +5,13 @@
 {% block content %}
 <h1>Enrollments — {{ course_run.title }}</h1>
 
+{% if not can_mutate %}
+  <div class="alert alert-error">
+    Only instructors can change enrollments.
+  </div>
+{% endif %}
+
+{% if can_mutate %}
 <div class="card mb">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
@@ -20,6 +27,7 @@
     <button type="submit" class="btn btn-primary">Enroll</button>
   </form>
 </div>
+{% endif %}
 
 {% if enrollments %}
   <h2>Enrolled participants</h2>
@@ -28,7 +36,9 @@
       <tr>
         <th>Name</th>
         <th>Email</th>
+        {% if can_mutate %}
         <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -36,6 +46,7 @@
         <tr>
           <td>{{ enrollment.user.username or enrollment.user.full_name }}</td>
           <td>{{ enrollment.user.email }}</td>
+          {% if can_mutate %}
           <td>
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.id }}/remove" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -56,6 +67,7 @@
               {% endif %}
             {% endif %}
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
