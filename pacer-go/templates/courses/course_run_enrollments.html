@@ -1,0 +1,68 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{index .Data "RunTitle"}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$enrolled := index .Data "EnrolledParticipants"}}
+{{$available := index .Data "AvailableParticipants"}}
+{{$slug := .Course.Slug}}
+{{$runTitle := index .Data "RunTitle"}}
+
+<h1>Enrollments – {{$runTitle}}</h1>
+
+<div class="card mb">
+    <h3>Enroll participant</h3>
+    {{if not $available}}
+    <div class="alert alert-info">All course participants are already enrolled in this run.</div>
+    {{else}}
+    <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">
+        <div class="field">
+            <label for="course_user_id">Participant</label>
+            <select id="course_user_id" name="course_user_id" required>
+                {{range $available}}
+                <option value="{{.ID}}">{{.Username}} ({{.Email}})</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+    {{end}}
+</div>
+
+<div class="card mb">
+    <h3>Enrolled participants</h3>
+    {{if not $enrolled}}
+    <div class="alert alert-info">No participants enrolled in this run yet.</div>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $enrolled}}
+        <tr>
+            <td>{{if .FirstName}}{{.FirstName}} {{.LastName}}{{else}}{{.Username}}{{end}}</td>
+            <td>{{.Email}}</td>
+            <td>
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/remove/" style="display:inline;">
+                    <input type="hidden" name="enrollment_id" value="{{.EnrollmentID}}">
+                    <button type="submit" class="btn-secondary" style="font-size:0.85rem;"
+                            onclick="return confirm('Remove this participant from the run?')">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn">Back to course run</a>
+</div>
+{{end}}
