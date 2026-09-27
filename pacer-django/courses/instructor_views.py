@@ -1194,7 +1194,7 @@ def _get_run_participants_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1209,13 +1209,26 @@ def course_run_enrollments(
     new participants and removing enrolled ones. Also supports moving
     a participant to another run (Requirement 4).
 
+    Only instructors or staff can modify enrollments. Non-instructors can
+    view the page but see no controls and are told why.
+
     Excludes staff users from the enrollment list (Requirement 6).
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
+    # Check if user can manage enrollments (instructor or staff)
+    can_manage = ctx.is_instructor
+
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    if request.method == "POST":
+        if not can_manage:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
 
     # Get enrolled participants for this run, EXCLUDING staff users (Requirement 6)
     enrollments = CourseRunEnrollment.objects.filter(
@@ -1346,6 +1359,7 @@ def course_run_enrollments(
             "enrollments": enrollments,
             "available_participants": all_participants,
             "alternative_runs_by_user": alternative_runs_by_user,
+            "can_manage_enrollments": can_manage,
             "instructor_active_runs": kwargs.get("instructor_active_runs", []),
         },
     )

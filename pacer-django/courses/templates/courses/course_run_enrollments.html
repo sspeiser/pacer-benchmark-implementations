@@ -19,12 +19,18 @@
     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
 </div>
 
+{% if not can_manage_enrollments %}
+<p class="muted">Only instructors can change enrollments.</p>
+{% endif %}
+
 {% if enrollments %}
 <table>
     <thead>
         <tr>
             <th>Participant</th>
+            {% if can_manage_enrollments %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -34,6 +40,7 @@
                 {{ enrollment.user.username }}
                 <div class="muted small">{{ enrollment.user.email }}</div>
             </td>
+            {% if can_manage_enrollments %}
             <td>
                 <form method="post" style="display: inline;">
                     {% csrf_token %}
@@ -55,10 +62,11 @@
                 {% endif %}
                 {% endwith %}
             </td>
+            {% endif %}
         </tr>
         {% empty %}
         <tr>
-            <td colspan="2" class="muted">No participants enrolled in this run.</td>
+            <td colspan="{% if can_manage_enrollments %}2{% else %}1{% endif %}" class="muted">No participants enrolled in this run.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -67,6 +75,7 @@
 <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
 
+{% if can_manage_enrollments %}
 <h3 class="mt">Enroll participant</h3>
 
 <form method="post" class="flex" style="gap: 0.5rem; align-items: center;">
@@ -81,5 +90,6 @@
     </select>
     <button type="submit" name="enroll_submit" class="btn-primary">Enroll</button>
 </form>
+{% endif %}
 
 {% endblock %}
