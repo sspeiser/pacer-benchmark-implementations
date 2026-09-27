@@ -89,6 +89,13 @@ public class InstructorController {
         }
     }
 
+    /** Rejects non-instructors from mutating enrollment data with the specification-required message. */
+    private void requireEnrollInstructor(CourseContext ctx) {
+        if (!ctx.canInstruct()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only instructors can change enrollments.");
+        }
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -695,7 +702,6 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -743,7 +749,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireEnrollInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -774,7 +780,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireEnrollInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
@@ -798,7 +804,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireEnrollInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
