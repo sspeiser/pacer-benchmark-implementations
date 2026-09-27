@@ -1115,7 +1115,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_access=True)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -1124,6 +1124,9 @@ def course_run_enrollments(
 
     Shows participants enrolled in this run with options to remove them,
     and a form to enroll new participants from the course roster.
+
+    Only instructors (or staff) can modify enrollments; non-instructors
+    see the page but cannot use the controls.
     """
     assert ctx is not None
     course = ctx.course
@@ -1132,6 +1135,13 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        # Only instructors (or staff) can modify enrollments
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         action = request.POST.get("action")
 
         if action == "enroll":
