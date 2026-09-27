@@ -60,9 +60,32 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user)
 
 
-def require_instructor(
+def require_instructor_or_staff(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    """Require instructor for this course OR staff user."""
+    if not ctx.is_instructor and not current_user.is_staff:
+        raise HTTPException(status_code=403, detail="Only instructors can change enrollments.")
+    return ctx
+
+
+# Alias kept for backward compatibility with existing routes using require_instructor
+require_instructor = require_instructor_or_staff
+
+
+def require_course_access(
     ctx: CourseContext = Depends(get_course_context),
 ) -> CourseContext:
-    if not ctx.is_instructor:
-        raise HTTPException(status_code=403, detail="Instructor access required")
+    """Requires that the user has access to the course (participant or instructor)."""
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Access denied")
     return ctx
+
+
+def can_modify_enrollments(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> bool:
+    """Check if user is an instructor for this course or a staff user."""
+    return ctx.is_instructor or current_user.is_staff

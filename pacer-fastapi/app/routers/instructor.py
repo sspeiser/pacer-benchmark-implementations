@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
+from app.deps import CourseContext, can_modify_enrollments, get_course_context, get_current_user, require_course_access, require_instructor
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -399,7 +399,7 @@ def manage_course_runs(
     response: Response,
     status: str = "all",
     scope: str = "all",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -430,12 +430,15 @@ def manage_course_runs(
             .count()
         )
 
+    can_modify = ctx.is_instructor or current_user.is_staff
+
     base.update(
         {
             "course_runs": course_runs,
             "enrolled_counts": enrolled_counts,
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "my" if scope == "my" else "all",
+            "can_modify_enrollments": can_modify,
         }
     )
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
@@ -687,7 +690,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -736,6 +739,8 @@ def course_run_enrollments(
             run for run in all_runs if run.id not in user_run_ids
         ]
 
+    can_modify = ctx.is_instructor or current_user.is_staff
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     base.update(
         {
@@ -743,6 +748,7 @@ def course_run_enrollments(
             "enrollments": enrollments,
             "available_participants": available,
             "move_candidates": move_candidates,
+            "can_modify_enrollments": can_modify,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
