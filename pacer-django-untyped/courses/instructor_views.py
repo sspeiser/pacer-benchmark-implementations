@@ -576,13 +576,32 @@ def course_run_enrollments(
         )
     }
 
+    # Pre-compute eligible target runs (excluding current run and demo runs)
+    target_runs_qs = (
+        CourseRun.objects.filter(course=course)
+        .exclude(id=course_run.id)
+        .exclude(status="demo")
+        .order_by("-semester", "study_program", "course_level")
+    )
+
     enrolled_rows = []
     for enrollment in enrollments:
         course_user = course_user_by_user.get(enrollment.user_id)
+        # Get IDs of runs this user is already enrolled in (excluding current and demo)
+        other_run_ids = set(
+            CourseRunEnrollment.objects.filter(user=enrollment.user, course_run__course=course)
+            .exclude(course_run_id=course_run.id)
+            .exclude(course_run__status="demo")
+            .values_list("course_run_id", flat=True)
+        )
+        # Eligible targets = all target runs minus the ones user is already in
+        eligible_targets = target_runs_qs.exclude(id__in=other_run_ids) if other_run_ids else target_runs_qs
+
         enrolled_rows.append(
             {
                 "user": enrollment.user,
                 "course_user_id": course_user.id if course_user else None,
+                "eligible_targets": list(eligible_targets),
             }
         )
 
@@ -592,6 +611,9 @@ def course_run_enrollments(
         .select_related("user")
         .order_by("user__username")
     )
+
+    # Only pass target_runs if there are any (to control template behavior)
+    has_target_runs = target_runs_qs.exists()
 
     return render(
         request,
@@ -604,6 +626,7 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_rows": enrolled_rows,
             "available_participants": available_participants,
+            "has_target_runs": has_target_runs,
         },
     )
 
@@ -682,6 +705,118 @@ def remove_from_run(
 
     return redirect(
         "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_to_run(
+    request, slug, current_run_id, user_id, ctx = None
+):
+    """
+    Move a participant from one course run to another.
+
+    The user is unenrolled from the source run and enrolled in the target run.
+    Their progress (UnitProgress, TestRegistration, TestResult) is preserved
+    because it is keyed by user + course unit/test rather than by run.
+    Only test_date references are updated where applicable.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    current_run = get_object_or_404(CourseRun, id=current_run_id, course=course)
+
+    if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
+        )
+
+    # Look up the user directly
+    try:
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.get(id=user_id)
+    except Exception:
+        messages.error(request, "User not found.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
+        )
+
+    target_run_id = request.POST.get("target_run_id")
+    try:
+        target_run = CourseRun.objects.get(id=target_run_id, course=course)
+    except CourseRun.DoesNotExist:
+        messages.error(request, "Target course run not found.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
+        )
+
+    # Validate: Demo runs cannot be target destinations
+    if target_run.status == "demo":
+        messages.error(request, "Cannot move participant to a Demo run.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
+        )
+
+    # Check user is actually enrolled in the current run
+    source_enrollment = CourseRunEnrollment.objects.filter(
+        user=user, course_run=current_run
+    ).first()
+    if not source_enrollment:
+        messages.error(request, f"{user.username} is not enrolled in {current_run.title}.")
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
+        )
+
+    # Check user is not already enrolled in the target run
+    if CourseRunEnrollment.objects.filter(user=user, course_run=target_run).exists():
+        messages.warning(
+            request, f"{user.username} is already enrolled in {target_run.title}."
+        )
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
+        )
+
+    # Perform the move: unenroll from source, enroll in target
+    source_enrollment.delete()
+    CourseRunEnrollment.objects.create(user=user, course_run=target_run)
+
+    # Update any test registrations that point to test dates in the old run
+    from courses.models import TestDate
+    old_test_dates = TestDate.objects.filter(course_run=current_run)
+
+    for reg in TestRegistration.objects.filter(user=user, test_date__in=old_test_dates):
+        matching_new = TestDate.objects.filter(
+            course_run=target_run, test_id=reg.test_id
+        ).first()
+        if matching_new:
+            reg.test_date = matching_new
+            reg.save(update_fields=["test_date"])
+
+    # Log the activity
+    from courses.services.activity import log_activity
+    log_activity(
+        user=request.user,
+        course=course,
+        activity_type="participant_moved",
+        entity_type="user",
+        entity_id=user.id,
+        metadata={
+            "username": user.username,
+            "from_run_id": current_run.id,
+            "from_run_title": current_run.title,
+            "to_run_id": target_run.id,
+            "to_run_title": target_run.title,
+        },
+    )
+
+    messages.success(
+        request, f"Moved {user.username} from {current_run.title} to {target_run.title}."
+    )
+
+    return redirect(
+        "courses:course_run_enrollments", slug=slug, course_run_id=current_run_id
     )
 
 

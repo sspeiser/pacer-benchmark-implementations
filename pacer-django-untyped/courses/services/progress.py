@@ -164,6 +164,7 @@ class ParticipantOverviewRow:
         email,
         pace,
         earliest_course_run,
+        course_runs_count,
         units_completed,
         units_due,
         tests_completed,
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -306,6 +308,7 @@ class ProgressCalculator:
         Get status matrix for all participants in the course run.
 
         Optimized for instructor dashboard - loads all data in batch.
+        Excludes staff users and Demo-run enrollments from all metrics.
 
         Returns:
             Dict mapping user_id to list of UnitStatusResult
@@ -319,8 +322,10 @@ class ProgressCalculator:
         )
 
         # Get all enrollments for this course, ordered by user and sequence
+        # Exclude Demo runs from enrollment data
         all_enrollments = (
             CourseRunEnrollment.objects.filter(course_run__course=self.course)
+            .exclude(course_run__status="demo")
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
         )
@@ -328,12 +333,15 @@ class ProgressCalculator:
         if not all_enrollments:
             return {}
 
-        # Group runs by user
+        # Group runs by user, excluding staff users
         user_runs_map = {}
         participant_ids_set = set()
 
         for enrollment in all_enrollments:
             user_id = enrollment.user_id
+            # Skip staff users
+            if enrollment.user.is_staff:
+                continue
             participant_ids_set.add(user_id)
             if user_id not in user_runs_map:
                 user_runs_map[user_id] = []
@@ -359,12 +367,12 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (exclude Demo runs)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
             test_date__course_run__course=self.course,
-        ).select_related("result", "test")
+        ).exclude(test_date__course_run__status="demo").select_related("result", "test")
         # Build lookup: {(user_id, after_unit_id): bool or None}
         test_results_lookup = {}
         for reg in all_registrations:
@@ -563,10 +571,15 @@ class ProgressCalculator:
         participants enrolled in that run; otherwise every participant of
         the course is included.
 
+        Excludes staff users and Demo-run enrollments from all metrics.
+        Aggregates test results by test number across all runs a participant
+        has been enrolled in, ensuring progress persists when moving between runs.
+
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
         - Failed test count
         - Earliest course run enrolled
+        - Number of course runs the participant is enrolled in
         - Next unit and test
         - Overall status (green/yellow/red)
 
@@ -582,13 +595,16 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants, excluding staff users
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         # Scope the roster to a single run's enrolled participants, if given
+        # Exclude Demo runs from scoping
         if course_run is not None:
+            if course_run.status == "demo":
+                return []  # Don't include demo runs in overviews
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
                     course_run=course_run
@@ -601,10 +617,11 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants, excluding Demo runs
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+            course_run__course=self.course,
+            user_id__in=participant_ids
+        ).exclude(course_run__status="demo").select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
         user_runs_map = {}
@@ -625,11 +642,12 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (exclude Demo runs)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+            test_date__course_run__course=self.course,
+        ).exclude(test_date__course_run__status="demo").select_related("result", "test", "test_date")
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -739,6 +757,8 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            # Count of course runs this participant is enrolled in
+            course_runs_count = len(runs)
 
             results.append(
                 ParticipantOverviewRow(
@@ -749,6 +769,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=course_runs_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
