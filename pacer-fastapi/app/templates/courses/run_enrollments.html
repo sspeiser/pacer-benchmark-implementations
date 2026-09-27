@@ -7,6 +7,13 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not can_manage_enrollments %}
+  <div class="card mt">
+    <p>Only instructors can change enrollments.</p>
+  </div>
+{% endif %}
+
+{% if can_manage_enrollments %}
 <div class="card mt">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">
@@ -23,6 +30,7 @@
     <button type="submit" class="btn btn-primary">Enroll</button>
   </form>
 </div>
+{% endif %}
 
 {% if enrolled_participants %}
   <h2 class="mt">Enrolled participants</h2>
@@ -31,7 +39,9 @@
       <tr>
         <th>Name</th>
         <th>Email</th>
+        {% if can_manage_enrollments %}
         <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -39,6 +49,7 @@
         <tr>
           <td>{{ enrollment.user.username }}</td>
           <td>{{ enrollment.user.email }}</td>
+          {% if can_manage_enrollments %}
           <td>
             <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ enrollment.course_user_id }}/move/" style="display:inline;flex:1;min-width:200px">
@@ -59,6 +70,7 @@
               </form>
             </div>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
