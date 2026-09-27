@@ -1,0 +1,68 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Enrollments - {{ course_run.title }} - {{ course.title }} - Pacer{% endblock %}
+
+{% load course_extras %}
+
+{% block course_content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="back-link">Back to course run</a>
+
+<div class="card">
+    <h2>Add participant</h2>
+    {% if available_participants %}
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <select name="course_user_id" required>
+            {% for cu in available_participants %}
+            <option value="{{ cu.id }}">{{ cu.user.email }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Add</button>
+    </form>
+    {% else %}
+    <p>All enrolled participants are already in this run.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Enrolled participants ({{ enrolled_participants|length }})</h2>
+    {% if enrolled_participants %}
+    <table>
+        <thead>
+            <tr>
+                <th>User</th>
+                <th>Email</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrolled_participants %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>
+                    <form method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove">
+                        <input type="hidden" name="course_user_id" value="{{ enrollment.user_id }}">
+                        <button type="submit">Remove from run</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>No participants enrolled yet.</p>
+    {% endif %}
+</div>
+
+<div class="link-bar">
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">Overview</a>
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}">Schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}">Test dates</a>
+</div>
+{% endblock %}

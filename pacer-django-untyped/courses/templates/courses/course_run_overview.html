@@ -1,0 +1,77 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ course_run.title }} - {{ course.title }} - Pacer{% endblock %}
+
+{% load course_extras %}
+
+{% block course_content %}
+<h1>{{ course_run.title }}</h1>
+
+<div class="run-meta">
+    {% if course_run.instructor %}
+    <span>Instructor: {{ course_run.instructor.username }}</span>
+    {% else %}
+    <span>Instructor: (instructor not set)</span>
+    {% endif %}
+    {% with status=course_run.get_status_display %}
+    <span class="badge badge-{{ course_run.status }}">{{ status }}</span>
+    {% endwith %}
+</div>
+
+<div class="card">
+    <h2>Participants ({{ stats.total }})</h2>
+    <div class="summary-stats">
+        <span class="stat stat-green">{{ stats.green }} On track</span>
+        <span class="stat stat-yellow">{{ stats.yellow }} Behind</span>
+        <span class="stat stat-red">{{ stats.red }} At risk</span>
+    </div>
+
+    {% if participants %}
+    <table>
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Units completed / due</th>
+                <th>Tests completed / due</th>
+                <th>Failed tests</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in participants %}
+            <tr>
+                <td>{{ p.display_name }} ({{ p.email }})</td>
+                <td>{{ p.units_completed }} / {{ p.units_due }}</td>
+                <td>{{ p.tests_completed }} / {{ p.tests_due }}</td>
+                <td>{{ p.tests_failed }}</td>
+                <td>{% if p.next_unit_number %}Unit {{ p.next_unit_number }}{% else %}—{% endif %}</td>
+                <td>{% if p.next_test_number %}Test {{ p.next_test_number }}{% else %}—{% endif %}</td>
+                <td>
+                    <span class="badge badge-{{ p.status.name|lower }}">
+                        {{ p.status.label }}
+                    </span>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p>
+        <a href="?format=csv">Export as CSV</a>
+        ·
+        <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Enrollments</a>
+    </p>
+    {% else %}
+    <p>No participants enrolled in this run.</p>
+    <p><a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Enrollments</a></p>
+    {% endif %}
+</div>
+
+<div class="link-bar">
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}">Schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}">Test dates</a>
+    <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Enrollments</a>
+</div>
+{% endblock %}
