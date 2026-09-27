@@ -14,7 +14,11 @@
                class="btn">Back to course run</a>
         </div>
 
-        <div class="card container-md mb">
+        <div class="card muted mb" th:unless="${canEditEnrollments}">
+            Only instructors can change enrollments.
+        </div>
+
+        <div class="card container-md mb" th:if="${canEditEnrollments}">
             <h2>Enroll participant</h2>
             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
                   method="post" class="flex" style="gap:0.5rem;align-items:flex-end;">
@@ -39,14 +43,14 @@
                 <tr>
                     <th>Username</th>
                     <th>Email</th>
-                    <th>Actions</th>
+                    <th th:if="${canEditEnrollments}">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="enr : ${enrollments}">
                     <td th:text="${enr.user.username}">–</td>
                     <td th:text="${enr.user.email}">–</td>
-                    <td>
+                    <td th:if="${canEditEnrollments}">
                         <div class="flex" style="gap:0.5rem;align-items:center;">
                             <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{eid}/remove/(slug=${course.slug},id=${run.id},eid=${enr.id})}"
                                   method="post" style="display:inline;margin:0;">
