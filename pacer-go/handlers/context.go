@@ -265,3 +265,50 @@ func LoadCourseAndCourseUser(db *sql.DB, slug string, userID int64) (*models.Cou
 	}
 	return &c, &cu, nil
 }
+
+// InstructorSidebarData returns data needed for the instructor sidebar:
+// a list of active course runs where the user is the assigned instructor.
+func InstructorSidebarData(db *sql.DB, courseID int64, userID int64) []models.CourseRun {
+	rows, err := db.Query(`
+		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
+		       cr.weeks, cr.excluded_weeks, cr.test_date_count, cr.enrollment_open,
+		       cr.semester, cr.study_program, cr.course_level, cr.instructor_id, cr.status
+		FROM course_runs cr
+		WHERE cr.course_id = ? AND cr.status = 'active' AND cr.instructor_id = ?
+		ORDER BY cr.title`, courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []models.CourseRun
+	for rows.Next() {
+		var cr models.CourseRun
+		var excludedJSON string
+		var instructorID sql.NullInt64
+		if err := rows.Scan(
+			&cr.ID, &cr.CourseID, &cr.Title, &cr.StartDate, &cr.EndDate,
+			&cr.Weeks, &excludedJSON, &cr.TestDateCount, &cr.EnrollmentOpen,
+			&cr.Semester, &cr.StudyProgram, &cr.CourseLevel, &instructorID, &cr.Status,
+		); err != nil {
+			continue
+		}
+		json.Unmarshal([]byte(excludedJSON), &cr.ExcludedWeeks)
+		if instructorID.Valid {
+			cr.InstructorID = &instructorID.Int64
+		}
+		runs = append(runs, cr)
+	}
+	return runs
+}
+
+// WithInstructorSidebar populates Data["ActiveCourseRuns"] for the template sidebar.
+func WithInstructorSidebar(db *sql.DB, data PageData, courseID int64, userID int64) PageData {
+	if data.Data == nil {
+		data.Data = make(map[string]any)
+	}
+	if cu := data.CourseUser; cu != nil && cu.IsInstructor {
+		data.Data["ActiveCourseRuns"] = InstructorSidebarData(db, courseID, userID)
+	}
+	return data
+}
