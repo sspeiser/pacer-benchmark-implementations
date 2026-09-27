@@ -1,0 +1,62 @@
+{{define "courses/course_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{.Data.Run.Title}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$instructorLabel := index .Data "InstructorLabel"}}
+{{$slug := .Course.Slug}}
+
+<h1>{{$run.Title}}</h1>
+
+<div class="grid grid-2 mb">
+    <div>
+        {{if $instructorLabel}}<p><strong>Instructor:</strong> {{$instructorLabel}}</p>{{else}}<p><strong>Instructor:</strong> Needs review</p>{{end}}
+        <span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span>
+    </div>
+    <div>
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/">View schedule</a>
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/">Test dates</a>
+        <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a>
+    </div>
+</div>
+
+<div class="flex flex-between mb">
+    <h2>Participants</h2>
+    <a href="?format=csv" class="btn">Export CSV</a>
+</div>
+
+{{if not $participants}}
+<p class="muted">No participants enrolled in this run yet.</p>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units Done</th>
+            <th>Tests Passed</th>
+            <th>Failed</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $participants}}
+    <tr>
+        <td>{{.User.DisplayName}}</td>
+        <td>{{.User.Email}}</td>
+        <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
+        <td>{{.TestsPassed}} / {{.TotalTests}}</td>
+        <td>{{.FailedTests}}</td>
+        <td><span class="status {{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+</div>
+{{end}}
