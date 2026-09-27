@@ -29,6 +29,9 @@
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
+    <div class="mb">
+        <button type="submit" name="action" value="save_results" class="btn-primary">Save Results</button>
+    </div>
     <table>
         <thead>
             <tr>
@@ -38,10 +41,11 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for reg, default_test in rows %}
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
@@ -71,18 +75,78 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <select name="reg_{{ reg.id }}_change_test">
+                        {% if default_test %}
+                        {% for test in tests %}
+                        <option value="{{ test.id }}" {% if test.id == default_test.id %}selected{% endif %}>{{ test.title }}</option>
+                        {% endfor %}
+                        {% else %}
+                        <option value="">Choose a test&hellip;</option>
+                        {% for test in tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                        {% endif %}
+                    </select>
+                    <button type="submit" name="action" value="change_test_{{ reg.id }}">Change test</button>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+<p class="muted">No registrations for this test date yet.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<section class="mt">
+    <h2>Add a participant</h2>
+    <p class="muted">
+        Register someone who showed up on this date but was not registered.
+        Leave the test at its default to register them for their next
+        not-yet-passed test.
+    </p>
+    <form method="post" action="{% url 'courses:add_walkin' course.slug test_date.id %}" class="flex mb">
+        {% csrf_token %}
+        <label>
+            Participant
+            <select name="participant_id">
+                {% for course_user in participants %}
+                <option value="{{ course_user.id }}">{{ course_user.user.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Test
+            <select name="test_id">
+                <option value="">Next not-yet-passed test</option>
+                {% for test in tests %}
+                <option value="{{ test.id }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+    {{ add_participant_defaults|json_script:"walkin-next-tests" }}
+    <script>
+    (function () {
+        var defaults = JSON.parse(document.getElementById("walkin-next-tests").textContent);
+        var form = document.querySelector('form[action*="/register/"]');
+        if (!form) { return; }
+        var participant = form.querySelector('select[name="participant_id"]');
+        var test = form.querySelector('select[name="test_id"]');
+        function applyDefault() {
+            var testId = defaults[participant.value];
+            test.value = testId != null ? String(testId) : "";
+        }
+        participant.addEventListener("change", applyDefault);
+        applyDefault();
+    })();
+    </script>
+</section>
 
 {% endblock %}
