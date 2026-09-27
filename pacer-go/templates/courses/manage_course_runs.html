@@ -10,8 +10,15 @@
 {{$statusFilter := index .Data "StatusFilter"}}
 {{$scope := index .Data "Scope"}}
 {{$courseRuns := index .Data "CourseRuns"}}
+{{$isAuthorized := index .Data "IsAuthorized"}}
 
+{{if not $isAuthorized}}
+<div class="alert alert-info">Only instructors can change enrollments.</div>
+{{end}}
+
+{{if $isAuthorized}}
 <p><a href="/courses/{{$slug}}/instructor/courseruns/new/" class="btn-primary">Create course run</a></p>
+{{end}}
 
 <form method="get" class="flex" style="gap:0.5rem;margin-bottom:1rem;align-items:flex-end;">
     <div class="field">
@@ -63,8 +70,10 @@
         <td>{{.EnrolledCount}}</td>
         <td>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/overview/" class="btn-secondary" style="font-size:0.8rem;">View</a>
+            {{if $isAuthorized}}
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/testdates/" class="btn-secondary" style="font-size:0.8rem;">Create test dates</a>
             <a href="/courses/{{$slug}}/instructor/courseruns/{{.ID}}/edit/" class="btn-primary" style="font-size:0.8rem;">Edit</a>
+            {{end}}
         </td>
     </tr>
     {{end}}
