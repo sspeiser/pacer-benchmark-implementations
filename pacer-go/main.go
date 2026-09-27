@@ -87,6 +87,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments", handlers.CourseRunEnrollments(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.EnrollParticipantToRun(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userId}/remove/", handlers.RemoveFromRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{userId}/move/", handlers.MoveParticipantToRun(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
@@ -199,6 +200,7 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/remove/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/[^/]+/move/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
 }
