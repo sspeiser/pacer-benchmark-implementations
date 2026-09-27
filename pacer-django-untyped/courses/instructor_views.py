@@ -22,11 +22,13 @@ from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from django.contrib.auth.models import User
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
 from .models import (
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -431,8 +433,197 @@ def edit_course_run(
 
 @login_required
 @with_course_context(require_instructor=True)
+def run_overview(
+    request, slug, id, context=None
+):
+    """
+    Overview for a specific course run.
+
+    Shows participants and enrollment stats for this particular run,
+    with unit and test completion tracking.
+    """
+    assert context is not None
+    course = context.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=id, course=course)
+
+    if request.GET.get("format") == "csv":
+        return _run_overview_csv(request, slug, course, course_run)
+
+    participants_data = get_participant_progress_for_course(course)
+    run_enrollments = CourseRunEnrollment.objects.filter(
+        course_run=course_run
+    ).select_related("user__username")
+
+    run_participant_ids = set(e.user.id for e in run_enrollments)
+    run_participants = [
+        p for p in participants_data if p["id"] in run_participant_ids
+    ]
+
+    # Compute aggregate stats for this run's participants
+    total = len(run_participants)
+    green = sum(1 for p in run_participants if p.get("status").safe >= 0.75)
+    yellow = sum(1 for p in run_participants if 0.4 <= p.get("status").safe < 0.75)
+    red = sum(1 for p in run_participants if p.get("status").safe < 0.4)
+
+    stats_data = {
+        "total": total,
+        "green": green,
+        "yellow": yellow,
+        "red": red,
+    }
+
+    return render(
+        request,
+        "courses/run_overview.html",
+        {
+            "course": course,
+            "context": context,
+            "ctx": context,
+            "active_tab": f"run_{id}",
+            "course_run": course_run,
+            "participants": run_participants,
+            "stats": stats_data,
+        },
+    )
+
+
+def _run_overview_csv(_, slug, course, course_run):
+    """Render enrollment CSV for the scope of one course run."""
+    from django.http import HttpResponse
+
+    participants_data = get_participant_progress_for_course(course)
+    run_enrollments = CourseRunEnrollment.objects.filter(
+        course_run=course_run
+    ).select_related("user").all()
+
+    run_participant_ids = set(e.user.id for e in run_enrollments)
+    run_participants = [
+        p for p in participants_data if p["id"] in run_participant_ids
+    ]
+
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = (
+        f'attachment; filename="{course.slug}_run_{course_run.id}.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow(["Name", "Email", "Pace", "Units Completed", "Tests Completed", "Status"])
+    for p in run_participants:
+        writer.writerow([
+            p.get("display_name", ""),
+            p.get("email", ""),
+            p.get("pace", ""),
+            f'{p.get("units_completed", 0)}/{p.get("units_due", 0)}',
+            f'{p.get("tests_completed", 0)}/{p.get("tests_due", 0)}',
+            p.get("status_label", ""),
+        ])
+    return response
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def run_enrollments(
+    request, slug, id, ctx = None
+):
+    """
+    Enrollment management for a single course run.
+
+    Allows instructors to add/remove participants from this specific run.
+    Only active runs are manageable.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=id, course=course)
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        if action == "enroll":
+            user_id = request.POST.get("user_id")
+            try:
+                enroll_user = get_object_or_404(
+                    User, pk=user_id,
+                )
+                existing_enr = CourseRunEnrollment.objects.filter(
+                    user=enroll_user,
+                    course_run=course_run,
+                ).exists()
+
+                # Enforce participant-level role if not present
+                cu, _ = CourseUser.objects.get_or_create(
+                    user=enroll_user,
+                    course=course,
+                )
+                if not cu.is_participant:
+                    cu.is_participant = True
+                    cu.save()
+
+                if existing_enr:
+                    messages.warning(
+                        request,
+                        f"{enroll_user.username} is already enrolled in {course_run.title}.",
+                    )
+                else:
+                    CourseRunEnrollment.objects.create(
+                        user=enroll_user,
+                        course_run=course_run,
+                    )
+                    messages.success(request, f"{enroll_user.username} enrolled in {course_run.title}.")
+            except Exception:  # pragma: no cover
+                messages.error(request, "Could not enroll user. Please try again.")
+
+        elif action == "remove":
+            enrollment_id = request.POST.get("enrollment_id")
+            try:
+                enr = get_object_or_404(
+                    CourseRunEnrollment,
+                    pk=enrollment_id,
+                    course_run=course_run,
+                )
+                username = enr.user.username
+                enr.delete()
+                messages.success(request, f"{username} removed from {course_run.title}.")
+            except Exception:  # pragma: no cover
+                messages.error(request, "Could not remove user. Please try again.")
+
+        return redirect("courses:run_enrollments", slug=slug, id=id)
+
+    # GET — list enrolled participants and available users
+    run_enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    enrolled_user_ids = {e.user_id for e in run_enrollments}
+
+    available_users = (
+        User.objects.filter(is_active=True)
+        .exclude(pk__in=enrolled_user_ids)
+        .order_by("last_name", "first_name", "username")
+    )
+
+    return render(
+        request,
+        "courses/run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"run_{id}",
+            "course_run": course_run,
+            "enrolled_participants": run_enrollments,
+            "available_users": available_users,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
 def course_run_test_dates(
-    request, slug, course_run_id, ctx = None
+    request, slug, id, ctx = None
 ):
     """
     A run's test-dates page.
@@ -442,7 +633,7 @@ def course_run_test_dates(
     """
     assert ctx is not None
 
-    course_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+    course_run = get_object_or_404(CourseRun, id=id, course=ctx.course)
     test_dates = course_run.test_dates.prefetch_related("registrations").all()
 
     return render(
@@ -487,7 +678,7 @@ def create_test_dates(
             return redirect(
                 "courses:course_run_test_dates",
                 slug=slug,
-                course_run_id=course_run_id,
+                id=course_run_id,
             )
     else:
         form = CreateTestDatesForm()
@@ -856,7 +1047,7 @@ def _build_schedule_grid(
 def course_run_schedule(
     request,
     slug,
-    course_run_id,
+    id,
     ctx = None,
 ):
     """
@@ -871,7 +1062,7 @@ def course_run_schedule(
     course = ctx.course
     assert course is not None
 
-    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    course_run = get_object_or_404(CourseRun, id=id, course=course)
     weeks, columns = _build_schedule_grid(course, course_run)
 
     return render(
