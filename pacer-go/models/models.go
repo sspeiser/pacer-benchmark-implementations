@@ -1,6 +1,7 @@
 package models
 
 import (
+	"strings"
 	"encoding/json"
 	"time"
 )
@@ -235,3 +236,21 @@ type PrivacyConsent struct {
 	PolicyVersion  string
 	IPAddress      *string
 }
+
+// RunStatus represents a course run status: Active, Completed, Demo
+type RunStatus string
+const (
+	RunStatusActive   = "active"
+	RunStatusCompleted = "completed"
+	RunStatusDemo      = "demo"
+)
+var runStatusNames = map[RunStatus]string{
+	"active":     "Active",
+	"completed":  "Completed", 
+	"demo":       "Demo",
+}
+
+func (rs RunStatus) String() string {
+	switch string(rs) {
+	case "active": return "Active"
+	case "completed":   return "Completed"} default: return runStatusNames[string(rs)] }
