@@ -730,6 +730,7 @@ public class InstructorController {
         CourseRun run = loadRunForCourse(id, course);
         List<CourseUser> roster = runRoster(run, course);
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, roster);
+        ProgressService.RunOverviewData runData = progressService.getRunOverview(course, roster);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
@@ -752,10 +753,20 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        List<RunOverviewPair> pairs = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            pairs.add(new RunOverviewPair(rows.get(i), runData.metrics().get(i)));
+        }
+        model.addAttribute("pairs", pairs);
+        model.addAttribute("summaryRows", runData.summary());
         model.addAttribute("activePage", "run-overview-" + run.getId());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
+
+    /** One participant table row: the progress row plus its richer per-run metrics. */
+    public record RunOverviewPair(ProgressService.ParticipantOverviewRow row,
+                                  ProgressService.RunParticipantMetrics metrics) {}
 
     /** Quote a CSV cell only when it contains a comma, quote, or newline. */
     private static String csv(String s) {

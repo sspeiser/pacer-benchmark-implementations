@@ -35,44 +35,75 @@
         </div>
 
         <div th:if="${rows.isEmpty()}" class="card muted">No participants enrolled in this run yet.</div>
+        <div class="run-overview" th:unless="${rows.isEmpty()}">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Course runs</th>
+                        <th>Email</th>
+                        <th>Units</th>
+                        <th>Tests</th>
+                        <th>Test failures</th>
+                        <th title="Pass/fail results recorded without attendance — needs review">To review</th>
+                        <th>Open failures</th>
+                        <th>Days since last attended</th>
+                        <th>Registered ahead</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="pair : ${pairs}">
+                        <td th:text="${pair.row().user().displayName}">–</td>
+                        <td th:text="${pair.row().courseRuns()}">0</td>
+                        <td th:text="${pair.row().user().email}">–</td>
+                        <td th:text="${pair.row().unitsCompleted()} + ' / ' + ${pair.row().totalUnits()}">0/0</td>
+                        <td th:text="${pair.row().testsPassed()} + ' / ' + ${pair.row().testsRegistered()}">0/0</td>
+                        <td th:text="${pair.metrics().totalFailedSittings()}">0</td>
+                        <td>
+                            <span th:if="${pair.row().inconsistentResults() > 0}" class="needs-review"
+                                  th:text="${pair.row().inconsistentResults()}">1</span>
+                            <span th:unless="${pair.row().inconsistentResults() > 0}" class="muted">—</span>
+                        </td>
+                        <td>
+                            <span th:if="${pair.metrics().openFailures() != null}"
+                                  th:text="${pair.metrics().openFailures()}">0</span>
+                            <span th:unless="${pair.metrics().openFailures() != null}" class="muted">—</span>
+                        </td>
+                        <td>
+                            <span th:if="${pair.metrics().daysSinceLastAttended() != null}"
+                                  th:text="${pair.metrics().daysSinceLastAttended()}">0</span>
+                            <span th:unless="${pair.metrics().daysSinceLastAttended() != null}" class="muted">—</span>
+                        </td>
+                        <td>
+                            <span th:if="${pair.metrics().registeredAhead()}" class="registered-ahead" title="Registered ahead">✓</span>
+                        </td>
+                        <td>
+                            <span class="status" th:text="${pair.row().status().label()}"
+                                  th:classappend="'status-' + ${pair.row().status().cssClass()}"></span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
 
-        <table th:unless="${rows.isEmpty()}">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Course runs</th>
-                    <th>Email</th>
-                    <th>Units</th>
-                    <th>Tests</th>
-                    <th>Failed</th>
-                    <th title="Pass/fail results recorded without attendance — needs review">To review</th>
-                    <th>Next unit</th>
-                    <th>Next test</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
-                    <td th:text="${row.courseRuns()}">0</td>
-                    <td th:text="${row.user().email}">–</td>
-                    <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
-                    <td th:text="${row.testsPassed()} + ' / ' + ${row.testsRegistered()}">0/0</td>
-                    <td th:text="${row.testsFailed()}">0</td>
-                    <td>
-                        <span th:if="${row.inconsistentResults() > 0}" class="needs-review"
-                              th:text="${row.inconsistentResults()}">1</span>
-                        <span th:unless="${row.inconsistentResults() > 0}" class="muted">—</span>
-                    </td>
-                    <td th:text="${row.nextUnit() ?: '—'}">—</td>
-                    <td th:text="${row.nextTest() ?: '—'}">—</td>
-                    <td>
-                        <span class="status" th:text="${row.status().label()}"
-                              th:classappend="'status-' + ${row.status().cssClass()}"></span>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+            <h2 style="margin-top: 1.5rem;" class="next-test-summary-heading">Next test — this run's participants</h2>
+            <table class="next-test-summary">
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Up next</th>
+                        <th>2nd+ try</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="s : ${summaryRows}">
+                        <td th:text="${s.test().runningNumber} + '. ' + ${s.test().title}">T</td>
+                        <td th:text="${s.upNext()}">0</td>
+                        <td th:text="${s.secondPlusTry()}">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </main>
 </div>
 
