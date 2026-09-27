@@ -24,11 +24,50 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+	if !canManageEnrollments(user, cu) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
 	return course, cu
+}
+
+// canManageEnrollments returns true if the user may create/edit a course run,
+// or enroll/move/remove a participant. This is any instructor of the course
+// or any staff user.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	if user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
+// loadEnrollmentsPageCourse loads the course for enrollment page access.
+// Access is granted to any authenticated user who can view the course:
+// course instructors, participants, or staff users.
+func loadEnrollmentsPageCourse(db *sql.DB, slug string, userID int64) (*models.Course, *models.CourseUser) {
+	course, cu, err := LoadCourseAndCourseUser(db, slug, userID)
+	if err != nil || course == nil {
+		return nil, nil
+	}
+	// Allow staff users even if they have no course role.
+	var user models.User
+	err = db.QueryRow(`SELECT id, email, username, password, first_name, last_name,
+		is_staff, is_superuser, is_active, date_joined FROM users WHERE id = ?`, userID).
+		Scan(&user.ID, &user.Email, &user.Username, &user.Password,
+			&user.FirstName, &user.LastName, &user.IsStaff, &user.IsSuperuser,
+			&user.IsActive, &user.DateJoined)
+	if err != nil {
+		return nil, nil
+	}
+	// Participants and instructors of the course can view.
+	if cu != nil && (cu.IsParticipant || cu.IsInstructor) {
+		return course, cu
+	}
+	// Staff users can view even without a specific course role.
+	if user.IsStaff {
+		return course, cu
+	}
+	return nil, nil
 }
 
 // InstructorDashboard shows the instructor dashboard.
@@ -1021,7 +1060,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 }
 
 // CourseRunEnrollments lists a run's enrolled participants and offers
-// enroll/remove controls.
+// enroll/remove controls (only to authorized users).
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -1029,8 +1068,9 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := loadEnrollmentsPageCourse(db, slug, user.ID)
 		if course == nil {
+			http.NotFound(w, r)
 			return
 		}
 
@@ -1039,6 +1079,8 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
+
+		canManage := canManageEnrollments(user, cu)
 
 		type moveTarget struct {
 			RunID int64
@@ -1066,23 +1108,23 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			eRows.Close()
 		}
 
-		// For each enrolled participant, the runs they may be moved to are this
-		// course's other runs they are not already enrolled in — which excludes
-		// the run they are being moved from (Requirement 4).
-		for i := range enrolled {
-			tRows, err := db.Query(`
-				SELECT cr.id, cr.title
-				FROM course_runs cr
-				WHERE cr.course_id = ?
-				  AND cr.id NOT IN (SELECT course_run_id FROM course_run_enrollments WHERE user_id = ?)
-				ORDER BY cr.title`, course.ID, enrolled[i].UserID)
-			if err == nil {
-				for tRows.Next() {
-					var t moveTarget
-					tRows.Scan(&t.RunID, &t.Title)
-					enrolled[i].MoveTargets = append(enrolled[i].MoveTargets, t)
+		// Populate move targets only for users who can manage enrollments.
+		if canManage {
+			for i := range enrolled {
+				tRows, err := db.Query(`
+					SELECT cr.id, cr.title
+					FROM course_runs cr
+					WHERE cr.course_id = ?
+					  AND cr.id NOT IN (SELECT course_run_id FROM course_run_enrollments WHERE user_id = ?)
+					ORDER BY cr.title`, course.ID, enrolled[i].UserID)
+				if err == nil {
+					for tRows.Next() {
+						var t moveTarget
+						tRows.Scan(&t.RunID, &t.Title)
+						enrolled[i].MoveTargets = append(enrolled[i].MoveTargets, t)
+					}
+					tRows.Close()
 				}
-				tRows.Close()
 			}
 		}
 
@@ -1092,20 +1134,23 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Email        string
 		}
 		var candidates []candidateRow
-		cRows, err := db.Query(`
-			SELECT cu2.id, u.username, u.email
-			FROM course_users cu2
-			JOIN users u ON u.id = cu2.user_id
-			WHERE cu2.course_id = ? AND cu2.is_participant = 1
-			  AND u.id NOT IN (SELECT user_id FROM course_run_enrollments WHERE course_run_id = ?)
-			ORDER BY u.username`, course.ID, runID)
-		if err == nil {
-			for cRows.Next() {
-				var row candidateRow
-				cRows.Scan(&row.CourseUserID, &row.Username, &row.Email)
-				candidates = append(candidates, row)
+		// Load candidates only for users who can manage enrollments.
+		if canManage {
+			cRows, err := db.Query(`
+				SELECT cu2.id, u.username, u.email
+				FROM course_users cu2
+				JOIN users u ON u.id = cu2.user_id
+				WHERE cu2.course_id = ? AND cu2.is_participant = 1
+				  AND u.id NOT IN (SELECT user_id FROM course_run_enrollments WHERE course_run_id = ?)
+				ORDER BY u.username`, course.ID, runID)
+			if err == nil {
+				for cRows.Next() {
+					var row candidateRow
+					cRows.Scan(&row.CourseUserID, &row.Username, &row.Email)
+					candidates = append(candidates, row)
+				}
+				cRows.Close()
 			}
-			cRows.Close()
 		}
 
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{
@@ -1115,9 +1160,10 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        run,
-				"Enrolled":   enrolled,
-				"Candidates": candidates,
+				"Run":               run,
+				"Enrolled":          enrolled,
+				"Candidates":        candidates,
+				"CanManageEnrollments": canManage,
 			},
 		})
 	}
@@ -1129,8 +1175,17 @@ func CourseRunEnroll(db *sql.DB) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, cu := loadEnrollmentsPageCourse(db, slug, user.ID)
 		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Authorization check: only instructors or staff may mutate enrollments.
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1186,8 +1241,17 @@ func CourseRunUnenroll(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, cu := loadEnrollmentsPageCourse(db, slug, user.ID)
 		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Authorization check: only instructors or staff may mutate enrollments.
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
@@ -1222,8 +1286,17 @@ func CourseRunMove(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		targetUserID, _ := strconv.ParseInt(r.PathValue("userID"), 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, cu := loadEnrollmentsPageCourse(db, slug, user.ID)
 		if course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Authorization check: only instructors or staff may mutate enrollments.
+		if !canManageEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments", slug, runID), http.StatusSeeOther)
 			return
 		}
 
