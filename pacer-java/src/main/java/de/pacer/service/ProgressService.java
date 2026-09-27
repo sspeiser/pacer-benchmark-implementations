@@ -410,6 +410,65 @@ public class ProgressService {
         return rows;
     }
 
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    public record StudentRunRow(CourseRun run, int sequence) {}
+
+    public record TestSittingRow(TestRegistration registration, TestResult result) {}
+
+    public record StudentDetail(
+            User user,
+            String pace,
+            ParticipantOverviewRow overview,
+            RunParticipantMetrics metrics,
+            List<StudentRunRow> runs,
+            List<UnitProgress> finishedUnits,
+            List<UnitProgress> inProgressUnits,
+            List<TestSittingRow> sittings
+    ) {}
+
+    /**
+     * Everything a read-only student detail page needs, over the student's whole
+     * history in the course (Demo-run registrations contribute nothing — same as
+     * the run overview). Nothing here changes any data.
+     */
+    public StudentDetail buildStudentDetail(Course course, de.pacer.domain.CourseUser participant, User user) {
+        ParticipantOverviewRow overview = getInstructorOverview(course, List.of(participant)).get(0);
+        RunParticipantMetrics metrics = getRunOverview(course, List.of(participant)).metrics().get(0);
+
+        List<StudentRunRow> runs = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId()).stream()
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentRunRow(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        List<UnitProgress> finished = new ArrayList<>();
+        List<UnitProgress> inProgress = new ArrayList<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId())) {
+            if (up.getFinishedAt() != null) finished.add(up);
+            else if (up.getStartedAt() != null) inProgress.add(up);
+        }
+        finishersByUnitOrder(finished);
+        finishersByUnitOrder(inProgress);
+
+        List<TestSittingRow> sittings = testRegistrationRepository.findWithTestByUserAndCourseId(user, course.getId()).stream()
+                .filter(tr -> !"demo".equals(tr.getTestDate().getCourseRun().getStatus()))
+                .sorted(Comparator
+                        .comparingInt((TestRegistration tr) -> tr.getTest().getRunningNumber())
+                        .thenComparing(tr -> tr.getTestDate().getScheduledAt(),
+                                Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(tr -> new TestSittingRow(tr, testResultRepository.findByTestRegistration(tr).orElse(null)))
+                .toList();
+
+        return new StudentDetail(user, participant.getPace(), overview, metrics,
+                runs, finished, inProgress, sittings);
+    }
+
+    private void finishersByUnitOrder(List<UnitProgress> list) {
+        list.sort(Comparator.comparingInt(up -> up.getUnit().getRunningNumber()));
+    }
+
     /**
      * A participant's per-run metrics, computed over their whole history in the
      * course (Demo-run registrations contribute nothing):
