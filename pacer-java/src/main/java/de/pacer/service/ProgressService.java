@@ -289,6 +289,20 @@ public class ProgressService {
             ParticipantStatus status
     ) {}
 
+    /** Run-scoped participant overview row, including email, failed count, next unit/test. */
+    public record ParticipantRunOverviewRow(
+            User user,
+            String pace,
+            int unitsCompleted,
+            int totalUnits,
+            int testsPassed,
+            int totalTests,
+            int testsFailed,
+            Optional<Unit> nextUnit,
+            Optional<String> nextTestTitle,
+            ParticipantStatus status
+    ) {}
+
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
@@ -357,6 +371,102 @@ public class ProgressService {
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
                     goalsAchieved, totalGoals, registered, passed, overall));
+        }
+        return rows;
+    }
+
+    /**
+     * Returns run-scoped overview for participants enrolled in the given run.
+     * Progress is still calculated course-wide (including all enrolled runs for scheduling),
+     * but displayed only for participants of this particular run.
+     */
+    public List<ParticipantRunOverviewRow> getRunScopedOverview(Course course, CourseRun run,
+            List<CourseUser> participants) {
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        int totalUnits = units.size();
+        LocalDateTime now = LocalDateTime.now();
+
+        List<ParticipantRunOverviewRow> rows = new ArrayList<>();
+        for (CourseUser cu : participants) {
+            User user = cu.getUser();
+            String pace = cu.getPace();
+
+            // Unit progress
+            List<UnitProgress> unitProgresses = unitProgressRepository.findByUserAndCourseIdFetchUnit(user, course.getId());
+            Map<Long, UnitProgress> progByUnitId = new HashMap<>();
+            int completedUnits = 0;
+            for (UnitProgress up : unitProgresses) {
+                progByUnitId.put(up.getUnit().getId(), up);
+                if (up.getFinishedAt() != null) completedUnits++;
+            }
+
+            // Test registrations and results
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            Map<Long, TestRegistration> regByTestId = new HashMap<>();
+            int passedTests = 0;
+            int failedTests = 0;
+            for (TestRegistration tr : regs) {
+                regByTestId.put(tr.getTest().getId(), tr);
+                Optional<TestResult> optResult = testResultRepository.findByTestRegistration(tr);
+                if (optResult.isPresent()) {
+                    TestResult result = optResult.get();
+                    if (Boolean.TRUE.equals(result.getPassed())) passedTests++;
+                    else if (Boolean.FALSE.equals(result.getPassed())) failedTests++;
+                }
+            }
+
+            // Schedule based on all enrolled runs (not just this one)
+            Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
+            Map<Long, LocalDateTime> testSchedule = buildTestSchedule(course, pace, user);
+
+            // Determine overdue counts for status + find next unit
+            int unitsOverdue = 0;
+            Optional<Unit> nextUnit = Optional.empty();
+            for (Unit unit : units) {
+                UnitStatus uStatus = calculateUnitStatus(progByUnitId.get(unit.getId()), unitSchedule.get(unit.getId()), now);
+                // Find first in-progress or unfinished unit as "next"
+                var up = progByUnitId.get(unit.getId());
+                if (up != null && up.getStartedAt() != null && up.getFinishedAt() == null) {
+                    nextUnit = Optional.of(unit); // in-progress unit IS the next one for this person
+                } else {
+                    // Find first unit not yet completed (that should be upcoming or unstarted)
+                    if (nextUnit.isEmpty() && (up == null || up.getFinishedAt() == null)) {
+                        nextUnit = Optional.of(unit);
+                    }
+                }
+                if (uStatus == UnitStatus.OVERDUE || uStatus == UnitStatus.BEHIND) unitsOverdue++;
+            }
+
+            int testsOverdue = 0;
+            Optional<String> nextTestTitle = Optional.empty();
+            for (Test test : tests) {
+                TestRegistration reg = regByTestId.get(test.getId());
+                TestResult result = reg == null ? null : testResultRepository.findByTestRegistration(reg).orElse(null);
+                TestStatus tStatus = calculateTestStatus(reg, result, testSchedule.get(test.getId()), now);
+                if (tStatus == TestStatus.OVERDUE || tStatus == TestStatus.FAILED) testsOverdue++;
+                // Next pending/registered test without a result
+                if (reg != null && result == null && nextTestTitle.isEmpty()) {
+                    nextTestTitle = Optional.of(test.getTitle());
+                }
+            }
+
+            ParticipantStatus overall;
+            if (unitsOverdue >= 4 || testsOverdue >= 2) {
+                overall = ParticipantStatus.RED;
+            } else if (unitsOverdue >= 2 || testsOverdue >= 1) {
+                overall = ParticipantStatus.YELLOW;
+            } else {
+                overall = ParticipantStatus.GREEN;
+            }
+
+            int totalTestsForRun = run.getTestDateCount();
+            if (totalTestsForRun <= 0) totalTestsForRun = tests.size();
+
+            rows.add(new ParticipantRunOverviewRow(
+                    cu.getUser(), pace, completedUnits, totalUnits,
+                    passedTests, totalTestsForRun, failedTests,
+                    nextUnit, nextTestTitle, overall));
         }
         return rows;
     }

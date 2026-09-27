@@ -9,9 +9,15 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
-            <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <h1 th:text="${run.title != null ? run.title : ''}">Course Run</h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug}, id=${run.id})}" class="btn">Back to course run</a>
         </div>
+
+        <ul class="nav-links mb">
+            <li><a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug}, id=${run.id})}" class="active">Schedule</a></li>
+            <li><a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug}, id=${run.id})}">Test Dates</a></li>
+            <li><a th:href="@{/courses/{slug}/instructor/courseruns/{id}/enrollments(slug=${course.slug}, id=${run.id})}">Enrollments</a></li>
+        </ul>
 
         <div class="grid grid-2 mb">
             <div class="card">
