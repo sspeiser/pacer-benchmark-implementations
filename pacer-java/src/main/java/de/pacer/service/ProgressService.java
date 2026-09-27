@@ -410,6 +410,19 @@ public class ProgressService {
     }
 
     /**
+     * The participant's next not-yet-passed test: the lowest-numbered course test
+     * for which they have no recorded passing result (attended and graded as passed).
+     * Failed, missed, registered-for or ungraded tests still count as not passed.
+     * Returns null when the participant has a passing result for every test.
+     */
+    public Test nextNotPassedTest(User user, Course course) {
+        for (TestAggregate agg : aggregateTestProgress(user, course)) {
+            if (!agg.passed()) return agg.test();
+        }
+        return null;
+    }
+
+    /**
      * The participant's course test progress: one entry per course test, aggregating
      * the user's registrations and results by test number across every course run
      * (Demo-run registrations contribute nothing).
