@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / Course Runs / {{ course_run.title }}{% endblock %}
 
@@ -48,6 +49,7 @@
     <thead>
         <tr>
             <th data-sort="string">Name</th>
+            <th data-sort="number">Course runs</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
             <th data-sort="number">Failed</th>
@@ -62,6 +64,9 @@
             <td>
                 <strong>{{ p.display_name }}</strong>
                 <div class="muted small">{{ p.email }}</div>
+            </td>
+            <td>
+                {{ run_counts|get_item:p.user_id }}
             </td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}
