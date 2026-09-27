@@ -462,6 +462,7 @@ def course_tests(
     Display tests, course runs, and test registration.
 
     Participants must first enroll in a course run before registering for tests.
+    Test results are aggregated across all runs the participant is enrolled in.
     """
     assert ctx is not None
     user = request.user
@@ -473,21 +474,44 @@ def course_tests(
     test_statuses = calc.get_test_statuses_for_user(user)
     test_status_map = {s.test_id: s for s in test_statuses}
 
-    # Get all tests with user's registrations
+    # Get all tests with user's registrations (cross-run aggregation, excluding Demo runs)
     tests = (
         Test.objects.filter(course=course)
         .select_related("after_unit")
         .prefetch_related(
             Prefetch(
                 "registrations",
-                queryset=TestRegistration.objects.filter(user=user).select_related(
-                    "result", "test_date"
-                ),
+                queryset=TestRegistration.objects.filter(user=user).exclude(
+                    test_date__course_run__status=CourseRun.RunStatus.DEMO
+                ).select_related("result", "test_date"),
                 to_attr="user_registrations",
             )
         )
         .order_by("running_number")
     )
+
+    # Cross-run aggregation: determine pass/fail for each test across all runs
+    # If any run shows passed, the test is considered passed overall
+    # If any run shows failed (and none show passed), show failed
+    user_test_results: dict[int, tuple[bool, bool, float | None, str]] = {}  # {test_id: (passed, has_failed, percentage, notes)}
+    for test in tests:
+        registrations: list[TestRegistration] = getattr(test, "user_registrations", [])
+        is_passed = False
+        has_failed = False
+        best_percentage: float | None = None
+        best_notes = ""
+        for reg in registrations:
+            if hasattr(reg, "result") and reg.result is not None:
+                if reg.result.passed:
+                    is_passed = True
+                    best_percentage = reg.result.percentage
+                    best_notes = reg.result.notes or ""
+                elif reg.result.passed == False:  # Explicitly failed
+                    has_failed = True
+                    if best_percentage is None:  # Only fill if not passed
+                        best_percentage = reg.result.percentage
+                        best_notes = reg.result.notes or ""
+        user_test_results[test.id] = (is_passed, has_failed, best_percentage, best_notes)
 
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
@@ -535,6 +559,7 @@ def course_tests(
             "active_tab": "tests",
             "tests": tests,
             "test_status_map": test_status_map,
+            "user_test_results": user_test_results,
             "available_runs": available_runs,
             "enrolled_runs": enrolled_runs,
             "now": now,

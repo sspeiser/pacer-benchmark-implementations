@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
 
@@ -44,12 +45,31 @@
         <td>{{ enrollment.user.username }}</td>
         <td>{{ enrollment.user.email }}</td>
         <td>
-            <form method="post" style="display: inline;">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="remove">
-                <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
-                <button type="submit" class="btn" style="color: var(--danger);">Remove from run</button>
-            </form>
+            <span style="display: inline-flex; gap: 0.5rem;">
+                <form method="post" style="display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="remove">
+                    <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
+                    <button type="submit" class="btn" style="color: var(--danger);">Remove from run</button>
+                </form>
+                {% with user_enrolled_run_ids=enrolled_run_ids_set|get_item:enrollment.user_id %}
+                    {% if user_enrolled_run_ids and user_enrolled_run_ids|length < all_course_runs|length %}
+                    <form method="post" style="display: inline; gap: 0.25rem;" class="flex">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
+                        <select name="target_run_id">
+                            {% for other_run in all_course_runs %}
+                                {% if not other_run.id|in_list:user_enrolled_run_ids %}
+                                <option value="{{ other_run.id }}">{{ other_run.title }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-primary">Move to another run</button>
+                    </form>
+                    {% endif %}
+                {% endwith %}
+            </span>
         </td>
     </tr>
     {% endfor %}
