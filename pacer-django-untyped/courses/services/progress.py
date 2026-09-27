@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count = None,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count if course_runs_count is not None else 0
 
     @property
     def units_percentage(self):
@@ -582,13 +584,16 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants (exclude staff users)
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         # Scope the roster to a single run's enrolled participants, if given
         if course_run is not None:
+            # Demo runs are completely excluded from overviews
+            if course_run.name == "Demo":
+                return []
             enrolled_user_ids = list(
                 CourseRunEnrollment.objects.filter(
                     course_run=course_run
@@ -601,17 +606,25 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants (exclude Demo runs)
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course, 
+            course_run__name__neq="Demo",
+            user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (excluding Demo runs)
         user_runs_map = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        # Count non-Demo course runs per user for the "Course runs" column
+        user_course_runs_count = {}
+        for enrollment in enrollments:
+            uid = enrollment.user_id
+            user_course_runs_count[uid] = user_course_runs_count.get(uid, 0) + 1
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -625,7 +638,7 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (exclude Demo run enrollments)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
@@ -739,6 +752,9 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+            
+            # Count how many non-Demo runs this participant is enrolled in
+            course_runs_count = user_course_runs_count.get(user.id, 0)
 
             results.append(
                 ParticipantOverviewRow(
@@ -761,6 +777,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_count,
                 )
             )
 

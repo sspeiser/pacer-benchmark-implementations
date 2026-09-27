@@ -44,9 +44,21 @@
                     <div class="muted small">{{ row.user.email }}</div>
                 </td>
                 <td>
-                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id row.course_user_id %}">
+                    <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id row.course_user_id %}" class="flex" style="gap: 0.5rem;">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>
+                    </form>
+
+                    <form method="get" action="{% url 'courses:move_participant' course.slug course_run.id row.user.id %}" class="flex" style="gap: 0.5rem;">
+                        {% csrf_token %}
+                        <select name="target_run_id" id="move-target-{{ row.user.id }}">
+                            {% for run in course_runs %}
+                                {% if run.id != course_run.id %}
+                                <option value="{{ run.id }}">{{ run.title }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-primary">Move to another run</button>
                     </form>
                 </td>
             </tr>
