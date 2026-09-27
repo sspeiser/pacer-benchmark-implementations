@@ -18,5 +18,9 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
-    List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
+    // Find all enrollments for a run, eagerly loading the user so we can display details.
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :run")
+    List<CourseRunEnrollment> findByCourseRunWithUsers(@Param("run") CourseRun courseRun);
+
+    boolean existsByUserAndCourseRun(User user, CourseRun courseRun);
 }
