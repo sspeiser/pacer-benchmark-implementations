@@ -37,7 +37,20 @@
         <tr>
           <td>{{ e.user.full_name }}</td>
           <td>{{ e.user.email }}</td>
-          <td>
+          <td class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap">
+            {% set targets = enrollment_targets.get(e.id, []) %}
+            {% if targets %}
+              <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/move" style="display:flex;gap:0.5rem;align-items:center">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="target_run_id" required>
+                  <option value="" disabled selected>Move to...</option>
+                  {% for tr in targets %}
+                    <option value="{{ tr.id }}">{{ tr.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary">Move</button>
+              </form>
+            {% endif %}
             <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ e.id }}/remove" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn">Remove from run</button>

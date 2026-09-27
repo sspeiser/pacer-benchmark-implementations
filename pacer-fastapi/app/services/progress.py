@@ -137,6 +137,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
+    course_runs: int = 0
 
 
 class ProgressCalculator:
@@ -285,12 +286,23 @@ class ProgressCalculator:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
 
-    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
-        """Return UnitInfo list for a participant."""
-        now = datetime.now(tz=BERLIN_TZ)
+    def _get_user_enrollments_excluding_demo(self, user_id: int) -> list[CourseRunEnrollment]:
+        """Return non-demo enrollments ordered by sequence."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
 
-        # Get enrollments and their runs
-        enrollments = (
+    def _get_all_enrollments(self, user_id: int) -> list[CourseRunEnrollment]:
+        """Return all enrollments (including demo) ordered by sequence."""
+        return (
             self.db.query(CourseRunEnrollment)
             .join(CourseRunEnrollment.course_run)
             .filter(
@@ -300,6 +312,13 @@ class ProgressCalculator:
             .order_by(CourseRunEnrollment.sequence)
             .all()
         )
+
+    def get_unit_progress_for_user(self, user_id: int) -> list[UnitInfo]:
+        """Return UnitInfo list for a participant."""
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Get enrollments and their runs (excluding demo runs)
+        enrollments = self._get_user_enrollments_excluding_demo(user_id)
         runs = [e.course_run for e in enrollments]
 
         # Get the user's pace from CourseUser
@@ -338,16 +357,7 @@ class ProgressCalculator:
         """Return TestInfo list for a participant."""
         now = datetime.now(tz=BERLIN_TZ)
 
-        enrollments = (
-            self.db.query(CourseRunEnrollment)
-            .join(CourseRunEnrollment.course_run)
-            .filter(
-                CourseRunEnrollment.user_id == user_id,
-                CourseRun.course_id == self.course.id,
-            )
-            .order_by(CourseRunEnrollment.sequence)
-            .all()
-        )
+        enrollments = self._get_user_enrollments_excluding_demo(user_id)
         runs = [e.course_run for e in enrollments]
         enrolled_run_ids = [r.id for r in runs]
 
@@ -434,6 +444,18 @@ class ProgressCalculator:
         )
         failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
+        # Count distinct non-demo course runs the user is enrolled in
+        course_runs_count = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
+
         next_unit = next(
             (
                 ui.unit.title
@@ -473,6 +495,7 @@ class ProgressCalculator:
             failed_tests=failed_tests,
             next_unit=next_unit,
             next_test=next_test,
+            course_runs=course_runs_count,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
@@ -481,7 +504,12 @@ class ProgressCalculator:
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
@@ -493,7 +521,11 @@ class ProgressCalculator:
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,  # noqa: E712
+            )
             .order_by(CourseRunEnrollment.enrolled_at)
             .all()
         )
