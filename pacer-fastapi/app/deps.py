@@ -24,6 +24,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 class CourseContext:
     course: Course
     course_user: CourseUser | None
+    is_staff_user: bool = False
 
     @property
     def is_participant(self) -> bool:
@@ -35,7 +36,15 @@ class CourseContext:
 
     @property
     def has_course_access(self) -> bool:
-        return self.is_participant or self.is_instructor
+        return self.is_participant or self.is_instructor or self.is_staff_user
+
+    @property
+    def can_manage_run(self) -> bool:
+        """Check if user can create/edit runs or change enrollments.
+        
+        An instructor of the course OR a staff user can do these things.
+        """
+        return self.is_instructor or self.is_staff_user
 
     @property
     def pace(self) -> str:
@@ -57,7 +66,11 @@ def get_course_context(
         .filter(CourseUser.user_id == current_user.id, CourseUser.course_id == course.id)
         .first()
     )
-    return CourseContext(course=course, course_user=course_user)
+    return CourseContext(
+        course=course,
+        course_user=course_user,
+        is_staff_user=current_user.is_staff,
+    )
 
 
 def require_instructor(
