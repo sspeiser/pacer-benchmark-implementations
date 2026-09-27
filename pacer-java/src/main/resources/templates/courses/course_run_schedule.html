@@ -5,12 +5,17 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'courserun-overview-' + ${run.id})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <div style="display:flex; gap:0.5rem;">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+                   class="btn">Manage Test Dates</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
+                   class="btn">Back to course run</a>
+            </div>
         </div>
 
         <div class="grid grid-2 mb">

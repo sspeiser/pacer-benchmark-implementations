@@ -1,6 +1,7 @@
 package de.pacer.repository;
 
 import de.pacer.domain.Course;
+import de.pacer.domain.CourseRun;
 import de.pacer.domain.CourseUser;
 import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,4 +23,11 @@ public interface CourseUserRepository extends JpaRepository<CourseUser, Long> {
 
     @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user WHERE cu.course = :course AND cu.isInstructor = true")
     List<CourseUser> findInstructorsByCourse(@Param("course") Course course);
+
+    // Find course participants who are NOT enrolled in the given run.
+    // Used for the enrollment select on a run's enrollments page.
+    @Query("SELECT cu FROM CourseUser cu JOIN FETCH cu.user " +
+           "WHERE cu.course = :course AND cu.isParticipant = true " +
+           "AND NOT EXISTS (SELECT e FROM CourseRunEnrollment e WHERE e.user.id = cu.user.id AND e.courseRun = :run)")
+    List<CourseUser> findParticipantsNotInRun(@Param("course") Course course, @Param("run") CourseRun run);
 }

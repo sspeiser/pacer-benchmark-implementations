@@ -96,6 +96,14 @@ public class CourseController {
         return CourseContext.from(course, cu, user.isStaff());
     }
 
+    /** Add common sidebar attributes including active instructor runs. */
+    private void addCommonSidebarAttrs(Model model, Course course, User user, CourseContext ctx) {
+        List<CourseRun> activeRuns = courseRunRepository.findActiveByInstructorId(user.getId());
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("activeRuns", activeRuns);
+    }
+
     // =========================================================================
     // Course list
     // =========================================================================
@@ -161,6 +169,7 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
+        model.addAttribute("activeRuns", courseRunRepository.findActiveByInstructorId(user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/course_overview";
     }
@@ -240,6 +249,7 @@ public class CourseController {
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
+        model.addAttribute("activeRuns", courseRunRepository.findActiveByInstructorId(user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/course_units";
     }
@@ -301,6 +311,7 @@ public class CourseController {
         model.addAttribute("prevUnit", prevUnit);
         model.addAttribute("nextUnit", nextUnit);
         model.addAttribute("allGoalsAchieved", allGoalsAchieved);
+        model.addAttribute("activeRuns", courseRunRepository.findActiveByInstructorId(user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/unit_detail";
     }
@@ -464,6 +475,7 @@ public class CourseController {
         model.addAttribute("userEnrollments", enrollmentByCourseRunId);
         model.addAttribute("testDatesByCourseRunId", testDatesByCourseRunId);
         model.addAttribute("now", now);
+        model.addAttribute("activeRuns", courseRunRepository.findActiveByInstructorId(user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/course_tests";
     }
@@ -636,6 +648,7 @@ public class CourseController {
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
+        model.addAttribute("activeRuns", courseRunRepository.findActiveByInstructorId(user.getId()));
         model.addAttribute("currentUser", user);
         return "courses/help";
     }

@@ -89,6 +89,16 @@ public class InstructorController {
         }
     }
 
+    /**
+     * Adds common model attributes including active runs for sidebar navigation.
+     */
+    private void addCommonAttrs(Model model, Course course, User user, CourseContext ctx) {
+        List<CourseRun> activeRuns = courseRunRepository.findActiveByInstructorId(user.getId());
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("activeRuns", activeRuns);
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -106,8 +116,7 @@ public class InstructorController {
         long pendingRequests = accessRequestRepository.findByCourseOrderByRequestedAt(course).size();
         List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("participantCount", participantCount);
         model.addAttribute("pendingRequests", pendingRequests);
         model.addAttribute("runs", runs);
@@ -116,7 +125,7 @@ public class InstructorController {
     }
 
     // =========================================================================
-    // Participant overview
+    // Participant overview (course-wide, deprecated in favor of run-overviews)
     // =========================================================================
 
     @GetMapping("/overview")
@@ -148,8 +157,7 @@ public class InstructorController {
             return null;
         }
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("rows", rows);
         model.addAttribute("currentUser", user);
         return "courses/participant_overview";
@@ -169,8 +177,7 @@ public class InstructorController {
         requireInstructor(ctx);
 
         List<CourseAccessRequest> requests = accessRequestRepository.findByCourseOrderByRequestedAt(course);
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("requests", requests);
         model.addAttribute("currentUser", user);
         return "courses/manage_access_requests";
@@ -239,8 +246,7 @@ public class InstructorController {
         requireInstructor(ctx);
 
         List<CourseUser> participants = courseUserRepository.findParticipantsByCourse(course);
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("participants", participants);
         model.addAttribute("currentUser", user);
         return "courses/manage_participants";
@@ -336,8 +342,7 @@ public class InstructorController {
             }
         }
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("runs", runs);
         model.addAttribute("enrollmentCounts", enrollmentCounts);
         model.addAttribute("testDateCounts", testDateCounts);
@@ -411,8 +416,7 @@ public class InstructorController {
         requireInstructor(ctx);
 
         CourseRun run = new CourseRun();
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("form", formData(run));
         model.addAttribute("candidates", instructorCandidates(course, null));
         model.addAttribute("heading", "Create course run");
@@ -437,8 +441,7 @@ public class InstructorController {
         run.setCourse(course);
         String error = applyForm(run, params, course);
         if (error != null) {
-            model.addAttribute("ctx", ctx);
-            model.addAttribute("course", course);
+            addCommonAttrs(model, course, user, ctx);
             model.addAttribute("form", formFromParams(params));
             model.addAttribute("candidates", instructorCandidates(course, null));
             model.addAttribute("heading", "Create course run");
@@ -466,8 +469,7 @@ public class InstructorController {
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("form", formData(run));
         model.addAttribute("candidates", instructorCandidates(course, run.getInstructor()));
         model.addAttribute("heading", "Edit course run");
@@ -495,8 +497,7 @@ public class InstructorController {
 
         String error = applyForm(run, params, course);
         if (error != null) {
-            model.addAttribute("ctx", ctx);
-            model.addAttribute("course", course);
+            addCommonAttrs(model, course, user, ctx);
             model.addAttribute("form", formFromParams(params));
             model.addAttribute("candidates", instructorCandidates(course, run.getInstructor()));
             model.addAttribute("heading", "Edit course run");
@@ -604,8 +605,7 @@ public class InstructorController {
         List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("run", run);
         model.addAttribute("units", units);
         model.addAttribute("testDates", testDates);
@@ -638,8 +638,7 @@ public class InstructorController {
             registrationCounts.put(td.getId(), testRegistrationRepository.findByTestDateWithDetails(td).size());
         }
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("run", run);
         model.addAttribute("testDates", testDates);
         model.addAttribute("registrationCounts", registrationCounts);
@@ -773,8 +772,7 @@ public class InstructorController {
             testResultRepository.findByTestRegistration(reg).ifPresent(r -> resultByRegistrationId.put(reg.getId(), r));
         }
 
-        model.addAttribute("ctx", ctx);
-        model.addAttribute("course", course);
+        addCommonAttrs(model, course, user, ctx);
         model.addAttribute("testDate", testDate);
         model.addAttribute("registrations", registrations);
         model.addAttribute("results", resultByRegistrationId);
@@ -847,5 +845,193 @@ public class InstructorController {
             redirectAttributes.addFlashAttribute("successMessage", "Results saved.");
         }
         return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+    }
+
+    // =========================================================================
+    // Course run overview — participants in this specific run
+    // =========================================================================
+
+    /** Record for a row in the run-overview participant table, extending ParticipantOverviewRow with failed count. */
+    private record RunParticipantRow(
+            ProgressService.ParticipantOverviewRow base,
+            int failedTests
+    ) {
+        public User user() { return base.user(); }
+        public String pace() { return base.pace(); }
+        public int unitsStarted() { return base.unitsStarted(); }
+        public int unitsCompleted() { return base.unitsCompleted(); }
+        public int totalUnits() { return base.totalUnits(); }
+        public int goalsAchieved() { return base.goalsAchieved(); }
+        public int totalGoals() { return base.totalGoals(); }
+        public int testsRegistered() { return base.testsRegistered(); }
+        public int testsPassed() { return base.testsPassed(); }
+        public ProgressService.ParticipantStatus status() { return base.status(); }
+    }
+
+    @GetMapping("/courseruns/{id}/overview")
+    public String courseRunOverview(@PathVariable String slug,
+                                    @PathVariable Long id,
+                                    @RequestParam(required = false) String format,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model,
+                                    HttpServletResponse response) throws Exception {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Get participants enrolled in this specific run
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+        List<User> runUsers = enrollments.stream()
+                .map(CourseRunEnrollment::getUser)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+
+        // Build overview rows for just these users (using their existing pace from CourseUser)
+        List<CourseUser> runCourseUsers = new ArrayList<>();
+        for (User u : runUsers) {
+            courseUserRepository.findByUserAndCourse(u, course).ifPresent(runCourseUsers::add);
+        }
+        List<ProgressService.ParticipantOverviewRow> overviewRows = progressService.getInstructorOverview(course, runCourseUsers);
+
+        // Compute failed test count per user (from all tests in this course)
+        Map<Long, Integer> failedByUserId = new HashMap<>();
+        for (User u : runCourseUsers.stream().map(CourseUser::getUser).collect(java.util.stream.Collectors.toSet())) {
+            List<TestRegistration> regs = testRegistrationRepository.findByUserAndCourseId(u, course.getId());
+            int failed = 0;
+            for (TestRegistration reg : regs) {
+                Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
+                if (resultOpt.isPresent() && Boolean.FALSE.equals(resultOpt.get().getPassed())) {
+                    failed++;
+                }
+            }
+            failedByUserId.put(u.getId(), failed);
+        }
+
+        // Merge into run-specific rows
+        List<RunParticipantRow> rows = new ArrayList<>();
+        for (ProgressService.ParticipantOverviewRow row : overviewRows) {
+            int failed = failedByUserId.getOrDefault(row.user().getId(), 0);
+            rows.add(new RunParticipantRow(row, failed));
+        }
+
+        if ("csv".equals(format)) {
+            response.setContentType("text/csv");
+            response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
+            PrintWriter writer = response.getWriter();
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Failed");
+            for (RunParticipantRow row : rows) {
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d%n",
+                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
+                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
+                        row.goalsAchieved(), row.totalGoals(),
+                        row.testsRegistered(), row.testsPassed(), row.failedTests());
+            }
+            return null;
+        }
+
+        addCommonAttrs(model, course, user, ctx);
+        model.addAttribute("run", run);
+        model.addAttribute("rows", rows);
+        model.addAttribute("currentUser", user);
+        return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Course run enrollments — manage participants enrolled in this run
+    // =========================================================================
+
+    @GetMapping("/courseruns/{id}/enrollments")
+    public String courseEnRunEnrollments(@PathVariable String slug,
+                                         @PathVariable Long id,
+                                         @AuthenticationPrincipal UserDetails principal,
+                                         Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
+        List<CourseUser> notInRun = courseUserRepository.findParticipantsNotInRun(course, run);
+
+        addCommonAttrs(model, course, user, ctx);
+        model.addAttribute("run", run);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("notInRun", notInRun);
+        model.addAttribute("currentUser", user);
+        return "courses/course_run_enrollments";
+    }
+
+    @PostMapping("/courseruns/{id}/enrol")
+    @Transactional
+    public String enrolParticipant(@PathVariable String slug,
+                                   @PathVariable Long id,
+                                   @RequestParam("course_user_id") Long courseUserId,
+                                   @AuthenticationPrincipal UserDetails principal,
+                                   RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        CourseUser cu = courseUserRepository.findById(courseUserId)
+                .filter(cu2 -> cu2.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Check if already enrolled in this run
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(cu.getUser(), run).isPresent()) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    cu.getUser().getUsername() + " is already enrolled in this run.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
+
+        CourseRunEnrollment cre = new CourseRunEnrollment();
+        cre.setUser(cu.getUser());
+        cre.setCourseRun(run);
+        courseRunEnrollmentRepository.save(cre);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Enrolled " + cu.getUser().getUsername() + " in " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    @PostMapping("/courseruns/{id}/unenrol")
+    @Transactional
+    public String unEnrolParticipant(@PathVariable String slug,
+                                     @PathVariable Long id,
+                                     @RequestParam("enrollment_id") Long enrollmentId,
+                                     @AuthenticationPrincipal UserDetails principal,
+                                     RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Find and delete the enrollment
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(run.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        String username = enrollment.getUser().getUsername();
+        courseRunEnrollmentRepository.delete(enrollment);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Removed " + username + " from " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
     }
 }
