@@ -7,6 +7,10 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not can_edit_enrollments %}
+  <div class="alert alert-error">Only instructors can change enrollments.</div>
+{% endif %}
+
 {% if enrollments %}
   <table>
     <thead>
@@ -22,6 +26,7 @@
           <td>{{ enrollment.user.username or enrollment.user.full_name }}</td>
           <td>{{ enrollment.user.email }}</td>
           <td>
+            {% if can_edit_enrollments %}
             <form method="post" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="remove_course_run_enrollment_id" value="{{ enrollment.id }}">
@@ -41,6 +46,7 @@
                 <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Move to another run</button>
               </form>
             {% endif %}
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
@@ -50,7 +56,7 @@
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
 
-{% if available_participants %}
+{% if can_edit_enrollments and available_participants %}
   <h2 class="mt">Enroll participant</h2>
   <form method="post" style="max-width:500px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -64,7 +70,7 @@
     </div>
     <button type="submit" class="btn btn-primary">Enroll</button>
   </form>
-{% else %}
+{% elif can_edit_enrollments %}
   <p class="mt muted">All course participants are already enrolled in this run.</p>
 {% endif %}
 {% endblock %}

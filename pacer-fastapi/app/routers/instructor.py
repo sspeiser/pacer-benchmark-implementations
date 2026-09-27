@@ -679,7 +679,7 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -687,6 +687,9 @@ def course_run_enrollments_get(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Determine if user can manage enrollments (instructor of this course OR staff)
+    can_edit_enrollments = current_user.is_staff or ctx.is_instructor
 
     # Enrolled participants in this run
     enrollments = (
@@ -740,6 +743,7 @@ def course_run_enrollments_get(
         "enrollments": enrollments,
         "available_participants": available_participants,
         "move_candidates": move_candidates,
+        "can_edit_enrollments": can_edit_enrollments,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -755,7 +759,7 @@ def course_run_enrollments_post(
     target_run_id: int = Form(None),
     course_run_enrollment_id: int = Form(None),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -765,6 +769,16 @@ def course_run_enrollments_post(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Check permission: only instructor of this course or staff can manage enrollments
+    can_manage = current_user.is_staff or ctx.is_instructor
+    if not can_manage:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     # Determine which action was taken by checking form data
     form_data = request.form()

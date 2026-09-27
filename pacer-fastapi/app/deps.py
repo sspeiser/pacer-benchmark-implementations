@@ -66,3 +66,8 @@ def require_instructor(
     if not ctx.is_instructor:
         raise HTTPException(status_code=403, detail="Instructor access required")
     return ctx
+
+
+def can_manage_enrollments(current_user: User = Depends(get_current_user)) -> bool:
+    """Return True if the user is a staff member (can manage enrollments on any course)."""
+    return current_user.is_staff
