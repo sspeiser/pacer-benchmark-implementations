@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$available := index .Data "Available"}}
+{{$moveRuns := index .Data "MoveRuns"}}
 {{$slug := .Course.Slug}}
 
 <h1>Enrollments — {{$run.Title}}</h1>
@@ -41,7 +42,7 @@
         </tr>
     </thead>
     <tbody>
-    {{range $enrolled}}
+    {{range $e := $enrolled}}
     <tr>
         <td>{{.Email}}</td>
         <td>{{.Username}}</td>
@@ -49,6 +50,34 @@
             <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
                 <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
             </form>
+            {{if $moveRuns}}
+            {{$hasMoveTarget := false}}
+            {{range $t := $moveRuns}}
+                {{$skipT := false}}
+                {{range $e.OtherRunIDs}}
+                    {{if eq . $t.ID}}{{$skipT = true}}{{end}}
+                {{end}}
+                {{if not $skipT}}{{$hasMoveTarget = true}}{{end}}
+            {{end}}
+            {{if $hasMoveTarget}}
+            <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/move/" style="display:inline;margin-left:0.5rem;">
+                <input type="hidden" name="user_id" value="{{.UserID}}">
+                <select name="target_run_id" style="font-size:0.8rem;">
+                    <option value="">— Move to —</option>
+                    {{range $t := $moveRuns}}
+                        {{$skipT := false}}
+                        {{range $e.OtherRunIDs}}
+                            {{if eq . $t.ID}}{{$skipT = true}}{{end}}
+                        {{end}}
+                        {{if not $skipT}}
+                        <option value="{{$t.ID}}">{{$t.Title}}</option>
+                        {{end}}
+                    {{end}}
+                </select>
+                <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to another run</button>
+            </form>
+            {{end}}
+            {{end}}
         </td>
     </tr>
     {{end}}
