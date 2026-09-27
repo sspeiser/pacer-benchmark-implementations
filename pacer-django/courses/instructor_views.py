@@ -1276,6 +1276,19 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Attendance is authoritative, so a record marked not attended is
+    # reported as "not taken" whatever pass/fail value it carries.
+    # Surface those rows for review - a result recorded without attendance
+    # is a data-quality signal, not something to repair silently.
+    results_needing_review = [
+        reg
+        for reg in registrations
+        if hasattr(reg, "result")
+        and reg.result is not None
+        and not reg.result.attended
+        and reg.result.passed is not None
+    ]
+
     if request.method == "POST":
         rejected: list[str] = []
         for reg in registrations:
@@ -1344,5 +1357,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "results_needing_review": results_needing_review,
         },
     )

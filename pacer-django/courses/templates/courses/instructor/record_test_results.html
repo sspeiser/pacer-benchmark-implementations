@@ -15,6 +15,17 @@
     {% endfor %}
 {% endif %}
 
+{% if results_needing_review %}
+<div class="alert alert-info">
+    <strong>Needs review &mdash; attendance not recorded:</strong>
+    {% for reg in results_needing_review %}{% if not forloop.first %}; {% endif %}
+    {{ reg.user.get_full_name|default:reg.user.username }} ({{ reg.test.title }})
+    {% endfor %}.
+    These have a pass/fail recorded but are marked as not attended, so they
+    are reported as not taken. Set or clear attendance to confirm the record.
+</div>
+{% endif %}
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
