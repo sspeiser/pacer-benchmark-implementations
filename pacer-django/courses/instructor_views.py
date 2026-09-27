@@ -215,7 +215,7 @@ def reject_access_request(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_participants(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -223,7 +223,7 @@ def manage_participants(
     View and manage course participants.
 
     Shows list of all enrolled participants with their pace levels.
-    Allows removing participants or changing their pace.
+    Allows removing participants or changing their pace (instructors only).
     """
     assert ctx is not None
 
@@ -247,7 +247,7 @@ def manage_participants(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_participant(
     request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
 ) -> HttpResponseRedirect:
@@ -260,6 +260,10 @@ def remove_participant(
     assert ctx is not None
 
     if request.method != "POST":
+        return redirect("courses:manage_participants", slug=slug)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect("courses:manage_participants", slug=slug)
 
     course_user = get_object_or_404(
@@ -285,7 +289,7 @@ def remove_participant(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def change_participant_pace(
     request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
 ) -> HttpResponseRedirect:
@@ -297,6 +301,10 @@ def change_participant_pace(
     assert ctx is not None
 
     if request.method != "POST":
+        return redirect("courses:manage_participants", slug=slug)
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect("courses:manage_participants", slug=slug)
 
     course_user = get_object_or_404(
@@ -319,7 +327,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -375,7 +383,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_course_run(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -385,6 +393,9 @@ def create_course_run(
     assert course is not None
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:manage_course_runs", slug=slug)
         form = CourseRunForm(request.POST, course=course)
         if form.is_valid():
             course_run = form.save(commit=False)
@@ -409,7 +420,7 @@ def create_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def edit_course_run(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -421,6 +432,9 @@ def edit_course_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect("courses:manage_course_runs", slug=slug)
         form = CourseRunForm(request.POST, instance=course_run, course=course)
         if form.is_valid():
             form.save()
@@ -444,7 +458,7 @@ def edit_course_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_test_dates(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -479,7 +493,7 @@ def course_run_test_dates(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def create_test_dates(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -495,6 +509,11 @@ def create_test_dates(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_test_dates", slug=slug, course_run_id=course_run_id
+            )
         form = CreateTestDatesForm(request.POST)
         if form.is_valid():
             course_run.generate_test_dates(
@@ -525,22 +544,20 @@ def create_test_dates(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def export_test_date_registrations(
     request: HttpRequest, slug: str, test_date_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
     """
     Export CSV of participants registered for a test date.
-
-    CSV includes:
-    - Participant data (id, username, email, first_name, last_name)
-    - Test date
-    - Test number
-    - JSON field with user's test history (past dates and tests)
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
+        return redirect("courses:manage_course_runs", slug=slug)
 
     test_date = get_object_or_404(
         TestDate, id=test_date_id, course_run__course=course
@@ -626,7 +643,7 @@ def export_test_date_registrations(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -705,7 +722,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -713,7 +730,8 @@ def course_run_enrollments(
     Manage the participants enrolled in one course run.
 
     GET lists the run's roster and offers a select of the course's
-    participants not already in this run. POST enrolls the chosen participant.
+    participants not already in this run. POST enrolls the chosen participant
+    (instructors only).
     """
     assert ctx is not None
     course = ctx.course
@@ -722,6 +740,11 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
         course_user_id = request.POST.get("course_user_id")
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
@@ -799,7 +822,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -820,6 +843,12 @@ def move_to_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -851,7 +880,7 @@ def move_to_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request: HttpRequest,
     slug: str,
@@ -867,6 +896,12 @@ def remove_from_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -891,7 +926,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def participant_overview(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -1138,7 +1173,7 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_schedule(
     request: HttpRequest,
     slug: str,
@@ -1175,7 +1210,7 @@ def course_run_schedule(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def record_test_results(
     request: HttpRequest,
     slug: str,
@@ -1186,7 +1221,7 @@ def record_test_results(
     Record or edit test results for all registrations on a test date.
 
     GET: Shows form pre-filled with existing results.
-    POST: Creates or updates TestResult for each registration.
+    POST: Creates or updates TestResult for each registration (instructors only).
     """
     assert ctx is not None
     course = ctx.course
@@ -1203,6 +1238,13 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 

@@ -17,7 +17,14 @@
 </div>
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert alert-warning" style="margin-bottom: 1rem;">
+    <strong>Only instructors can change enrollments.</strong>
+</div>
+{% endif %}
+
 {% if registrations %}
+{% if ctx.is_instructor %}
 <form method="post">
     {% csrf_token %}
     <table>
@@ -71,6 +78,7 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+{% endif %}
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
