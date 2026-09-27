@@ -24,6 +24,7 @@
                     <th>Pace</th>
                     <th>Units Started</th>
                     <th>Units Done</th>
+                    <th>Course Runs</th>
                     <th>Goals</th>
                     <th>Tests Registered</th>
                     <th>Tests Passed</th>
@@ -35,8 +36,9 @@
                     <td th:text="${row.user().displayName}">–</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.pace()}" style="text-transform: capitalize;">normal</td>
-                    <td th:text="${row.unitsStarted()} + ' / ' + ${row.totalUnits()}">0/0</td>
-                    <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
+                    <td th:text="${row.unitsStarted()} + ' / ' + ${row.totalUnits()}" class="number">0/0</td>
+                    <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}" class="number">0/0</td>
+                    <td th:text="${row.courseRunCount()}" class="number">0</td>
                     <td th:text="${row.goalsAchieved()} + ' / ' + ${row.totalGoals()}">0/0</td>
                     <td th:text="${row.testsRegistered()}">0</td>
                     <td th:text="${row.testsPassed()}">0</td>

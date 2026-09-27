@@ -13,6 +13,9 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     List<CourseRun> findByCourseOrderByStartDate(Course course);
     List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
 
+    // Non-demo runs for the given course, ordered by start date.
+    List<CourseRun> findByCourseAndStatusNotOrderByStartDate(Course course, String status);
+
     // Eagerly loads the (nullable) instructor so the list can render its username
     // without open-in-view; instructor is otherwise LAZY.
     @Query("SELECT r FROM CourseRun r LEFT JOIN FETCH r.instructor WHERE r.course = :course")

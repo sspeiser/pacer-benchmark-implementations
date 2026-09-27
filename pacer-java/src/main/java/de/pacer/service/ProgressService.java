@@ -27,6 +27,7 @@ public class ProgressService {
     private final TestResultRepository testResultRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
+    private final CourseRunRepository courseRunRepositoryForCount;
 
     public ProgressService(ObjectMapper objectMapper,
                            UnitRepository unitRepository,
@@ -48,6 +49,7 @@ public class ProgressService {
         this.testResultRepository = testResultRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
+        this.courseRunRepositoryForCount = courseRunRepository;
     }
 
     // =========================================================================
@@ -289,7 +291,8 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRunCount
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
@@ -383,8 +386,16 @@ public class ProgressService {
                 overall = ParticipantStatus.GREEN;
             }
 
+            // Course run count: number of non-Demo runs this user is enrolled in.
+            List<CourseRunEnrollment> allEnrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
+            int courseRunCount = (int) allEnrollments.stream()
+                    .filter(e -> !"demo".equalsIgnoreCase(e.getCourseRun().getStatus()))
+                    .map(CourseRunEnrollment::getCourseRun)
+                    .distinct()
+                    .count();
+
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall));
+                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRunCount));
         }
         return rows;
     }
