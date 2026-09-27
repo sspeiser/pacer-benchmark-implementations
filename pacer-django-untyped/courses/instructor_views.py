@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
+from django.db.models import Count, Max, Q, Value
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -35,6 +35,7 @@ from .models import (
     TestResult,
     Unit,
 )
+from accounts.models import User
 from .services import ProgressCalculator
 
 
@@ -319,17 +320,38 @@ def manage_course_runs(
 
     Defaults to showing every run (every status, every instructor). A status
     filter and a scope (my runs / all runs) narrow it.
+    
+    The Enrolled count excludes staff users and Demo run enrollments per spec.
     """
     assert ctx is not None
 
-    course_runs = (
-        CourseRun.objects.filter(course=ctx.course)
-        .select_related("instructor")
-        .annotate(
+    # Pre-compute user IDs that have at least one non-Demo enrollment
+    # Per requirement 6(b): participants whose ONLY enrollment is Demo are excluded
+    eligible_user_ids = set(CourseRunEnrollment.objects.filter(
+        course_run__course=ctx.course
+    ).exclude(
+        course_run__status="demo"
+    ).exclude(
+        user__is_staff=True
+    ).values_list("user_id", flat=True))
+
+    # For each run, annotate with enrollment counts excluding staff and demo-only participants
+    course_runs = CourseRun.objects.filter(course=ctx.course).select_related("instructor")
+    
+    if eligible_user_ids:
+        course_runs = course_runs.annotate(
             num_test_dates=Count("test_dates", distinct=True),
-            num_enrolled=Count("enrollments", distinct=True),
+            num_enrolled=Count(
+                "enrollments",
+                distinct=True,
+                filter=Q(enrollments__user_id__in=eligible_user_ids)
+            ),
         )
-    )
+    else:
+        course_runs = course_runs.annotate(
+            num_test_dates=Count("test_dates", distinct=True),
+            num_enrolled=Value(0),
+        )
 
     status_choices = CourseRun.Status.choices
     valid_statuses = {value for value, _ in status_choices}
@@ -1224,5 +1246,124 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def move_participant_to_run(
+    request, slug, user_id, course_run_id, ctx = None
+):
+    """
+    Move a participant from the given run to another run of the same course.
+
+    Creates a new CourseRunEnrollment for the target run while keeping existing
+    test registrations intact (they reference user + test_date, not enrollment).
+
+    GET:  Render confirmation form with available runs and redirect url.
+    POST: Validate, create the enrollment, remove from source run (optional),
+          and redirect back to enrollments page.
+    """
+    assert ctx is not None
+
+    user = get_object_or_404(User, id=user_id)
+    source_run = get_object_or_404(CourseRun, id=course_run_id, course=ctx.course)
+
+    # Verify user is enrolled in this source run
+    try:
+        current_enrollment = CourseRunEnrollment.objects.get(
+            course_run=source_run, user=user
+        )
+    except CourseRunEnrollment.DoesNotExist:
+        messages.error(request, "Participant is not enrolled in this run.")
+        return redirect("courses:course_run_enrollments", slug=slug)
+
+    # Get all non-demo runs for this course the participant can move to
+    all_course_runs = CourseRun.objects.filter(
+        course=ctx.course,
+        status__in=[CourseRun.Status.ACTIVE, CourseRun.Status.COMPLETED],
+    ).order_by("-semester", "study_program", "course_level")
+
+    # Exclude runs the participant is already enrolled in
+    enrolled_run_ids = set(
+        CourseRunEnrollment.objects.filter(
+            user=user, course_run__course=ctx.course
+        ).values_list("course_run_id", flat=True)
+    )
+    available_runs = [
+        r for r in all_course_runs if r.id not in enrolled_run_ids
+    ]
+
+    redirect_url = request.GET.get("next", "")
+    # Sanitize redirect - must be a relative URL on this server
+    if redirect_url:
+        try:
+            from django.urls import resolve
+            resolve(redirect_url)
+        except Exception:
+            redirect_url = ""
+
+    if request.method == "POST":
+        target_run_id = request.POST.get("target_run")
+        try:
+            target_run = CourseRun.objects.get(
+                id=target_run_id, course=ctx.course
+            )
+        except (CourseRun.DoesNotExist, ValueError):
+            messages.error(request, "Invalid target run selected.")
+            return redirect("courses:course_run_enrollments", slug=slug)
+
+        # Check user not already enrolled in target run
+        if CourseRunEnrollment.objects.filter(
+            course_run=target_run, user=user
+        ).exists():
+            messages.error(request, "Participant is already enrolled in that run.")
+            return redirect("courses:course_run_enrollments", slug=slug)
+
+        # Determine the target sequence (one past the maximum for this user+run)
+        max_existing_seq = (
+            CourseRunEnrollment.objects.filter(
+                course_run=target_run, user=user
+            ).aggregate(Max("sequence"))["sequence__max"] or 0
+        )
+        target_sequence = max_existing_seq + 1
+
+        # After adding the new enrollment with a higher sequence,
+        # it will be the active one naturally.
+        CourseRunEnrollment.objects.update_or_create(
+            course_run=target_run, user=user,
+            defaults={"sequence": target_sequence}
+        )
+
+        # Decide whether to also remove from source run
+        remove_source = request.POST.get("remove_from_source") == "on"
+        if remove_source:
+            current_enrollment.delete()
+            msg = f"Participant moved from '{source_run.title}' to '{target_run.title}'."
+        else:
+            msg = f"Participant added to '{target_run.title}' (remained in '{source_run.title}')."
+
+        messages.success(request, msg)
+
+        try:
+            next_url = request.POST.get("next", redirect_url)
+            if not next_url:
+                next_url = request.META.get("HTTP_REFERER", "")
+            return redirect(next_url if next_url else "courses:course_run_enrollments", slug=slug)
+        except Exception:
+            pass
+
+    return render(
+        request,
+        "courses/instructor/move_participant.html",
+        {
+            "course": ctx.course,
+            "ctx": ctx,
+            "active_tab": "instructor_dashboard_home",
+            "user": user,
+            "source_run": source_run,
+            "available_runs": available_runs,
+            "redirect_url": redirect_url,
         },
     )

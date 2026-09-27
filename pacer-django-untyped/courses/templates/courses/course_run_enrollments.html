@@ -46,6 +46,9 @@
                 <td>{{ enrollment.user.username }}</td>
                 <td>{{ enrollment.user.email }}</td>
                 <td>
+                    <a href="{% url 'courses:move_participant' course.slug enrollment.user_id course_run.id %}?next={{ request.path|urlencode }}" class="btn-link" title="Move to another run">
+                        Move
+                    </a>
                     <form method="post" action="{% url 'courses:remove_from_run' course.slug enrollment.id %}" style="display: inline;">
                         {% csrf_token %}
                         <button type="submit" class="btn-secondary">Remove from run</button>

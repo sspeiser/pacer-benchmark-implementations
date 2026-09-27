@@ -1,0 +1,52 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Move Participant{% endblock %}
+
+{% block course_content %}
+<section>
+    <h2>Move Participant</h2>
+    
+    <p>Moving <strong>{{ user.first_name }} {{ user.last_name }}</strong> ({{ user.email }})</p>
+    <p>Current run: <strong>{{ source_run.title }}</strong></p>
+
+    {% if messages %}
+        <div class="messages">
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if available_runs %}
+    <form method="post" action="">
+        {% csrf_token %}
+        {% if redirect_url %}
+            <input type="hidden" name="next" value="{{ redirect_url }}">
+        {% endif %}
+        
+        <div class="flex" style="gap: 0.5rem; align-items: center; margin-bottom: 1rem;">
+            <label for="target_run"><strong>Move to:</strong></label>
+            <select name="target_run" id="target_run" required>
+                <option value="">— select target run —</option>
+                {% for run in available_runs %}
+                <option value="{{ run.id }}">{{ run.title }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-primary">Move</button>
+        </div>
+
+        <div style="margin-top: 1rem;">
+            <label>
+                <input type="checkbox" name="remove_from_source" value="">
+                Remove from current run ({{ source_run.title }})
+            </label>
+        </div>
+    </form>
+    {% else %}
+    <p class="muted">No other runs available to move this participant to. The participant is already enrolled in all applicable runs.</p>
+    {% endif %}
+
+    <a href="{% url 'courses:course_run_enrollments' course.slug source_run.id %}" class="btn-secondary">Back to Enrollments</a>
+</section>
+
+{% endblock %}
