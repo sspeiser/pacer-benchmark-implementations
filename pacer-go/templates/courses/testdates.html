@@ -1,14 +1,32 @@
 {{define "courses/testdates.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Test dates – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Test dates for {{$runTitle}} – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$testDates := index .Data "TestDates"}}
 {{$slug := .Course.Slug}}
+{{$runTitle := $run.Title}}
 
-<h1>Test dates</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>{{$runTitle}}</h1>
+
+<div class="breadcrumbs">
+    <a href="/courses/{{$slug}}/instructor/courseruns">{{$runTitle}}</a> &rarr; Test dates
+</div>
+
+<nav class="run-actions">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">Overview</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule" {{if eq .ActiveTab "schedule"}}class="active"{{end}}>Schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a>
+</nav>
+
+<div class="card mb">
+    <div class="grid grid-3">
+        <div><strong>Status:</strong> {{if $run.Status}}<span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span>{{else}}Needs review{{end}}</div>
+        <div><strong>Semester:</strong> {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}}</div>
+        <div><strong>Instructor:</strong> {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}}</div>
+    </div>
+</div>
 
 <div class="card mb">
     <h3>Test dates</h3>
@@ -80,8 +98,9 @@
     </form>
 </div>
 
-<div class="mt">
-    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
+<div class="mt run-links">
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/">← Back to course run</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">Course Runs</a>
     <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">Schedule</a>
 </div>
 {{end}}

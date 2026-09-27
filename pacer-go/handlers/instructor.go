@@ -396,6 +396,41 @@ func ChangeParticipantPace(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+// LoadInstructorActiveRuns returns active course runs where the given user is the assigned instructor.
+func LoadInstructorActiveRuns(db *sql.DB, courseID int64, instructorUserID int64) []RunListRow {
+	rows, err := db.Query(`
+		SELECT cr.id, cr.title, cr.semester, cr.study_program, cr.course_level,
+		       cr.status,
+		       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
+		       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id),
+		       u.username
+		FROM course_runs cr
+		LEFT JOIN users u ON u.id = cr.instructor_id
+		WHERE cr.course_id = ? AND cr.status = 'active' AND cr.instructor_id = ?
+		ORDER BY cr.start_date ASC`, courseID, instructorUserID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []RunListRow
+	for rows.Next() {
+		var rr RunListRow
+		var username sql.NullString
+		if err := rows.Scan(&rr.ID, &rr.Title, &rr.Semester, &rr.StudyProgram,
+			&rr.CourseLevel, &rr.Status, &rr.TestDateCount, &rr.EnrolledCount, &username); err != nil {
+			continue
+		}
+		if username.Valid {
+			rr.Instructor = username.String
+		}
+		cr := models.CourseRun{Status: rr.Status}
+		rr.StatusLabel = cr.StatusLabel()
+		runs = append(runs, rr)
+	}
+	return runs
+}
+
 // semesterFormat is the required shape for a course run's semester: a
 // four-digit year, a hyphen, then SS (summer) or WS (winter).
 var semesterFormat = regexp.MustCompile(`^\d{4}-(SS|WS)$`)
@@ -789,8 +824,9 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":       run,
-				"TestDates": testDates,
+				"Run":            run,
+				"TestDates":      testDates,
+				"InstructorRuns": LoadInstructorActiveRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -849,8 +885,9 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":   run,
-				"Weeks": weeks,
+				"Run":            run,
+				"Weeks":          weeks,
+				"InstructorRuns": LoadInstructorActiveRuns(db, course.ID, user.ID),
 			},
 		})
 	}
@@ -1331,4 +1368,336 @@ func boolToInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// ========== RUN-OVERVIEW & ENROLLMENTS (spec 003) ==========
+
+// RunOverviewHandler shows the enrolled participants for a specific course run with progress stats.
+func RunOverviewHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		run, err := loadCourseRun(db, runID, course.ID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		activeRuns := LoadInstructorActiveRuns(db, course.ID, user.ID)
+
+		type RunOverviewParticipant struct {
+			User            models.User
+			Pace            string
+			UnitsCompleted  int
+			TotalUnits      int
+			TestsCompleted  int
+			TotalTests      int
+			FailedTests     int
+			NextUnitTitle   string
+			NextTestTitle   string
+			Status          string
+		}
+
+		// Total units and tests for the course
+		var totalUnits, totalTests int
+		db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
+		db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
+
+		// Load enrolled participants for this run
+		rows, err := db.Query(`
+			SELECT u.id, u.email, u.username, u.first_name, u.last_name,
+			       cu2.pace
+			FROM course_run_enrollments cre
+			JOIN users u ON u.id = cre.user_id
+			JOIN course_users cu2 ON cu2.user_id = u.id AND cu2.course_id = ?
+			WHERE cre.course_run_id = ?
+			ORDER BY u.last_name, u.first_name`, course.ID, runID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		var participants []RunOverviewParticipant
+		for rows.Next() {
+			var p RunOverviewParticipant
+			rows.Scan(&p.User.ID, &p.User.Email, &p.User.Username, &p.User.FirstName, &p.User.LastName,
+				&p.Pace)
+			p.TotalUnits = totalUnits
+			p.TotalTests = totalTests
+
+			// Count completed units
+			db.QueryRow(`SELECT COUNT(*) FROM unit_progress up JOIN units u ON u.id = up.unit_id WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`, p.User.ID, course.ID).Scan(&p.UnitsCompleted)
+
+			// Count passed tests and failed tests
+			db.QueryRow(`SELECT COUNT(*) FROM test_results tr JOIN test_registrations trg ON trg.id = tr.test_registration_id WHERE trg.user_id = ? AND CAST(tr.passed AS INTEGER) = 1`, p.User.ID).Scan(&p.TestsCompleted)
+			db.QueryRow(`SELECT COUNT(*) FROM test_results tr JOIN test_registrations trg ON trg.id = tr.test_registration_id WHERE trg.user_id = ? AND CAST(tr.passed AS INTEGER) = 0`, p.User.ID).Scan(&p.FailedTests)
+
+			// Next unfinished unit (by running_number)
+			var nextUnitTitle string
+			db.QueryRow(`SELECT u.title FROM units u LEFT JOIN unit_progress up ON up.unit_id = u.id AND up.user_id = ? WHERE u.course_id = ? AND (up.finished_at IS NULL OR up.id IS NULL) ORDER BY u.running_number ASC LIMIT 1`, p.User.ID, course.ID).Scan(&nextUnitTitle)
+			p.NextUnitTitle = nextUnitTitle
+
+			// Next unfinished test (by running_number)
+			var nextTestTitle string
+			db.QueryRow(`SELECT t.title FROM tests t LEFT JOIN test_registrations tr ON tr.test_id = t.id AND tr.user_id = ? WHERE t.course_id = ? AND tr.id IS NULL ORDER BY t.running_number ASC LIMIT 1`, p.User.ID, course.ID).Scan(&nextTestTitle)
+			p.NextTestTitle = nextTestTitle
+
+			// RAG status
+			pc := services.NewProgressCalculator(db, *course)
+			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
+			p.Status = status
+
+			participants = append(participants, p)
+		}
+		rows.Close()
+
+		// CSV export
+		if r.URL.Query().Get("format") == "csv" {
+			w.Header().Set("Content-Type", "text/csv")
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
+			csvWriter := csv.NewWriter(w)
+			csvWriter.Write([]string{"Email", "Username", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed Tests", "Next Unit", "Next Test", "Status"})
+			for _, p := range participants {
+				csvWriter.Write([]string{
+					p.User.Email, p.User.Username, p.User.FirstName, p.User.LastName,
+					p.Pace,
+					strconv.Itoa(p.UnitsCompleted), strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.TestsCompleted), strconv.Itoa(p.TotalTests),
+					strconv.Itoa(p.FailedTests),
+					p.NextUnitTitle, p.NextTestTitle, p.Status,
+				})
+			}
+			csvWriter.Flush()
+			return
+		}
+
+		tmpl.Render(w, "courses/run_overview.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Run":            run,
+				"InstructorRuns": activeRuns,
+				"Participants":   participants,
+			},
+		})
+	}
+}
+
+// Course Run Enrollments GET handler
+func CourseRunEnrollmentsGetHandler(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		activeRuns := LoadInstructorActiveRuns(db, course.ID, user.ID)
+
+		renderRunEnrollmentsPage(w, r, db, tmpl, slug, runID, course, cu, activeRuns, flash)
+	}
+}
+
+// Course Run Enrollments POST handler (enroll/remove participants)
+func CourseRunEnrollmentsPostHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+
+		course, _ := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		handleEnrollmentAction(w, r, db, slug, runID, course.ID)
+	}
+}
+
+// renderRunEnrollmentsPage renders the run enrollments template.
+func renderRunEnrollmentsPage(w http.ResponseWriter, r *http.Request, db *sql.DB, tmpl TemplateRenderer,
+	slug string, runID int64, course *models.Course, cu *models.CourseUser,
+	activeRuns []RunListRow, flash []FlashMessage) {
+
+	run, err := loadCourseRun(db, runID, course.ID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	type EnrollmentItem struct {
+		CRE  models.CourseRunEnrollment
+		User models.User
+	}
+
+	rows, err := db.Query(`
+		SELECT cre.id, cre.user_id, cre.course_run_id, cre.sequence, cre.enrolled_at,
+		       u.email, u.username, u.first_name, u.last_name
+		FROM course_run_enrollments cre
+		JOIN users u ON u.id = cre.user_id
+		WHERE cre.course_run_id = ?
+		ORDER BY u.last_name, u.first_name`, runID)
+	if err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	var enrollments []EnrollmentItem
+	for rows.Next() {
+		var item EnrollmentItem
+		rows.Scan(&item.CRE.ID, &item.CRE.UserID,
+			&item.CRE.CourseRunID, &item.CRE.Sequence,
+			&item.CRE.EnrolledAt,
+			&item.User.Email, &item.User.Username, &item.User.FirstName, &item.User.LastName)
+		enrollments = append(enrollments, item)
+	}
+
+	// Available users for enrollment (course participants NOT yet enrolled in this run)
+	availableUsers := getAvailableUsersForRunEnrollment(db, course.ID, runID)
+
+	tmpl.Render(w, "courses/run_enrollments.html", PageData{
+		User:       MustGetUser(r),
+		Course:     course,
+		CourseUser: cu,
+		Flash:      flash,
+		ActiveTab:  "instructor",
+		Data: map[string]any{
+			"Run":            run,
+			"InstructorRuns": activeRuns,
+			"Enrollments":    enrollments,
+			"AvailableUsers": availableUsers,
+		},
+	})
+}
+
+// handleEnrollmentAction processes enrollment/removal POST requests.
+func handleEnrollmentAction(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string, runID, courseID int64) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+
+	action := r.FormValue("action")
+
+	switch action {
+	case "enroll":
+		courseUserIDStr := r.FormValue("course_user_id")
+		cuID, err := strconv.ParseInt(courseUserIDStr, 10, 64)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid participant selected."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusFound)
+			return
+		}
+
+		// Look up the user_id and username from the course_users row
+		var userID int64
+		var username string
+		err = db.QueryRow(`SELECT u.id, u.username FROM users u JOIN course_users cu ON cu.user_id = u.id WHERE cu.id = ? AND cu.course_id = ?`, cuID, courseID).Scan(&userID, &username)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Participant not found."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusFound)
+			return
+		}
+
+		// Get next sequence number for this user in the course's runs
+		var seq int
+		db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE user_id = ? AND course_run_id IN (SELECT id FROM course_runs WHERE course_id = ?)`, userID, courseID).Scan(&seq)
+
+		result, err := db.Exec(`INSERT OR IGNORE INTO course_run_enrollments (user_id, course_run_id, sequence) VALUES (?, ?, ?)`, userID, runID, seq+1)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: fmt.Sprintf("Error enrolling participant.")})
+		} else {
+			rowsAffected, _ := result.RowsAffected()
+			runTitle := TitleForCourseRun(db, runID)
+			if rowsAffected > 0 {
+				SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("%s enrolled in %s.", username, runTitle)})
+			} else {
+				SetFlash(w, FlashMessage{Type: "info", Message: fmt.Sprintf("%s was already enrolled.", username)})
+			}
+		}
+
+	case "remove":
+		enrollmentIDStr := r.FormValue("enrollment_id")
+		enrollmentID, err := strconv.ParseInt(enrollmentIDStr, 10, 64)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Invalid enrollment."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusFound)
+			return
+		}
+
+		// Get the user's username for flash message
+		var username string
+		err = db.QueryRow(`SELECT u.username FROM users u JOIN course_run_enrollments cre ON cre.user_id = u.id WHERE cre.id = ? AND cre.course_run_id = ?`, enrollmentID, runID).Scan(&username)
+		if err != nil {
+			SetFlash(w, FlashMessage{Type: "error", Message: "Enrollment not found."})
+			http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusFound)
+			return
+		}
+
+		db.Exec(`DELETE FROM course_run_enrollments WHERE id = ?`, enrollmentID)
+		SetFlash(w, FlashMessage{Type: "success", Message: fmt.Sprintf("%s removed from run.", username)})
+
+	default:
+		SetFlash(w, FlashMessage{Type: "error", Message: "Invalid action"})
+	}
+
+	http.Redirect(w, r, fmt.Sprintf("/courses/%s/instructor/courseruns/%d/enrollments/", slug, runID), http.StatusFound)
+}
+
+// availableEnrollmentUser holds user + course_user info for the enrollment select dropdown.
+type availableEnrollmentUser struct {
+	CourseUserID int64
+	UserID       int64
+	Username     string
+	FirstName    string
+	LastName     string
+}
+
+// getAvailableUsersForRunEnrollment returns all course participants who are not yet enrolled in the given run.
+func getAvailableUsersForRunEnrollment(db *sql.DB, courseID int64, runID int64) []*availableEnrollmentUser {
+	rows, err := db.Query(`
+		SELECT u.id, cu.id, u.username, u.first_name, u.last_name
+		FROM users u
+		JOIN course_users cu ON cu.user_id = u.id
+		WHERE cu.course_id = ? AND cu.is_participant = 1
+		  AND u.id NOT IN (SELECT user_id FROM course_run_enrollments WHERE course_run_id = ?)
+		ORDER BY u.last_name, u.first_name`,
+		courseID, runID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var users []*availableEnrollmentUser
+	for rows.Next() {
+		var eu availableEnrollmentUser
+		rows.Scan(&eu.UserID, &eu.CourseUserID, &eu.Username, &eu.FirstName, &eu.LastName)
+		users = append(users, &eu)
+	}
+	return users
+}
+
+// TitleForCourseRun returns the title of a course run by ID (helper for flash messages).
+func TitleForCourseRun(db *sql.DB, id int64) string {
+	var title string
+	err := db.QueryRow(`SELECT title FROM course_runs WHERE id = ?`, id).Scan(&title)
+	if err != nil || title == "" {
+		return fmt.Sprintf("run %d", id)
+	}
+	return title
 }

@@ -1,16 +1,32 @@
 {{define "courses/course_run_schedule.html"}}{{template "base" .}}{{end}}
 
-{{define "title"}}Schedule – {{.Course.Title}} – Pacer{{end}}
+{{define "title"}}Schedule for {{$runTitle}} – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
 {{$run := index .Data "Run"}}
 {{$weeks := index .Data "Weeks"}}
+{{$runTitle := $run.Title}}
+{{$instructorRuns := index .Data "InstructorRuns"}}
 
-<h1>Week Schedule</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+<h1>{{$runTitle}}</h1>
+
+<div class="breadcrumbs">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns">{{$runTitle}}</a> &rarr; Schedule
+</div>
+
+<nav class="run-actions">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/">Overview</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates" {{if eq .ActiveTab "testdates"}}class="active"{{end}}>Test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/">Enrollments</a>
+</nav>
 
 <div class="card mb">
-    <div class="grid grid-2">
+    <div class="grid grid-3">
+        <div><strong>Status:</strong> {{if $run.Status}}<span class="status status-{{$run.Status}}">{{$run.StatusLabel}}</span>{{else}}Needs review{{end}}</div>
+        <div><strong>Semester:</strong> {{if $run.Semester}}{{$run.Semester}}{{else}}Needs review{{end}}</div>
+        <div><strong>Instructor:</strong> {{if $run.StudyProgram}}{{$run.StudyProgram}}{{else}}Needs review{{end}}</div>
+    </div>
+    <div class="grid grid-2" style="margin-top:0.5rem;">
         <div><strong>Start:</strong> {{$run.StartDate}}</div>
         <div><strong>End:</strong> {{$run.EndDate}}</div>
         <div><strong>Weeks:</strong> {{$run.Weeks}}</div>
@@ -47,8 +63,8 @@
     </tbody>
 </table>
 
-<div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+<div class="mt run-links">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/">← Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>
 </div>
 {{end}}

@@ -80,6 +80,11 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/tests/unregister/{registrationID}/", handlers.UnregisterTest(database))
 	mux.HandleFunc("GET /courses/{slug}/help", handlers.HelpPage(database, renderer))
 
+	// Instructor course-run pages (spec 003)
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.RunOverviewHandler(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollmentsGetHandler(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollmentsPostHandler(database))
+
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
@@ -195,6 +200,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^(GET) /courses/[^/]+/instructor/courseruns/[^/]+/overview/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical

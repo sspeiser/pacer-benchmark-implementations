@@ -1,0 +1,59 @@
+{{template "base" .}}
+
+{{define "content"}}
+<h1>Participants for {{.Data.Run.Title}}</h1>
+
+<div class="breadcrumbs">
+  {{if .Course.Slug}}
+  <a href="/courses/{{.Course.Slug}}">{{.Course.Title}}</a> &rarr;
+  {{end}}
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns">Course runs</a> &rarr;
+  <span>{{.Data.Run.Title}}</span>
+</div>
+
+<nav class="run-actions">
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/schedule">Schedule</a>
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/testdates">Test dates</a>
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/enrollments/">Enrollments</a>
+</nav>
+
+{{if gt (len .Data.Participants) 0}}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Pace</th>
+      <th>Units</th>
+      <th>Tests Done</th>
+      <th>Failed Tests</th>
+      <th>Next Unit</th>
+      <th>Next Test</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Data.Participants}}
+    <tr>
+      <td>{{.User.FirstName}} {{.User.LastName}}</td>
+      <td>{{.User.Email}}</td>
+      <td>{{if .Pace}}{{.Pace}}{{else}}—{{end}}</td>
+      <td>{{.UnitsCompleted}}/{{.TotalUnits}}</td>
+      <td>{{.TestsCompleted}}/{{.TotalTests}}</td>
+      <td>{{.FailedTests}}</td>
+      <td{{if not .NextUnitTitle -}} title="All units finished or none due yet"{{- end }}>{{if .NextUnitTitle}}{{.NextUnitTitle}}{{else}}—{{end}}</td>
+      <td{{if not .NextTestTitle -}} title="All tests finished or none due yet"{{- end }}>{{if .NextTestTitle}}{{.NextTestTitle}}{{else}}—{{end}}</td>
+      <td><span class="{{statusClass .Status}}">{{statusLabel .Status}}</span></td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+
+<p class="export-link">
+  <a href="?format=csv">Export as CSV</a>
+</p>
+{{else}}
+<p>No participants enrolled in this run yet.</p>
+<a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/enrollments/">Add participants</a>
+{{end}}
+{{end}}

@@ -1,0 +1,73 @@
+{{template "base" .}}
+
+{{define "content"}}
+<h1>{{.Data.Run.Title}}</h1>
+
+<div class="breadcrumbs">
+  {{if .Course.Slug}}
+  <a href="/courses/{{.Course.Slug}}">{{.Course.Title}}</a> &rarr;
+  {{end}}
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns">Course runs</a> &rarr;
+  <span>{{.Data.Run.Title}}</span>
+</div>
+
+<nav class="run-actions">
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/overview/">Overview</a>
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/schedule">Schedule</a>
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/testdates">Test dates</a>
+</nav>
+
+<div class="enroll-section">
+  <h2>Add participant</h2>
+  {{if .Data.AvailableUsers}}
+  <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/enrollments/">
+    <label for="course_user_id">Participant</label>
+    <select name="course_user_id" id="course_user_id" required>
+      <option value="">— select a participant —</option>
+      {{range .Data.AvailableUsers}}
+      <option value="{{printf "%d" .CourseUserID}}">{{.Username}}</option>
+      {{end}}
+    </select>
+    <button type="submit" name="action" value="enroll">Enroll</button>
+  </form>
+  {{else}}
+  <p>All course participants are already enrolled.</p>
+  {{end}}
+</div>
+
+<h2>Enrolled Participants</h2>
+
+{{if .Data.Enrollments}}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Email</th>
+      <th>Sequence</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Data.Enrollments}}
+    <tr>
+      <td>{{.User.FirstName}} {{.User.LastName}}</td>
+      <td>{{.User.Email}}</td>
+      <td>{{.CRE.Sequence}}</td>
+      <td>
+        <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{printf "%d" $.Data.Run.ID}}/enrollments/">
+          <input type="hidden" name="enrollment_id" value="{{printf "%d" .CRE.ID}}">
+          <button type="submit" name="action" value="remove">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No participants enrolled in this run yet.</p>
+{{end}}
+
+<div class="run-links">
+  <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{printf "%d" .Data.Run.ID}}/overview/">&larr; Back to course run</a>
+</div>
+{{end}}
