@@ -38,6 +38,25 @@
                     <input type="hidden" name="remove_user_id" value="{{ enrollment.user.id }}">
                     <button type="submit" class="btn-secondary">Remove from run</button>
                 </form>
+                {# Show move control only if there are candidate runs to move to #}
+                {% with enrolled_runs=user_enrolled_run_ids|get_item:enrollment.user.id %}
+                {% if enrolled_runs and all_course_runs|length > enrolled_runs|length %}
+                        <!-- Move to another run form -->
+                        <form method="post" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="move_user_id" value="{{ enrollment.user.id }}">
+                            <select name="target_run_id" required>
+                                <option value="">Select run...</option>
+                                {% for run_id, run_title in all_course_runs %}
+                                    {% if run_id not in enrolled_runs and run_id != course_run.id %}
+                                    <option value="{{ run_id }}">{{ run_title }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn-secondary">Move to another run</button>
+                        </form>
+                {% endif %}
+                {% endwith %}
             </td>
         </tr>
         {% empty %}

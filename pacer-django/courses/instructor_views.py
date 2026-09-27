@@ -326,16 +326,31 @@ def manage_course_runs(request: HttpRequest, slug: str, ctx: CourseContext | Non
     - Status filter (Active, Completed, Demo, All)
     - Scope filter (My runs, All runs)
     - Sorting by semester desc, study program asc, course level asc
+    
+    The Enrolled count excludes staff-role users (Requirement 6).
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
 
+    # Get IDs of staff-role participants (instructors who are also participants)
+    from courses.models import CourseUser as CU
+    staff_participant_ids = CU.objects.filter(
+        course=course, is_instructor=True
+    ).values_list("user_id", flat=True)
+
     # Base queryset: all runs for this course
+    # Count enrollments excluding staff users (Requirement 6)
+    from django.db.models import Q
     course_runs = (
         CourseRun.objects.filter(course=course)
         .annotate(num_test_dates=Count("test_dates"))
-        .annotate(num_enrollments=Count("enrollments"))
+        .annotate(
+            num_enrollments=Count(
+                "enrollments",
+                filter=~Q(enrollments__user_id__in=staff_participant_ids),
+            )
+        )
         .select_related("instructor")
     )
 
@@ -1070,7 +1085,12 @@ def course_run_overview(
     calc = ProgressCalculator(course)
 
     # We need to compute per-participant stats for users enrolled in THIS run only
-    participants = _get_run_participants_overview(calc, enrollments, course)
+    # For Active/Completed runs: hide demo-only participants (Requirement 6)
+    # For Demo runs: show all participants
+    is_demo_run = course_run.status == CourseRun.Status.DEMO
+    participants = _get_run_participants_overview(
+        calc, enrollments, course, show_demo_only=is_demo_run
+    )
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -1082,6 +1102,7 @@ def course_run_overview(
         writer.writerow([
             "Name",
             "Email",
+            "Course runs",
             "Units Completed",
             "Units Due",
             "Units %",
@@ -1098,6 +1119,7 @@ def course_run_overview(
             writer.writerow([
                 p.display_name,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
@@ -1142,12 +1164,23 @@ def _get_run_participants_overview(
     calc: ProgressCalculator,
     enrollments,
     course,
+    show_demo_only: bool = True,
 ) -> list[ParticipantOverviewRow]:
     """
     Get overview data for participants enrolled in a specific run.
 
     This scopes the participant data to only users enrolled in this run,
     but still computes progress across their full enrollment(s).
+    
+    Args:
+        calc: ProgressCalculator for this course
+        enrollments: QuerySet of CourseRunEnrollment objects for this run
+        course: The Course object
+        show_demo_only: If True (for Demo runs), show demo-only participants.
+                       If False (for Active/Completed runs), exclude demo-only users.
+    
+    Excludes:
+    - Staff-role users (handled by get_instructor_overview)
     """
     from django.utils import timezone
 
@@ -1183,8 +1216,18 @@ def _get_run_participants_overview(
     full_overview = calc.get_instructor_overview()
 
     # Filter to only users in this run
+    # For Active/Completed runs: exclude users whose ONLY enrollment is in a Demo run
+    # For Demo runs: show all enrolled participants including demo-only ones
     run_user_ids = set(user_ids)
-    result = [p for p in full_overview if p.user_id in run_user_ids]
+    if show_demo_only:
+        # Show all participants enrolled in this run (e.g., viewing a Demo run itself)
+        result = [p for p in full_overview if p.user_id in run_user_ids]
+    else:
+        # Exclude demo-only users from Active/Completed runs' overviews
+        result = [
+            p for p in full_overview 
+            if p.user_id in run_user_ids and p.course_runs_count > 0
+        ]
 
     return result
 
@@ -1202,7 +1245,8 @@ def course_run_enrollments(
     Manage enrollments for a specific course run.
 
     Lists participants enrolled in this run with their email, allows adding
-    new participants and removing enrolled ones.
+    new participants and removing enrolled ones. Also supports moving
+    participants between runs.
     """
     assert ctx is not None
     course = ctx.course
@@ -1210,17 +1254,42 @@ def course_run_enrollments(
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
-    # Get enrolled participants for this run
+    # Get enrolled participants for this run (excluding staff - Requirement 6)
+    # We need to exclude users who are instructors in THIS specific course
+    from courses.models import CourseUser as CU 
+    instructor_ids = CU.objects.filter(
+        course=course, is_instructor=True
+    ).values_list("user_id", flat=True)
+    
     enrollments = CourseRunEnrollment.objects.filter(
         course_run=course_run
-    ).select_related("user").order_by("user__username")
+    ).exclude(user_id__in=instructor_ids).select_related("user").order_by(
+        "user__username"
+    )
 
     enrolled_user_ids = [e.user_id for e in enrollments]
 
-    # Get all course participants not enrolled in this run
+    # Get all course participants not enrolled in this run (excluding staff)
     all_participants = CourseUser.objects.filter(
         course=course, is_participant=True
-    ).exclude(user_id__in=enrolled_user_ids).select_related("user").order_by("user__username")
+    ).exclude(is_instructor=True).exclude(user_id__in=enrolled_user_ids).select_related(
+        "user"
+    ).order_by("user__username")
+
+    # Get all runs of this course (for move target selection)
+    all_course_runs = CourseRun.objects.filter(course=course).values_list(
+        "id", "title"
+    )
+
+    # Build a set of runs each enrolled user is already in
+    user_enrolled_run_ids: dict[int, set[int]] = {}
+    all_user_run_enrollments = CourseRunEnrollment.objects.filter(
+        course_run__course=course, user_id__in=enrolled_user_ids
+    ).values_list("user_id", "course_run_id")
+    for uid, run_id in all_user_run_enrollments:
+        if uid not in user_enrolled_run_ids:
+            user_enrolled_run_ids[uid] = set()
+        user_enrolled_run_ids[uid].add(run_id)
 
     if request.method == "POST":
         # Enroll a participant
@@ -1258,6 +1327,50 @@ def course_run_enrollments(
                     request, f"Removed {username} from {course_run.title}."
                 )
 
+        # Move a participant to another run (Requirement 4)
+        target_run_id_str = request.POST.get("target_run_id")
+        move_user_id_str = request.POST.get("move_user_id")
+        if target_run_id_str and move_user_id_str:
+            from courses.models import CourseRun as CR
+            
+            target_run = get_object_or_404(
+                CR, id=int(target_run_id_str), course=course
+            )
+            source_enrollment = CourseRunEnrollment.objects.filter(
+                user_id=int(move_user_id_str), course_run=course_run
+            ).first()
+            
+            if source_enrollment:
+                # Store data before deletion
+                username = source_enrollment.user.username
+                target_title = target_run.title
+                sequence_value = source_enrollment.sequence
+                user_obj = source_enrollment.user
+                
+                # Check they're not already enrolled in target run (Requirement 4)
+                already_in_target = CourseRunEnrollment.objects.filter(
+                    user=user_obj, course_run=target_run
+                ).exists()
+                
+                if not already_in_target:
+                    # Remove from source run
+                    source_enrollment.delete()
+                    
+                    # Add to target run with preserved sequence
+                    CourseRunEnrollment.objects.create(
+                        user=user_obj,
+                        course_run=target_run,
+                        sequence=sequence_value,
+                    )
+                    messages.success(
+                        request, f"Moved {username} to {target_title}."
+                    )
+                else:
+                    messages.info(
+                        request, 
+                        f"Participant is already enrolled in {target_run.title}."
+                    )
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1272,6 +1385,8 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollments": enrollments,
             "available_participants": all_participants,
+            "all_course_runs": all_course_runs,
+            "user_enrolled_run_ids": user_enrolled_run_ids,
             "instructor_active_runs": kwargs.get("instructor_active_runs", []),
         },
     )
