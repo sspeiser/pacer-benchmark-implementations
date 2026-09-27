@@ -1148,10 +1148,13 @@ def _get_run_participants_overview(
 
     This scopes the participant data to only users enrolled in this run,
     but still computes progress across their full enrollment(s).
-    """
-    from django.utils import timezone
 
-    user_ids = [e.user_id for e in enrollments]
+    Staff users are excluded from all overviews.
+    Users only enrolled in Demo runs do not appear on Active/Completed run overviews.
+    """
+    # Filter out staff users from enrollments
+    non_staff_enrollments = [e for e in enrollments if not e.user.is_staff]
+    user_ids = [e.user_id for e in non_staff_enrollments]
     if not user_ids:
         return []
 
@@ -1202,7 +1205,8 @@ def course_run_enrollments(
     Manage enrollments for a specific course run.
 
     Lists participants enrolled in this run with their email, allows adding
-    new participants and removing enrolled ones.
+    new participants and removing enrolled ones. Also supports moving
+    participants to other runs.
     """
     assert ctx is not None
     course = ctx.course
@@ -1217,10 +1221,13 @@ def course_run_enrollments(
 
     enrolled_user_ids = [e.user_id for e in enrollments]
 
-    # Get all course participants not enrolled in this run
+    # Get all course participants not enrolled in this run, excluding staff
     all_participants = CourseUser.objects.filter(
         course=course, is_participant=True
-    ).exclude(user_id__in=enrolled_user_ids).select_related("user").order_by("user__username")
+    ).exclude(user_id__in=enrolled_user_ids).exclude(user__is_staff=True).select_related("user").order_by("user__username")
+
+    # Get all runs for this course (excluding the current run)
+    other_runs = list(CourseRun.objects.filter(course=course).exclude(id=course_run_id))
 
     if request.method == "POST":
         # Enroll a participant
@@ -1258,9 +1265,53 @@ def course_run_enrollments(
                     request, f"Removed {username} from {course_run.title}."
                 )
 
+        # Move a participant to another run
+        move_user_id = request.POST.get("move_user_id")
+        if move_user_id:
+            target_run_id = request.POST.get("target_run_id")
+            if target_run_id:
+                enrollment = CourseRunEnrollment.objects.filter(
+                    user_id=move_user_id, course_run=course_run
+                ).first()
+                if enrollment:
+                    target_run = get_object_or_404(CourseRun, id=target_run_id, course=course)
+                    username = enrollment.user.username
+
+                    # Delete enrollment from current run
+                    enrollment.delete()
+
+                    # Create enrollment in target run
+                    seq = CourseRunEnrollment.objects.filter(
+                        user=enrollment.user, course_run__course=course
+                    ).count()
+                    CourseRunEnrollment.objects.create(
+                        user=enrollment.user, course_run=target_run, sequence=seq + 1
+                    )
+
+                    messages.success(
+                        request, f"Moved {username} to {target_run.title}."
+                    )
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
+
+    # Build a map of user_id -> set of run_ids they're already enrolled in
+    all_user_enrollments = CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids, course_run__course=course
+    ).values_list("user_id", "course_run_id")
+    user_enrolled_runs: dict[int, set] = {}
+    for uid, rid in all_user_enrollments:
+        if uid not in user_enrolled_runs:
+            user_enrolled_runs[uid] = set()
+        user_enrolled_runs[uid].add(rid)
+
+    # For each enrolled participant, compute candidate runs (runs they're NOT enrolled in)
+    enrollment_candidates: dict[int, list] = {}
+    for enrollment in enrollments:
+        already_enrolled = user_enrolled_runs.get(enrollment.user_id, set())
+        candidates = [r for r in other_runs if r.id not in already_enrolled]
+        enrollment_candidates[enrollment.pk] = candidates
 
     return render(
         request,
@@ -1272,6 +1323,8 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollments": enrollments,
             "available_participants": all_participants,
+            "other_runs": other_runs,
+            "enrollment_candidates": enrollment_candidates,
             "instructor_active_runs": kwargs.get("instructor_active_runs", []),
         },
     )
