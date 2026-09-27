@@ -5,12 +5,43 @@
 <header th:replace="~{base :: header}"></header>
 
 <div class="app-layout">
-    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'run-schedule:' + run.id)}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
+        <h1 class="page-title" th:text="${run.title ?: 'Needs review'}">Course Run</h1>
+
+        <!-- Sub-navigation -->
+        <div class="sub-nav mb-3" role="navigation" aria-label="Run navigation">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug}, id=${run.id})}"
+               class="btn btn-outline">Overview</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug}, id=${run.id})}"
+               class="btn btn-primary active">Schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug}, id=${run.id})}"
+               class="btn btn-outline">Test Dates</a>
+        </div>
+
         <div class="flex flex-between mb">
-            <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <h2>Schedule</h2>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview(slug=${course.slug}, id=${run.id})}"
+               class="btn">&larr; Run Overview</a>
+        </div>
+
+        <!-- Run identity header -->
+        <div class="card mb-3 p-3">
+            <div class="row">
+                <div class="col-md-3 text-muted mb-2">
+                    <small>Semester</small><br/>
+                    <strong th:text="${run.semester ?: 'Needs review'}"></strong>
+                </div>
+                <div class="col-md-3 text-muted mb-2">
+                    <small>Study Program</small><br/>
+                    <strong th:text="${run.studyProgram ?: 'Needs review'}"></strong>
+                </div>
+                <div class="col-md-3 text-muted mb-2">
+                    <small>Course Level</small><br/>
+                    <strong th:text="${run.courseLevel ?: 'Needs review'}"></strong>
+                </div>
+            </div>
         </div>
 
         <div class="grid grid-2 mb">
