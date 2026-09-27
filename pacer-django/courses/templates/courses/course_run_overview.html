@@ -1,0 +1,187 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }} overview{% endblock %}
+
+{% block course_content %}
+
+<section>
+    <h2>{{ course_run.title }}</h2>
+    
+    <div class="meta-info mb" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        {% if course_run.instructor %}
+        <span>Instructor: {{ course_run.instructor.username }}</span>
+        {% endif %}
+        
+        <span>Status: 
+            {% if course_run.status == 'demo' %}
+                <span class="badge badge-grey">Demo</span>
+            {% elif course_run.status == 'open' %}
+                <span class="badge badge-yellow">Open</span>
+            {% elif course_run.status == 'active' %}
+                <span class="badge badge-blue">Active</span>
+            {% elif course_run.status == 'closed' %}
+                <span class="badge badge-orange">Closed</span>
+            {% elif course_run.status == 'completed' %}
+                <span class="badge badge-purple">Completed</span>
+            {% endif %}
+        </span>
+        
+        {% if not course_run.semester or not course_run.study_program or not course_run.course_level %}
+            <span class="muted needs-review">Needs review</span>
+        {% endif %}
+    </div>
+
+    <div class="flex mb" style="gap: 0.5rem;">
+        <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary">Test dates</a>
+        <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="btn-secondary">Enrollments</a>
+    </div>
+
+    {% if messages or message %}
+    <div class="messages mb">
+        {% if message %}
+        <div class="alert alert-info">{{ message }}</div>
+        {% endif %}
+        {% for msg in messages %}
+        <div class="alert alert-{{ msg.tags }}">{{ msg }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Summary box -->
+    <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+        <div style="flex: 1; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <strong>{{ stats.total }}</strong> participant{{ stats.total|pluralize }} total
+        </div>
+        <div style="flex: 1; padding: 0.75rem; background: var(--success-bg, #e8f5e9); border-radius: 4px;">
+            <strong>{{ stats.green }}</strong> on track
+        </div>
+        <div style="flex: 1; padding: 0.75rem; background: var(--warning-bg, #fff3cd); border-radius: 4px;">
+            <strong>{{ stats.yellow }}</strong> behind
+        </div>
+        <div style="flex: 1; padding: 0.75rem; background: var(--danger-bg, #f8d7da); border-radius: 4px;">
+            <strong>{{ stats.red }}</strong> at risk
+        </div>
+    </div>
+
+    {% if participants %}
+    <table class="participant-table">
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Units completed</th>
+                <th>Tests completed</th>
+                <th>Failed tests</th>
+                <th>Next unit</th>
+                <th>Next test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in participants %}
+            <tr class="{% if p.status.name == 'RED' %}row-danger{% elif p.status.name == 'YELLOW' %}row-warning{% endif %}">
+                <td>
+                    {{ p.username }} ({{ p.email }})
+                </td>
+                <td>
+                    {% if p.units_due > 0 %}
+                        {{ p.units_completed }} / {{ p.units_due }} ({{ p.units_percentage }}%)
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.tests_due > 0 %}
+                        {{ p.tests_completed }} / {{ p.tests_due }} ({{ p.tests_percentage }}%)
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>{{ p.tests_failed }}</td>
+                <td>
+                    {% if p.next_unit_number %}
+                        Unit {{ p.next_unit_number }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.next_test_number %}
+                        Test {{ p.next_test_number }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.status.name == 'GREEN' %}
+                        <span class="badge badge-green">On track</span>
+                    {% elif p.status.name == 'YELLOW' %}
+                        <span class="badge badge-yellow">Behind</span>
+                    {% else %}
+                        <span class="badge badge-red">At risk</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="flex" style="gap: 0.5rem; margin-top: 1rem;">
+        <a href="?format=csv" class="btn-secondary">Export CSV</a>
+    </div>
+    {% else %}
+    <p class="muted">No participants enrolled in this course run yet.</p>
+    {% endif %}
+
+    <h3 style="margin-top: 2rem;">Legend</h3>
+    <div class="legend" style="display: flex; gap: 1.5rem;">
+        <span><span class="badge badge-green">On track</span> Participant is on schedule</span>
+        <span><span class="badge badge-yellow">Behind</span> Some units/tests are overdue</span>
+        <span><span class="badge badge-red">At risk</span> Multiple units/tests are overdue</span>
+    </div>
+
+</section>
+
+<style>
+.participant-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.participant-table th, .participant-table td {
+    padding: 0.5rem;
+    text-align: left;
+    border: 1px solid #ddd;
+}
+.participant-table th {
+    background: var(--bg-secondary, #f5f5f5);
+    font-weight: 600;
+}
+.row-danger {
+    background: var(--danger-bg, #fff5f5) !important;
+}
+.row-warning {
+    background: var(--warning-bg, #fffff5) !important;
+}
+.meta-info .badge {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.85rem;
+}
+.badge-grey { background: #f0f0f0; color: #666; }
+.badge-yellow { background: var(--warning-bg, #fff3cd); color: var(--warning-text, #856404); }
+.badge-blue { background: var(--primary-bg, #e3f2fd); color: var(--primary-text, #1565c0); }
+.badge-orange { background: #fff3e0; color: #e65100; }
+.badge-purple { background: #ede7f6; color: #4527a0; }
+.badge-green { background: var(--success-bg, #e8f5e9); color: var(--success-text, #2e7d32); }
+.badge-red { background: var(--danger-bg, #f8d7da); color: var(--danger-text, #721c24); }
+.needs-review {
+    background: #fff3cd;
+    color: #856404;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.85rem;
+}
+</style>
+
+{% endblock %}
