@@ -1,0 +1,137 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Run Overview - {{ course_run.title }} | {{ course.name }}{% endblock %}
+{% block content_title %}Run Overview: {{ course_run.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Run Overview</h1>
+    <p class="lead">{{ course_run.title }}</p>
+    <div class="header-actions">
+        <a href="{% url 'courses:manage_course_runs' slug=course.slug %}" class="btn btn-outline-secondary">
+            &larr; Back to Course Runs
+        </a>
+        <a href="{% url 'courses:course_run_overview' slug=course.slug course_run_id=course_run.id %}?format=csv" class="btn btn-primary">
+            Export CSV
+        </a>
+    </div>
+</div>
+
+<!-- Summary Stats -->
+<div class="progress-container summary-stats mb-6">
+    <h2>Summary Statistics</h2>
+    <table class="stats-table">
+        <tr class="summary-row">
+            <td>Total Participants</td>
+            <td>{{ stats.total }}</td>
+        </tr>
+        <tr class="status-green summary-row">
+            <td>Green (On Track)</td>
+            <td>{{ stats.green }}</td>
+        </tr>
+        <tr class="status-yellow summary-row">
+            <td>Yellow (Warning)</td>
+            <td>{{ stats.yellow }}</td>
+        </tr>
+        <tr class="status-red summary-row">
+            <td>Red (At Risk)</td>
+            <td>{{ stats.red }}</td>
+        </tr>
+    </table>
+</div>
+
+<!-- Filterable Table -->
+<div class="filter-bar">
+    <input type="text" id="search-input" placeholder="Filter participants..." onkeyup="filterTable()" />
+    <select id="status-filter" onchange="filterTable()">
+        <option value="">All Statuses</option>
+        <option value="status-green">Green</option>
+        <option value="status-yellow">Yellow</option>
+        <option value="status-red">Red</option>
+    </select>
+</div>
+
+<div class="progress-container overview-table">
+    <table id="overview-table" data-sortable="true">
+        <thead>
+            <tr>
+                <th data-sort="string">Participant</th>
+                <th data-sort="string">Email</th>
+                <th data-sort="string">Pace</th>
+                <th data-sort="number">Units Completed / Due</th>
+                <th data-sort="number">Tests Completed / Due</th>
+                <th data-sort="number">Failed Tests</th>
+                <th>Next Milestones</th>
+                <th data-sort="string" class="status-column">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for participant in participants %}
+            <tr class="{% if participant.status.value == 'green' %}status-green{% elif participant.status.value == 'yellow' %}status-yellow{% else %}status-red{% endif %}">
+                <td>{{ participant.display_name }}</td>
+                <td>{{ participant.email }}</td>
+                <td>{{ participant.pace|title }}</td>
+                <td>{{ participant.units_completed }} / {{ participant.units_due }} ({{ participant.units_percentage }}%)</td>
+                <td>{{ participant.tests_completed }} / {{ participant.tests_due }}</td>
+                <td>{{ participant.tests_failed }}</td>
+                <td>
+                    {% if participant.next_unit_number %}Unit {{ participant.next_unit_number }}{% elif participant.next_test_number %}Test {{ participant.next_test_number }}{% else %}-{% endif %}
+                </td>
+                <td class="status-badge">
+                    <span>{{ participant.status.label }}</span>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="8" class="no-data-message text-center"><em>No participants enrolled in this run</em></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Back-to-run action link for navigation -->
+<div class="run-actions-row mt-6">
+    <a href="{% url 'courses:manage_course_runs' slug=course.slug %}" class="btn btn-outline-secondary">Back to Run Management</a>
+</div>
+{% endblock %} {% block scripts %} {{ block.super }} <script src="{{ STATIC_URL }}js/tablesorter.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function(){
+        var table = document.getElementById('overview-table');
+        if (table && tablesorter) {
+            tablesorter.init(table);
+        }
+        filterTable();
+    });
+
+    function filterTable() {
+        var searchInput = document.getElementById('search-input').value.toUpperCase();
+        var statusFilter = document.getElementById('status-filter').value;
+        var table = document.getElementById('overview-table');
+        if (!table) return;
+        var trList = table.querySelectorAll('tbody tr');
+
+        trList.forEach(function(row) {
+            var showBySearch = true;
+            var showByStatus = true;
+
+            // Search filter - search across text content of cells
+            var cells = row.querySelectorAll('td');
+            if (searchInput && searchInput !== '') {
+                showBySearch = false;
+                cells.forEach(function(cell) {
+                    if (cell.textContent.toUpperCase().indexOf(searchInput) > -1) {
+                        showBySearch = true;
+                    }
+                });
+            }
+
+            // Status filter
+            if (statusFilter && statusFilter !== '') {
+                showByStatus = row.classList.contains(statusFilter);
+            }
+
+            row.style.display = (showBySearch && showByStatus) ? '' : 'none';
+        });
+    }
+</script> {% endblock %}

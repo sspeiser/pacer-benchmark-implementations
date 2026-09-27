@@ -1,0 +1,94 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Manage Participants - {{ course_run.title }} | {{ course.name }}{% endblock %}
+{% block content_title %}Participants: {{ course_run.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Course Run Participants</h1>
+    <p class="lead">{{ course_run.title }}</p>
+    <div class="header-actions">
+        <a href="{% url 'courses:course_run_overview' slug=course.slug course_run_id=course_run.id %}" class="btn btn-outline-secondary">
+            &larr; Back to Overview
+        </a>
+        <a href="{% url 'courses:manage_course_runs' slug=course.slug %}" class="btn btn-primary">
+            Back to Course Runs
+        </a>
+    </div>
+</div>
+
+<!-- Enrolled Participants -->
+<div class="progress-container enrolled-section mb-6">
+    <h2>Enrolled Participants ({{ enrolled_enrollments.count }})</h2>
+    {% if enrolled_enrollments %}
+    <table class="enrolled-table">
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Email</th>
+                <th>Sequence</th>
+                <th>Enrolled</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrolled_enrollments %}
+            <tr>
+                <td>{{ enrollment.user.username }}</td>
+                <td>{{ enrollment.user.email }}</td>
+                <td>{{ enrollment.sequence }}</td>
+                <td>{{ enrollment.enrolled_at|date:"Y-m-d" }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:course_run_participants' slug=course.slug course_run_id=course_run.id %}" class="action-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="user_id" value="{{ enrollment.user.id }}">
+                        <button type="submit" name="action" value="unenroll" class="btn btn-sm btn-danger">Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="no-data-message"><em>No participants enrolled in this run yet.</em></p>
+    {% endif %}
+</div>
+
+<!-- Non-Enrolled Participants (can be added) -->
+<div class="progress-container non-enrolled-section">
+    <h2>Add Participants ({{ non_enrolled.count }} available)</h2>
+    {% if non_enrolled %}
+    <table class="non-enrolled-table">
+        <thead>
+            <tr>
+                <th>Participant</th>
+                <th>Pace</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for course_user in non_enrolled %}
+            <tr>
+                <td>{{ course_user.user.username }}</td>
+                <td>{{ course_user.pace|title }}</td>
+                <td>
+                    <form method="post" action="{% url 'courses:course_run_participants' slug=course.slug course_run_id=course_run.id %}" class="action-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="user_id" value="{{ course_user.user.id }}">
+                        <button type="submit" name="action" value="enroll" class="btn btn-sm btn-success">Enroll</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="no-data-message"><em>All participants are enrolled in this run.</em></p>
+    {% endif %}
+</div>
+
+<!-- Back-to-run action link for navigation -->
+<div class="run-actions-row mt-6">
+    <a href="{% url 'courses:course_run_overview' slug=course.slug course_run_id=course_run.id %}" class="btn btn-outline-secondary">Back to Run Overview</a>
+</div>
+{% endblock %}
