@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -32,6 +32,7 @@ from .models import (
     Course,
     CourseAccessRequest,
     CourseRun,
+    CourseRunEnrollment,
     CourseUser,
     Test,
     TestDate,
@@ -525,6 +526,7 @@ def course_run_test_dates(
             "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "active_run_id": course_run_id,
             "course_run": run,
             "test_dates": test_dates,
         },
@@ -909,6 +911,7 @@ def course_run_schedule(
             "course": course,
             "ctx": ctx,
             "active_tab": "manage_course_runs",
+            "active_run_id": course_run_id,
             "weeks": weeks,
             "columns": columns,
             "course_run": course_run,
@@ -1036,3 +1039,253 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def course_run_overview(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Overview page for a specific course run.
+
+    Shows participants enrolled in this run with completion data,
+    links to schedule, test dates, and enrollments.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    from .services import ProgressCalculator
+
+    calc = ProgressCalculator(course)
+    participants = calc.get_run_participant_overview(course_run)
+
+    # Handle CSV export
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        filename = f"{course.slug}_run_{course_run_id}_overview.csv"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow([
+            "Name",
+            "Username",
+            "Email",
+            "Units Completed",
+            "Units Due",
+            "Units %",
+            "Tests Completed",
+            "Tests Due",
+            "Tests %",
+            "Tests Failed",
+            "Next Unit",
+            "Next Test",
+            "Status",
+        ])
+
+        for p in participants:
+            writer.writerow([
+                p.display_name,
+                p.username,
+                p.email,
+                p.units_completed,
+                p.units_due,
+                f"{p.units_percentage}%",
+                p.tests_completed,
+                p.tests_due,
+                f"{p.tests_percentage}%",
+                p.tests_failed,
+                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.status.label,
+            ])
+
+        return response
+
+    # Get summary stats for the header
+    total = len(participants)
+    green_count = sum(1 for p in participants if p.status.name == "GREEN")
+    yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
+    red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    return render(
+        request,
+        "courses/course_run_overview.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"courserun_{course_run_id}",
+            "active_run_id": course_run_id,
+            "course_run": course_run,
+            "participants": participants,
+            "stats": {
+                "total": total,
+                "green": green_count,
+                "yellow": yellow_count,
+                "red": red_count,
+            },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def manage_course_run_enrollments(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Manage enrollments for a specific course run.
+
+    Shows participants enrolled in this run and allows enrollment/removal.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+    # Get enrolled participants with their CourseUser data
+    enrollments = (
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+        .select_related("user")
+        .order_by("user__username")
+    )
+    enrollment_ids = {e.id for e in enrollments}
+
+    # Get the CourseUser records for enrolled participants (needed to get course_user_id for removal)
+    enrolled_course_users = (
+        CourseUser.objects.filter(
+            user_id__in=[e.user_id for e in enrollments],
+            course=course,
+            is_participant=True,
+        )
+    )
+
+    # Build a lookup from enrollment id to course_user id
+    enrollment_to_course_user: dict[int, int] = {}
+    for enrollment in enrollments:
+        cu = CourseUser.objects.filter(
+            user=enrollment.user, course=course, is_participant=True
+        ).first()
+        if cu:
+            enrollment_to_course_user[enrollment.id] = cu.id
+
+    # Get all course participants NOT enrolled in this run
+    enrolled_user_ids = {e.user_id for e in enrollments}
+    available_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .exclude(user_id__in=enrolled_user_ids)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    return render(
+        request,
+        "courses/course_run_enrollments.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": f"courserun_{course_run_id}",
+            "active_run_id": course_run_id,
+            "course_run": course_run,
+            "enrollments": enrollments,
+            "enrollment_to_course_user": enrollment_to_course_user,
+            "available_participants": available_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def enroll_participant_in_run(
+    request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Enroll a participant in a specific course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    course_user_id = request.POST.get("course_user_id")
+
+    if not course_user_id:
+        messages.error(request, "No participant selected.")
+        return redirect("courses:manage_course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+
+    # Check if already enrolled in this run
+    existing = CourseRunEnrollment.objects.filter(
+        user=course_user.user, course_run=course_run
+    ).exists()
+
+    if existing:
+        messages.warning(
+            request,
+            f"{course_user.user.username} is already enrolled in this run.",
+        )
+    else:
+        # Determine sequence number (one more than their current max)
+        max_sequence = (
+            CourseRunEnrollment.objects.filter(user=course_user.user)
+            .aggregate(max_seq=Max("sequence"))
+            .get("max_seq") or 0
+        )
+
+        CourseRunEnrollment.objects.create(
+            user=course_user.user,
+            course_run=course_run,
+            sequence=max_sequence + 1,
+        )
+        messages.success(
+            request,
+            f"Enrolled {course_user.user.username} in {course_run.title}.",
+        )
+
+    return redirect("courses:manage_course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def remove_participant_from_run(
+    request: HttpRequest, slug: str, course_run_id: int, course_user_id: int, ctx: CourseContext | None = None
+) -> HttpResponseRedirect:
+    """
+    Remove a participant from a specific course run.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return redirect("courses:manage_course_run_enrollments", slug=slug, course_run_id=course_run_id)
+
+    course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+
+    enrollment = get_object_or_404(
+        CourseRunEnrollment,
+        user=course_user.user,
+        course_run=course_run,
+    )
+
+    username = course_user.user.username
+    enrollment.delete()
+    messages.success(
+        request,
+        f"Removed {username} from {course_run.title}.",
+    )
+
+    return redirect("courses:manage_course_run_enrollments", slug=slug, course_run_id=course_run_id)

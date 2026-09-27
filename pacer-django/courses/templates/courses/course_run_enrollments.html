@@ -1,0 +1,66 @@
+{% extends 'courses/course_base.html' %}
+
+{% load course_extras %}
+
+{% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
+
+{% block course_content %}
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<div class="mb">
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</div>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+{% if enrollments %}
+<h2>Enrolled participants</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for enrollment in enrollments %}
+    <tr>
+        <td>{{ enrollment.user.email }}</td>
+        <td>
+            {% with course_user_id=enrollment_to_course_user|get_item:enrollment.id %}
+            {% if course_user_id %}
+            <form method="post" action="{% url 'courses:remove_participant_from_run' course.slug course_run.id course_user_id %}" class="inline">
+                {% csrf_token %}
+                <button type="submit">Remove from run</button>
+            </form>
+            {% endif %}
+            {% endwith %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run.</p>
+{% endif %}
+
+<h2>Enroll participant</h2>
+<form method="post" action="{% url 'courses:enroll_participant_in_run' course.slug course_run.id %}">
+    {% csrf_token %}
+    <label for="course_user_id">Select participant:</label>
+    <select name="course_user_id" id="course_user_id" required>
+        <option value="">— Choose —</option>
+        {% for cu in available_participants %}
+        <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+        {% empty %}
+        <option value="" disabled>No participants available</option>
+        {% endfor %}
+    </select>
+    <button type="submit">Enroll</button>
+</form>
+
+{% endblock %}
