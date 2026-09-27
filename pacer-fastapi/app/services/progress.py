@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -143,6 +144,7 @@ class RunParticipantRow:
     passed_tests: int
     total_tests: int
     failed_tests: int
+    course_runs_count: int = 1
     next_unit: str | None = None
     next_test: str | None = None
     status_label: str = "On track"  # On track, Behind, At risk
@@ -485,13 +487,25 @@ class ProgressCalculator:
         Each row shows the participant's progress figures (same as course-wide),
         plus Failed test count, next due unit, next due test, and an overall
         Status badge reading 'On track', 'Behind', or 'At risk'.
+
+        Excludes staff-role users and demo-run enrollments (Requirement 6).
         """
         from app.models import CourseUser
 
-        # Get enrolled user_ids for this run
+        course_run = self.db.get(CourseRun, course_run_id)
+        if not course_run:
+            return []
+
+        # If this run is a Demo run, still show its own participants but exclude
+        # them from other runs' overviews. We need to check enrollment source.
+        # Get enrolled user_ids for this run (excluding staff)
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run_id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run_id,
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
         enrolled_user_ids = {e.user_id for e in enrollments}
@@ -513,6 +527,36 @@ class ProgressCalculator:
         rows = []
         for cu in course_users:
             user = cu.user
+
+            # Skip if all enrollments for this user are only in Demo runs
+            # (Requirement 6: demo-run enrollment must not contribute to real run figures)
+            all_enrollments_for_user = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                )
+                .all()
+            )
+            non_demo_enrollments = [
+                e for e in all_enrollments_for_user
+                if e.course_run.status != "demo"
+            ]
+
+            # If this run is not a demo run, only show users who have at least one
+            # non-demo enrollment. If this run IS a demo run, show only users enrolled
+            # through this demo run (they won't appear on non-demo run overviews).
+            if course_run.status != "demo" and not non_demo_enrollments:
+                continue
+            # For a demo run overview, exclude users who have no demo enrollment here
+            if course_run.status == "demo":
+                has_demo_enrollment_in_this_run = any(
+                    e.course_run_id == course_run_id for e in all_enrollments_for_user
+                )
+                if not has_demo_enrollment_in_this_run:
+                    continue
+
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -560,6 +604,13 @@ class ProgressCalculator:
             else:
                 status_label = "On track"
 
+            # Count course runs this participant is enrolled in (Requirement 5)
+            # Exclude demo runs from the count for non-demo overviews
+            if course_run.status != "demo":
+                course_runs_count = len(non_demo_enrollments)
+            else:
+                course_runs_count = len(all_enrollments_for_user)
+
             rows.append(
                 RunParticipantRow(
                     course_user_id=cu.id,
@@ -572,6 +623,7 @@ class ProgressCalculator:
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
                     failed_tests=failed_tests,
+                    course_runs_count=course_runs_count,
                     next_unit=next_unit,
                     next_test=next_test,
                     status_label=status_label,
