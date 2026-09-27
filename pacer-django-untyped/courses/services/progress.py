@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=1,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -578,9 +580,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants (exclude staff users)
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -588,9 +590,10 @@ class ProgressCalculator:
 
         participant_ids = [p.user_id for p in participants]
 
-        # Get all enrollments for all participants
+        # Get all enrollments for all participants (exclude Demo runs)
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course, user_id__in=participant_ids,
+            course_run__status__neq='demo'
         ).select_related("course_run").order_by("user_id", "sequence")
 
         # Group runs by user
@@ -727,6 +730,9 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Count non-demo runs for this user
+            num_course_runs = len(runs)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -748,6 +754,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=num_course_runs,
                 )
             )
 
@@ -1089,9 +1096,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get participants enrolled in this specific run
+        # Get participants enrolled in this specific run (exclude staff users)
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run=course_run
+            course_run=course_run, user__is_staff=False
         ).select_related("user")
 
         if not enrollments:
@@ -1111,7 +1118,10 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load all test registrations with results
+        # Batch load all test registrations with results (cross-run aggregation)
+        # Test results are aggregated by test number across ALL runs
+        from django.db.models import Count as ModelCount
+
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
@@ -1127,6 +1137,14 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # Calculate course runs count per user (exclude Demo runs)
+        all_user_enrollments = CourseRunEnrollment.objects.filter(
+            user_id__in=participant_ids,
+            course_run__course=self.course,
+            course_run__status__neq='demo'
+        ).values('user_id').annotate(run_count=ModelCount('id'))
+        runs_count_map = {item['user_id']: item['run_count'] for item in all_user_enrollments}
+
         # Build schedules cache per pace
         schedule_cache = {}
         test_schedule_cache = {}
@@ -1137,6 +1155,7 @@ class ProgressCalculator:
         for enrollment in enrollments:
             user = enrollment.user
             pace_str = self._get_user_pace(user)
+            num_course_runs = runs_count_map.get(user.id, 0)
 
             # Get or build schedules for this configuration
             cache_key = (pace_str, (course_run.id,))
@@ -1231,6 +1250,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=num_course_runs,
                 )
             )
 
