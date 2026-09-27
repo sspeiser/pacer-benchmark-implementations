@@ -30,6 +30,7 @@
         <th>Units</th>
         <th>Tests</th>
         <th>Failed</th>
+        <th>Course runs</th>
         <th>Next unit</th>
         <th>Next test</th>
         <th>Status</th>
@@ -49,6 +50,7 @@
               <span class="muted">0</span>
             {% endif %}
           </td>
+          <td>{{ p.course_runs_count }}</td>
           <td>{{ p.next_unit }}</td>
           <td>{{ p.next_test }}</td>
           <td><span class="status status-{{ p.status.value }}">{{ p.status.label }}</span></td>
