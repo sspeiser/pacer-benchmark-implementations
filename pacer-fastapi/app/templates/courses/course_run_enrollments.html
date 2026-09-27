@@ -18,6 +18,9 @@
     </thead>
     <tbody>
       {% for enrollment in enrollments %}
+        {% set user_enrolled_runs = user_enrolled_run_ids_map.get(enrollment.user_id) %}
+        {% if user_enrolled_runs is none %}{% set user_enrolled_runs = [] %}{% endif %}
+        {% set can_be_moved = (user_enrolled_runs | length) < (all_runs | length) %}
         <tr>
           <td>{{ enrollment.user.username or enrollment.user.full_name }}</td>
           <td>{{ enrollment.user.email }}</td>
@@ -27,6 +30,21 @@
               <input type="hidden" name="remove_course_run_enrollment_id" value="{{ enrollment.id }}">
               <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Remove from run</button>
             </form>
+            {% if can_be_moved %}
+              <form method="post" style="display:inline;margin-left:0.5rem">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="target_run_id">
+                  {% for run in all_runs %}
+                    {% if run.id not in user_enrolled_runs %}
+                      <option value="{{ run.id }}">{{ run.title }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <!-- Hidden: which enrollment to move -->
+                <input type="hidden" name="move_enrollment_id" value="{{ enrollment.id }}">
+                <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem;margin-left:0.25rem">Move to another run</button>
+              </form>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
