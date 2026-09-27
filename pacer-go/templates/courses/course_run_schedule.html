@@ -9,6 +9,13 @@
 <h1>Week Schedule</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
 
+<div class="inline-nav-buttons" style="margin-bottom: 1rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="small-button">Overview</a>
+    <span class="small-button active">Schedule</span>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="small-button">Test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="small-button">Enrollments</a>
+</div>
+
 <div class="card mb">
     <div class="grid grid-2">
         <div><strong>Start:</strong> {{$run.StartDate}}</div>
@@ -49,6 +56,25 @@
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="btn">Test dates</a>
 </div>
+{{end}}
+
+{{define "customCSS"}}
+.inline-nav-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.small-button {
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    text-decoration: none;
+    color: var(--text);
+    font-size: 0.875rem;
+}
+.small-button.active {
+    background: var(--primary, #2563eb);
+    color: white;
+    border-color: var(--primary, #2563eb);
+    pointer-events: none;
+}
 {{end}}

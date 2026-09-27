@@ -1,0 +1,89 @@
+{{template "base" .}}
+
+{{define "title"}}Run Overview - {{.Course.Title}}{{end}}
+
+{{define "content"}}
+{{/* Run navigation buttons */}}
+<div class="inline-nav-buttons" style="margin-bottom: 1rem;">
+    <a href="/courses/{{$slug}}/instructor/courseruns/" class="small-button">← Course runs</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/" class="small-button">Enrollments</a>
+    <span class="small-button active" style="opacity: 0.7; cursor: default;">Overview</span>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/schedule/" class="small-button">Schedule</a>
+    <a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/testdates/" class="small-button">Test dates</a>
+</div>
+
+<h1>Overview</h1>
+<h2 style="font-weight: 400; color: var(--muted); margin-top: 0.25rem;">{{.Data.Run.Title}}</h2>
+
+<div class="card" style="margin-top: 1rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem; background: var(--bg-soft); border-radius: 0.5rem 0.5rem 0 0;">
+        <strong>Participants in {{ .Data.Run.Title }}</strong>
+        <a href="/courses/{{ $slug }}/instructor/courseruns/{{$run.ID}}/overview/?format=csv" class="small-button">Export CSV</a>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Email</th>
+                <th>% Complete</th>
+                <th>Failed Tests</th>
+                <th>Next Unit</th>
+                <th>Next Test</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range .Data.Participants}}
+            <tr>
+                <td>{{.Email}}</td>
+                <td>
+                    {{if .TotalUnits}}
+                        {{$pct := div (mul .UnitsDone 100) .TotalUnits}}
+                        {{$pctStr := printf "%d%%" $pct}}
+                        {{.UnitsDone}}/{{.TotalUnits}} ({{.UnitsDone}}/{{.TotalUnits}}) - {{if lt .UnitsDone .TotalUnits}}Incomplete{{else}}Complete{{end}}
+                    {{else}}
+                        0/0 (0/0) - Incomplete
+                    {{end}}
+                </td>
+                <td>{{.FailedTests}}</td>
+                <td>{{.NextUnit}}</td>
+                <td>{{.NextTest}}</td>
+                <td>
+                    {{if eq .Status "GREEN"}}
+                        <span class="badge green">Green</span>
+                    {{else if eq .Status "YELLOW"}}
+                        <span class="badge yellow">Yellow</span>
+                    {{else}}
+                        <span class="badge red">Red</span>
+                    {{end}}
+                </td>
+            </tr>
+        {{else}}
+            <tr>
+                <td colspan="6" style="text-align: center; color: var(--muted); padding: 2rem;">
+                    No participants enrolled in this run.
+                </td>
+            </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+
+{{define "customCSS"}}
+.inline-nav-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.small-button {
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+.small-button:hover { background: var(--secondary-bg); }
+.badge { padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+.badge.green { background-color: #d1fae5; color: #065f46; }
+.badge.yellow { background-color: #fef3c7; color: #92400e; }
+.badge.red { background-color: #fee2e2; color: #991b1b; }
+{{end}}
