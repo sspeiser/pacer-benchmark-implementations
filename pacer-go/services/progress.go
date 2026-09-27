@@ -12,19 +12,19 @@ import (
 // Status constants for units and tests.
 const (
 	// Unit statuses
-	StatusCompleted      = "COMPLETED"
-	StatusCompletedLate  = "COMPLETED_LATE"
-	StatusInProgress     = "IN_PROGRESS"
-	StatusBehind         = "BEHIND"
-	StatusNotYetDue      = "NOT_YET_DUE"
-	StatusNotStarted     = "NOT_STARTED"
+	StatusCompleted     = "COMPLETED"
+	StatusCompletedLate = "COMPLETED_LATE"
+	StatusInProgress    = "IN_PROGRESS"
+	StatusBehind        = "BEHIND"
+	StatusNotYetDue     = "NOT_YET_DUE"
+	StatusNotStarted    = "NOT_STARTED"
 
 	// Test statuses
-	StatusPassedOnTime         = "PASSED_ON_TIME"
-	StatusPassedLate           = "PASSED_LATE"
-	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
-	StatusOverdue              = "OVERDUE"
+	StatusPassedOnTime        = "PASSED_ON_TIME"
+	StatusPassedLate          = "PASSED_LATE"
+	StatusFailed              = "FAILED"
+	StatusRegisteredNotGraded = "REGISTERED_NOT_GRADED"
+	StatusOverdue             = "OVERDUE"
 
 	// Participant statuses
 	ParticipantGreen  = "GREEN"
@@ -34,12 +34,12 @@ const (
 
 // UnitWithStatus bundles a unit with computed schedule info.
 type UnitWithStatus struct {
-	Unit      models.Unit
-	DueDate   *time.Time
-	Progress  *models.UnitProgress
-	Status    string
-	LearningGoals  []LearningGoalWithStatus
-	Materials      []models.Material
+	Unit          models.Unit
+	DueDate       *time.Time
+	Progress      *models.UnitProgress
+	Status        string
+	LearningGoals []LearningGoalWithStatus
+	Materials     []models.Material
 	// For the units list page
 	AllGoalsAchieved bool
 }
@@ -72,6 +72,7 @@ func NewProgressCalculator(db *sql.DB, course models.Course) *ProgressCalculator
 }
 
 // loadEnrolledRuns returns enrolled course runs for a user, ordered by sequence.
+// It excludes Demo runs (title contains "Demo").
 func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun, error) {
 	rows, err := p.db.Query(`
 		SELECT cr.id, cr.course_id, cr.title, cr.start_date, cr.end_date,
@@ -80,6 +81,8 @@ func (p *ProgressCalculator) loadEnrolledRuns(userID int64) ([]models.CourseRun,
 		FROM course_runs cr
 		JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
 		WHERE cre.user_id = ? AND cr.course_id = ?
+		  AND upper(cr.title) NOT LIKE '%DEMO%'
+		  AND coalesce(cre.is_demo, 0) = 0
 		ORDER BY cre.sequence ASC`, userID, p.course.ID)
 	if err != nil {
 		return nil, err
@@ -557,7 +560,10 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the most recent registration per test across
+// all valid non-Demo runs, plus results and test dates. Test results are not
+// duplicated; the best outcome is tracked even if the user retakes a test in
+// another run.
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,12 +574,15 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load registrations (most recent per test across all valid runs, excluding Demo runs)
 	rows, err := p.db.Query(`
 		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN course_runs cr ON cr.id = td.course_run_id
 		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND upper(cr.title) NOT LIKE '%DEMO%'
 		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
 	if err != nil {
 		return

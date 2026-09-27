@@ -41,6 +41,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate course runs: %w", err)
 	}
 
+	// Add indexes for multi-run enrollment queries.
+	if err := migrateMultiRunEnrollment(database); err != nil {
+		return nil, fmt.Errorf("migrate multi-run: %w", err)
+	}
+
 	database.SetMaxOpenConns(10)
 
 	DB = database

@@ -169,3 +169,40 @@ func hasColumn(database *sql.DB, table, column string) (bool, error) {
 	}
 	return false, rows.Err()
 }
+
+func hasIndex(database *sql.DB, index string) (bool, error) {
+	var count int
+	err := database.QueryRow(
+		"SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name = ?",
+		index,
+	).Scan(&count)
+	return count > 0, err
+}
+
+// migrateMultiRunEnrollment adds indexes that support multi-run enrollment
+// queries. It is idempotent: runs create no-op IF NOT EXISTS guards so it is
+// safe to call on every startup.
+func migrateMultiRunEnrollment(database *sql.DB) error {
+	indexes := []string{
+		`CREATE INDEX IF NOT EXISTS idx_cre_user_run ON course_run_enrollments(user_id, course_run_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_cre_run ON course_run_enrollments(course_run_id)`,
+	}
+	for _, stmt := range indexes {
+		if _, err := database.Exec(stmt); err != nil {
+			return fmt.Errorf("multi-run index: %w", err)
+		}
+	}
+
+	// Ensure course_run_enrollments has the is_demo column (nullable, defaults to 0).
+	hasIsDemo, err := hasColumn(database, "course_run_enrollments", "is_demo")
+	if err != nil {
+		return err
+	}
+	if !hasIsDemo {
+		if _, err := database.Exec(`ALTER TABLE course_run_enrollments ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add is_demo column: %w", err)
+		}
+	}
+
+	return nil
+}
