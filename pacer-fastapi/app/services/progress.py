@@ -125,12 +125,28 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    failed_tests: int = 0
+    next_unit: str | None = None
+    next_test: str | None = None
+
+    @property
+    def label(self) -> str:
+        return {
+            ParticipantStatus.GREEN: "On track",
+            ParticipantStatus.YELLOW: "Behind",
+            ParticipantStatus.RED: "At risk",
+        }[self.status]
+
+    @property
+    def value(self) -> str:
+        return self.status.value
 
 
 class ProgressCalculator:
-    def __init__(self, db: Session, course: Course) -> None:
+    def __init__(self, db: Session, course: Course, course_run: CourseRun | None = None) -> None:
         self.db = db
         self.course = course
+        self.course_run = course_run
 
     def _build_schedule(self, pace: str, runs: list[CourseRun]) -> dict[int, datetime]:
         """
@@ -457,3 +473,100 @@ class ProgressCalculator:
             )
 
         return participants
+
+
+    def get_run_participant_overview(self) -> list[ParticipantInfo]:
+        """Return overview of participants enrolled in this specific run."""
+        if not self.course_run:
+            return []
+
+        # Get user IDs enrolled in this run
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == self.course_run.id)
+            .all()
+        )
+        enrolled_user_ids = {e.user_id for e in enrollments}
+        if not enrolled_user_ids:
+            return []
+
+        # Get all course-wide participants (using existing logic)
+        all_participants = self.get_participant_overview()
+
+        # Calculate run-specific fields for each participant
+        result: list[ParticipantInfo] = []
+        now = datetime.now(tz=BERLIN_TZ)
+
+        for p in all_participants:
+            if p.user_id not in enrolled_user_ids:
+                continue
+
+            user_id = p.user_id
+
+            # Get run-specific test data - only test dates for this run
+            run_test_dates = (
+                self.db.query(TestDate)
+                .filter(TestDate.course_run_id == self.course_run.id)
+                .order_by(TestDate.scheduled_at)
+                .all()
+            )
+            test_date_ids = {td.id for td in run_test_dates}
+
+            failed_tests = 0
+            overdue_tests_for_status = p.overdue_tests  # Use existing calculation for status
+            next_test_title: str | None = None
+
+            # Get all registrations for this user linked to test dates in this run
+            registrations = (
+                self.db.query(TestRegistration)
+                .filter(
+                    TestRegistration.user_id == user_id,
+                    TestRegistration.test_date_id.in_(test_date_ids),
+                )
+                .all()
+            )
+
+            for reg in registrations:
+                if reg.result:
+                    if not reg.result.passed:
+                        failed_tests += 1
+                        if next_test_title is None:
+                            next_test_title = reg.test.title
+
+            # Get unit progress to find next unit/test
+            test_infos = self.get_test_progress_for_user(user_id)
+            for ti in test_infos:
+                if ti.status == TestStatus.OVERDUE and next_test_title is None:
+                    next_test_title = ti.test.title
+                elif ti.status == TestStatus.REGISTERED_NOT_GRADED and next_test_title is None:
+                    next_test_title = f"{ti.test.title} (registered)"
+
+            # Get next unit info
+            next_unit_title: str | None = None
+            unit_infos = self.get_unit_progress_for_user(user_id)
+            for ui in unit_infos:
+                if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND) and next_unit_title is None:
+                    next_unit_title = ui.unit.title
+                elif ui.status == UnitStatus.IN_PROGRESS and next_unit_title is None:
+                    next_unit_title = f"{ui.unit.title} (in progress)"
+
+            result.append(
+                ParticipantInfo(
+                    user_id=p.user_id,
+                    email=p.email,
+                    full_name=p.full_name,
+                    pace=p.pace,
+                    overdue_units=p.overdue_units,
+                    overdue_tests=p.overdue_tests,
+                    status=p.status,
+                    completed_units=p.completed_units,
+                    total_units=p.total_units,
+                    passed_tests=p.passed_tests,
+                    total_tests=p.total_tests,
+                    failed_tests=failed_tests,
+                    next_unit=next_unit_title,
+                    next_test=next_test_title,
+                )
+            )
+
+        return result
