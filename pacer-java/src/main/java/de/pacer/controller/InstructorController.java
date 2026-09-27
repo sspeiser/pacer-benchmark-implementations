@@ -89,6 +89,15 @@ public class InstructorController {
         }
     }
 
+    /** Redirects with an error message when the user is not an instructor. */
+    private String requireInstructorEnrollment(CourseContext ctx, RedirectAttributes redirectAttributes, String redirectUrl) {
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return redirectUrl;
+        }
+        return null;
+    }
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -700,7 +709,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        // Require course access (participant or instructor or staff), but not instructor status.
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
 
         CourseRun run = resolveRun(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRunWithUser(run);
@@ -756,7 +769,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        String earlyReturn = requireInstructorEnrollment(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/");
+        if (earlyReturn != null) return earlyReturn;
 
         CourseRun run = resolveRun(id, course);
         CourseUser cu = courseUserRepository.findById(courseUserId)
@@ -787,7 +803,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        String earlyReturn = requireInstructorEnrollment(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/");
+        if (earlyReturn != null) return earlyReturn;
 
         CourseRun run = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
@@ -812,7 +831,10 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+
+        String earlyReturn = requireInstructorEnrollment(ctx, redirectAttributes,
+                "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/");
+        if (earlyReturn != null) return earlyReturn;
 
         CourseRun sourceRun = resolveRun(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
