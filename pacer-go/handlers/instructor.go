@@ -67,6 +67,45 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// isAuthorizedForInstructorPage checks if the current user can access instructor pages
+// (participant or instructor of the course, or staff user). Returns the course,
+// courseUser (may be nil), and whether the user can mutate data.
+func isAuthorizedForInstructorPage(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	// Staff users can always access; other users must have a course role.
+	if !user.IsStaff && cu == nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil, false
+	}
+	// Mutation privilege: staff or instructor of the course.
+	canMutate := user.IsStaff || (cu != nil && cu.IsInstructor)
+	return course, cu, canMutate
+}
+
+// requireInstructorOrRedirect checks if the current user is staff or an instructor
+// of the course. If not, redirects with the "Only instructors..." message and returns nil.
+func requireInstructorOrRedirect(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, bool) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, false
+	}
+	// If user is staff or instructor, allow mutation.
+	canMutate := user.IsStaff || (cu != nil && cu.IsInstructor)
+	if !canMutate {
+		SetFlash(w, FlashMessage{Type: "error", Message: "Only instructors can change enrollments."})
+		http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns", http.StatusFound)
+		return nil, false
+	}
+	return course, true
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -1553,7 +1592,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu, canMutate := isAuthorizedForInstructorPage(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1647,6 +1686,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Available":            available,
 				"AllRuns":              loadAllCourseRunsForCourse(db, course.ID),
 				"ActiveInstructorRuns": loadActiveInstructorRuns(db, user.ID),
+				"CanMutate":            canMutate,
 			},
 		})
 	}
@@ -1692,7 +1732,7 @@ func EnrollInCourseRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorOrRedirect(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1761,7 +1801,7 @@ func RemoveFromCourseRun(db *sql.DB) http.HandlerFunc {
 		userIDStr := r.PathValue("userID")
 		targetUserID, _ := strconv.ParseInt(userIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorOrRedirect(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -1801,7 +1841,7 @@ func MoveParticipantToRun(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorOrRedirect(w, r, db, slug)
 		if course == nil {
 			return
 		}

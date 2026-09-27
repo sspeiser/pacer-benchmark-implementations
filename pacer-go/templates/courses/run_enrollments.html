@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$available := index .Data "Available"}}
+{{$canMutate := index .Data "CanMutate"}}
 {{$slug := .Course.Slug}}
 
 <h1>Enrollments – {{$run.Title}}</h1>
@@ -13,6 +14,12 @@
 <div class="card mb">
     <div><a href="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/overview/" class="btn btn-secondary">← Back to course run</a></div>
 </div>
+
+{{if not $canMutate}}
+<div class="card mt">
+    <p><strong>Only instructors can change enrollments.</strong></p>
+</div>
+{{end}}
 
 <h2>Enrolled participants</h2>
 
@@ -33,6 +40,7 @@
         <td>{{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}</td>
         <td>{{.User.Email}}</td>
         <td>
+            {{if $canMutate}}
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/remove/{{.User.ID}}" style="display:inline;">
                     <button type="submit" class="btn btn-danger" style="font-size:0.8rem;">Remove from run</button>
@@ -50,6 +58,7 @@
                 </form>
                 {{end}}
             </div>
+            {{end}}
         </td>
     </tr>
     {{end}}
@@ -59,6 +68,7 @@
 
 <h2 class="mt">Enroll participant</h2>
 
+{{if $canMutate}}
 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/enroll">
     <div class="field">
         <select name="course_user_id" id="course_user_id">
@@ -70,6 +80,7 @@
     </div>
     <button type="submit" name="enroll_submit" class="btn btn-primary">Enroll</button>
 </form>
+{{end}}
 
 <div class="mt">
     <a href="/courses/{{$slug}}/instructor/courseruns" class="btn">← Course runs</a>
