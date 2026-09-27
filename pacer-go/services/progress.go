@@ -557,7 +557,8 @@ func (p *ProgressCalculator) loadMaterials(unitID int64) ([]models.Material, err
 	return materials, rows.Err()
 }
 
-// loadTestRegistrationData loads the most recent registration per test, plus results and test dates.
+// loadTestRegistrationData loads the best registration per test across all enrolled runs.
+// Aggregates by test ID, using the most recent passing result (or most recent result if no pass).
 func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	regMap map[int64]*models.TestRegistration,
 	resultMap map[int64]*models.TestResult,
@@ -568,13 +569,19 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	resultMap = make(map[int64]*models.TestResult)
 	testDateMap = make(map[int64]*models.TestDate)
 
-	// Load registrations (most recent per test)
+	// Load all registrations and results across all enrolled runs (excluding demo runs)
 	rows, err := p.db.Query(`
-		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at,
+		       res.id as result_id, res.attended, res.percentage, res.passed,
+		       td.course_run_id, td.scheduled_at, td.registration_deadline
 		FROM test_registrations tr
 		JOIN tests t ON t.id = tr.test_id
-		WHERE tr.user_id = ? AND t.course_id = ?
-		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+		JOIN test_dates td ON td.id = tr.test_date_id
+		LEFT JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND t.course_id = ? AND td.course_run_id IN (
+			SELECT cr.id FROM course_runs cr WHERE cr.course_id = ? AND cr.status != 'demo'
+		)
+		ORDER BY tr.registered_at DESC`, userID, p.course.ID, p.course.ID)
 	if err != nil {
 		return
 	}
@@ -582,50 +589,111 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 
 	var regIDs []int64
 	var testDateIDs []int64
+	
+	// Track best result per test (prefer passing results)
+	type regInfo struct {
+		reg   models.TestRegistration
+		res   *models.TestResult
+		td    models.TestDate
+	}
+	testInfos := make(map[int64]regInfo)
+
 	for rows.Next() {
 		var r models.TestRegistration
-		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+		var resID sql.NullInt64
+		var attended sql.NullBool
+		var percentage sql.NullFloat64
+		var passed sql.NullBool
+		var tdCourseRunID int64
+		var tdScheduledAt time.Time
+		var tdRegDeadline sql.NullTime
+
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt,
+			&resID, &attended, &percentage, &passed,
+			&tdCourseRunID, &tdScheduledAt, &tdRegDeadline); err != nil {
 			return
 		}
-		// Only keep most recent per test
-		if _, exists := regMap[r.TestID]; !exists {
-			copy := r
-			regMap[r.TestID] = &copy
-			regIDs = append(regIDs, r.ID)
-			testDateIDs = append(testDateIDs, r.TestDateID)
+
+		var testResult *models.TestResult
+		if resID.Valid {
+			testResult = &models.TestResult{
+				ID:                 resID.Int64,
+				TestRegistrationID: r.ID,
+				Attended:           attended.Bool,
+			}
+			if percentage.Valid {
+				pct := percentage.Float64
+				testResult.Percentage = &pct
+			}
+			if passed.Valid {
+				testResult.Passed = &passed.Bool
+			}
+		}
+
+		var td models.TestDate
+		td.ID = r.TestDateID  // Use test_date_id as unique key
+		td.CourseRunID = tdCourseRunID
+		td.ScheduledAt = tdScheduledAt
+		if tdRegDeadline.Valid {
+			t := tdRegDeadline.Time
+			td.RegistrationDeadline = &t
+		}
+
+		// Decide whether this is a better result than what we have
+		info := regInfo{reg: r, res: testResult, td: td}
+		existing, exists := testInfos[r.TestID]
+		
+		if !exists {
+			testInfos[r.TestID] = info
+			regIDs = append(regIDs, info.reg.ID)
+			testDateIDs = append(testDateIDs, info.td.ID)
+		} else {
+			// Prefer registrations with passing results
+			existingHasPass := existing.res != nil && existing.res.Passed != nil && *existing.res.Passed
+			currentHasPass := testResult != nil && testResult.Passed != nil && *testResult.Passed
+			
+			if currentHasPass && !existingHasPass {
+				// Current has a passing result, replace
+				testInfos[r.TestID] = info
+				// Update regIDs and testDateMaps later
+			} else if existingHasPass && !currentHasPass {
+				// Keep existing (has pass)
+			} else if currentHasPass || existingHasPass {
+				// Both have pass or both don't - keep most recent
+				if r.RegisteredAt.After(existing.reg.RegisteredAt) {
+					testInfos[r.TestID] = info
+				}
+			} else {
+				// No passing result on either, keep most recent
+				if r.RegisteredAt.After(existing.reg.RegisteredAt) {
+					testInfos[r.TestID] = info
+				}
+			}
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return
 	}
 
-	// Load results for those registrations
-	for _, regID := range regIDs {
-		var res models.TestResult
-		scanErr := p.db.QueryRow(`
-			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
-			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
-			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
-			&res.Notes, &res.RecordedAt, &res.RecordedByID,
-		)
-		if scanErr == nil {
-			copy := res
-			resultMap[regID] = &copy
+	// Build final maps from testInfos
+	regIDs = regIDs[:0]
+	testDateIDs = testDateIDs[:0]
+	for testID, info := range testInfos {
+		copyReg := info.reg
+		copyTD := info.td
+		
+		copyRes := info.res
+		if copyRes == nil || copyRes.ID == 0 {
+			resultMap[copyReg.ID] = nil
+		} else {
+			cpy := *copyRes
+			resultMap[copyReg.ID] = &cpy
 		}
-	}
 
-	// Load test dates
-	for _, tdID := range testDateIDs {
-		var td models.TestDate
-		scanErr := p.db.QueryRow(`
-			SELECT id, course_run_id, scheduled_at, registration_deadline
-			FROM test_dates WHERE id = ?`, tdID).Scan(
-			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
-		)
-		if scanErr == nil {
-			copy := td
-			testDateMap[tdID] = &copy
-		}
+		regMap[testID] = &copyReg
+		testDateMap[copyTD.ID] = &copyTD
+		regIDs = append(regIDs, copyReg.ID)
+		testDateIDs = append(testDateIDs, copyTD.ID)
 	}
 
 	return

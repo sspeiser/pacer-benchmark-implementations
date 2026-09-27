@@ -48,8 +48,18 @@
             <td>{{.Username}}</td>
             <td>{{.Email}}</td>
             <td>
+                {{if .DestRuns}}
+                <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/move/" style="display:inline;margin-right:0.5rem;">
+                    <select name="destination_run_id" style="font-size:0.8rem;">
+                        {{range .DestRuns}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Move to run</button>
+                </form>
+                {{end}}
                 <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/{{.UserID}}/remove/" style="display:inline;">
-                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;">Remove from run</button>
+                    <button type="submit" class="btn-secondary" style="font-size:0.8rem;color:var(--danger);">Remove from run</button>
                 </form>
             </td>
         </tr>

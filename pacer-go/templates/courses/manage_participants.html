@@ -18,6 +18,7 @@
             <th>Pace</th>
             <th>Role</th>
             <th>Enrolled</th>
+            <th>Course runs</th>
             <th>Actions</th>
         </tr>
     </thead>
@@ -40,6 +41,7 @@
             {{if .CourseUser.IsParticipant}}<span class="status status-progress">Participant</span>{{end}}
         </td>
         <td>{{formatDate .CourseUser.GrantedAt}}</td>
+        <td>{{.RunsEnrolled}}</td>
         <td>
             <form method="post" action="/courses/{{$.Course.Slug}}/instructor/participants/{{.User.ID}}/remove/" style="display:inline;">
                 <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;"

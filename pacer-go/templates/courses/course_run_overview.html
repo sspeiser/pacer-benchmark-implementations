@@ -38,6 +38,7 @@
             <th>Next unit</th>
             <th>Next test</th>
             <th>Status</th>
+            <th>Course runs</th>
         </tr>
     </thead>
     <tbody>
@@ -51,6 +52,7 @@
         <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
         <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
+        <td>{{.RunsEnrolled}}</td>
     </tr>
     {{end}}
     </tbody>
