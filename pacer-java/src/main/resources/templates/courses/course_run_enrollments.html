@@ -65,6 +65,24 @@
                             <input type="hidden" name="enrollment_id" th:value="${e.id}"/>
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
                         </form>
+                        <!-- Move to another run -->
+                        <div th:with="enrolledRunIds=${userToEnrolledRunIds[e.user.id]}, targetRuns=${#lists.isEmpty(allRuns) ? {} : allRuns.stream().filter(r -> !enrolledRunIds.contains(r.id)).toList()}" 
+                             th:if="!${#lists.isEmpty(targetRuns)}">
+                            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/move/(slug=${course.slug},id=${run.id})}"
+                                  method="post" style="display:inline; margin-left: 0.5rem;">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <input type="hidden" name="enrollment_id" th:value="${e.id}"/>
+                                <select name="target_run_id" style="width:auto;">
+                                    <option value="">— Select run —</option>
+                                    <option th:each="tr : ${targetRuns}"
+                                              th:value="${tr.id}"
+                                              th:text="${tr.title}">
+                                        Target Run
+                                    </option>
+                                </select>
+                                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             </tbody>
