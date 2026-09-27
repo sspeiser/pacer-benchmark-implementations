@@ -1,0 +1,73 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ run_title }} Enrollments - {{ course_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ run_title }}</h1>
+</div>
+
+<nav class="breadcrumb-nav">
+    <a href="/courses/{{ slug }}/courseruns/{{ course_run.id }}/overview/">Overview</a> &gt;
+    <span>Enrollments</span>
+</nav>
+
+{% if unenrolled_users %}
+<div class="card">
+    <h2>Enroll New Participant</h2>
+    <form method="post" action="/courses/{{ slug }}/courseruns/{{ course_run.id }}/enrollments/">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-group">
+            <label for="course_user_id">Select participant:</label>
+            <select name="course_user_id" id="course_user_id" required>
+                <option value="">— Choose —</option>
+                {% for cu in unenrolled_users %}
+                <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+</div>
+{% else %}
+<div class="card info-card">
+    <p>All course participants are enrolled in this run.</p>
+</div>
+{% endif %}
+
+<div class="card mt-3">
+    <h2>Current Enrollments</h2>
+    
+    {% if enrollments %}
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Enrolled At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enr in enrollments %}
+            <tr>
+                <td>{{ enr.user.full_name }}</td>
+                <td>{{ enr.user.email }}</td>
+                <td>{{ enr.enrolled_at|format_datetime }}</td>
+                <td>
+                    <form method="post" action="/courses/{{ slug }}/courseruns/{{ course_run.id }}/enrollments/{{ enr.id }}/remove" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-danger">Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>No enrollments yet.</p>
+    {% endif %}
+</div>
+
+<a href="/courses/{{ slug }}/courseruns/{{ course_run.id }}/overview/" class="btn btn-back">&larr; Back to course run overview</a>
+{% endblock %}

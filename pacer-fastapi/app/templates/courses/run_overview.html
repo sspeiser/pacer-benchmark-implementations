@@ -1,0 +1,83 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ run_title }} - {{ course_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ run_title }}</h1>
+    <div class="header-actions">
+        <a href="/courses/{{ slug }}/courseruns/{{ course_run.id }}/schedule/" class="btn btn-link">Schedule</a>
+        <a href="/courses/{{ slug }}/courseruns/{{ course_run.id }}/test-dates/" class="btn btn-link">Test Dates</a>
+        <a href="/courses/{{ slug }}/courseruns/{{ course_run.id }}/enrollments/" class="btn btn-primary">Manage Enrollments</a>
+    </div>
+</div>
+
+<div class="summary-cards">
+    <div class="card summary-card">
+        <h3>Total Enrolled</h3>
+        <p class="stat-number">{{ enrollments_count }}</p>
+    </div>
+    <div class="card summary-card status-green-bg">
+        <h3>On track</h3>
+        <p class="stat-number">{{ on_track_count }}</p>
+    </div>
+    <div class="card summary-card status-yellow-bg">
+        <h3>Behind</h3>
+        <p class="stat-number">{{ behind_count }}</p>
+    </div>
+    <div class="card summary-card status-red-bg">
+        <h3>At risk</h3>
+        <p class="stat-number">{{ at_risk_count }}</p>
+    </div>
+</div>
+
+<div class="status-legend">
+    <span><span class="dot dot-green"></span> <strong>On track</strong>: &lt; 2 overdue units and &lt; 1 overdue test</span>
+    <span><span class="dot dot-yellow"></span> <strong>Behind</strong>: 2–3 overdue units or 1 overdue test</span>
+    <span><span class="dot dot-red"></span> <strong>At risk</strong>: 4+ overdue units or 2+ overdue tests</span>
+</div>
+
+{% if participants %}
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Units</th>
+            <th>Tests</th>
+            <th>Next Unit</th>
+            <th>Next Test</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in participants %}
+        <tr>
+            <td>{{ p.user.full_name }}</td>
+            <td>{{ p.user.email }}</td>
+            <td>{{ p.completed_units }}/{{ p.total_units }}</td>
+            <td>{{ p.passed_tests }} passed / {{ p.failed_tests }} failed (of {{ p.total_tests }})</td>
+            {% if p.next_unit %}
+            <td>{{ p.next_unit.unit.title|default("Unit " + p.next_unit.unit.running_number|string, True) }}</td>
+            {% else %}
+            <td><em>All completed</em></td>
+            {% endif %}
+            {% if p.next_test %}
+            <td>{{ p.next_test.test.title|default("", true) }}</td>
+            {% else %}
+            <td><em>No upcoming test</em></td>
+            {% endif %}
+            <td><span class="badge {{ p.status_class }}">{{ p.status_label }}</span></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="card">
+    <p>No participants enrolled in this run yet.</p>
+    <a href="/courses/{{ slug }}/courseruns/{{ course_run.id }}/enrollments/" class="btn btn-primary">Enroll Participants</a>
+</div>
+{% endif %}
+
+<a href="/courses/{{ slug }}/instructor/" class="btn btn-back">&larr; Back to course run overview</a>
+{% endblock %}
