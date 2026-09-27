@@ -1,0 +1,57 @@
+{{define "courses/instructor_run_units.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Units &amp; Tests – {{.Data.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>{{html.EscapeString (index .Data "Run").Title}}</h1>
+<p class="muted">Unit assignments and test dates for this run.</p>
+
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs" class="btn btn-sm">← Back to Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/overview" class="btn btn-sm">Run Overview</a>
+</div>
+
+{{$run := index .Data "Run"}}
+{{$units := index .Data "Units"}}
+{{$testDatesCount := index .Data "TestDatesCount"}}
+
+<div class="card mb">
+    <h3>Course Units</h3>
+    <p class="muted small">{{len $units}} units in this course</p>
+
+    {{if $units}}
+    <table style="width:100%;">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Title</th>
+                <th class="small muted">Due Date</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $unit := $units}}
+            <tr style="cursor:pointer;" onclick="window.location='/courses/{{$.Course.Slug}}/units/{{$unit.RunningNumber}}'">
+                <td>{{$unit.RunningNumber}}</td>
+                <td>{{html.EscapeString $unit.Title}}</td>
+                <td class="small">{{formatDatePtr $unit.DueDate}}</td>
+            </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No units defined yet.</p>
+    {{end}}
+</div>
+
+<div class="card mt mb">
+    <h3>Test Dates Summary</h3>
+    <p>This run has {{$testDatesCount}} test dates configured.</p>
+    <a href="/courses/{{.Course.Slug}}/instructor/testdates/{{$run.ID}}/manage?course_user_id=test_dates_manage" class="btn btn-sm">Manage Test Dates</a>
+</div>
+
+<!-- Navigation: Back and Next -->
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/participants" class="btn btn-sm">← Participants</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/schedule" class="btn btn-sm">Schedule →</a>
+</div>
+{{end}}

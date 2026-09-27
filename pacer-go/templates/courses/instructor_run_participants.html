@@ -1,0 +1,101 @@
+{{define "courses/instructor_run_participants.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Participants – {{.Data.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>{{html.EscapeString (index .Data "Run").Title}}</h1>
+<p class="muted">Manage participant roles, pace, and enrollment for this run.</p>
+
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs" class="btn btn-sm">← Back to Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/overview" class="btn btn-sm">Run Overview</a>
+</div>
+
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+{{$runs := index .Data "Runs"}}
+
+{{if $participants}}
+<div class="card mb">
+    <h3>Participants Table</h3>
+
+    <table style="width:100%;">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Pace</th>
+                <th class="small muted">Progress</th>
+                <th>Status</th>
+                <th class="actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $p := $participants}}
+            <tr>
+                <td>
+                    <strong>{{html.EscapeString $p.FirstName}} {{html.EscapeString $p.LastName}}</strong><br/>
+                    <span class="small muted">{{html.EscapeString $p.Username}}</span>
+                </td>
+                <td class="small">{{html.EscapeString $p.Email}}</td>
+                <td style="text-align:center;"><code>{{html.EscapeString $p.Pace}}</code></td>
+                <td style="text-align:center;">{{$p.UnitsDone}} / {{$p.TotalUnits}}</td>
+                <td id="participant-{{ $p.ID }}" class="status status-default">
+                    {{if $p.EnrolledCount}}>0}}Enrolled{{else}}Not Yet{{end}}
+                    {{if $p.IsInstructor}}<span style="color:var(--accent);">(Instructor)</span>{{end}}
+                </td>
+                <td class="actions" id="actions-{{ $p.ID }}">
+                    <!-- Enroll / Remove participant from this run -->
+                    <form method="POST" action="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/enrollments" class="inline-actions">
+                        <input type="hidden" name="user_id" value="{{$p.ID}}"/>
+
+                        {{if $p.EnrolledCount}}>0}}
+                            <button type="submit" name="action" value="remove" class="btn btn-sm btn-danger">Remove</button>
+                        {{else}}
+                            <div><input type="hidden" name="run_id" value="{{$run.ID}}"/>
+                              <button type="submit" name="action" value="add" class="btn btn-primary btn-sm">Enroll</button></div>
+                        {{end}}
+                    </form>
+
+                    <!-- Change pace for this participant -->
+                    <form method="POST" action="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/participants/change-pace" class="inline-actions ">
+                        <input type="hidden" name="course_user_id" value="{{$p.ID}}"/>
+                        <select name="paced" onchange="this.form.submit()">
+
+                            {{range $targetRun := $runs}}
+                                <option value="{{$targetRun.Title}}" {{if eq $p.Pace $targetRun.Title}}selected{{end}}>
+
+                                    {{$targetRun.Title}} ({$targetRunTitle})
+                                </option>
+                            {{end}}
+                        </select>
+                    </form>
+
+                    <!-- Remove participant from the course entirely -->
+                    <form method="POST" action="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/participants/remove" enctype="application/x-www-form-urlencoded">
+                        <input type="hidden" name="course_user_id" value="{{$p.ID}}"/>
+                        <!-- This removes the participant only; role badges handle protection -->
+                        <button type="submit" class="btn btn-sm btn-danger">Drop</button>
+                    </form>
+
+                    {{if $p.IsInstructor}}<span style="color:var(--accent);">(Instructor)</span>{{end}}
+                </td>
+            </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{else}}
+<div class="card mt mb">
+    <h3>No Participants Yet</h3>
+    <p class="muted">There are no participants to manage. Invite users through access requests.</p>
+    <a href="/courses/{{.Course.Slug}}/instructor/requests" class="btn btn-sm">View Access Requests</a>
+</div>
+{{end}}
+
+<!-- Navigation: Back and Next -->
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs" class="btn btn-sm">← Back to Runs List</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/units" class="btn btn-sm">Units &amp; Tests →</a>
+</div>
+{{end}}

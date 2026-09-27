@@ -83,6 +83,11 @@ func main() {
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs", handlers.InstructorRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/overview", handlers.InstructorRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/participants", handlers.InstructorRunParticipants(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/units", handlers.InstructorRunUnits(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/runs/{id}/enrollments", handlers.InstructorRunEnrollments(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
@@ -338,6 +343,26 @@ func parseTemplates() (*template.Template, error) {
 				m[key] = values[i+1]
 			}
 			return m
+		},
+		// stringToTime parses a "YYYY-MM-DD" or full datetime string into *time.Time.
+		// Used for CourseRun.StartDate / EndDate fields stored as SQL TEXT.
+		"stringToTime": func(s string) *time.Time {
+			if s == "" {
+				return nil
+			}
+			t, err := time.Parse("2006-01-02", s)
+			if err != nil {
+				// Try full datetime format (with timezone / trailing junk)
+				s = strings.TrimSpace(s)
+				for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05Z07:00"} {
+					t, err = time.Parse(layout, s)
+					if err == nil {
+						return &t
+					}
+				}
+				return nil
+			}
+			return &t
 		},
 	}
 

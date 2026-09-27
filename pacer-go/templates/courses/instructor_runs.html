@@ -1,0 +1,42 @@
+{{define "courses/instructor_runs.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Active Runs – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>Your Active Course Runs</h1>
+<p class="muted">Manage participants, enrollments, test dates and units per run.</p>
+
+<a href="/courses/{{.Course.Slug}}/instructor" class="btn btn-sm mb">← Back to Instructor Dashboard</a>
+<hr/>
+
+{{$runs := index .Data "Runs"}}
+{{if $runs}}
+<div class="grid grid-2 mb mt">
+{{range $run := $runs}}
+    <div class="card">
+        <h3>{{html.EscapeString $run.Title}}</h3>
+        <p>{{html.EscapeString $run.Semester}} · {{html.EscapeString $run.StudyProgram}} · {{html.EscapeString $run.CourseLevel}}</p>
+        <p>{{formatDate $run.StartDate}} – {{formatDate $run.EndDate}} ({{$run.Weeks}} weeks)</p>
+
+        <div class="mt">
+            <span class="status status-{{statusClass $run.Status}}" style="display:inline-block;">{{statusLabel $run.Status}}</span>
+        </div>
+
+        <p class="muted small mt">Enrollments: {{$run.EnrollmentsCount}} · Test dates: {{$run.TestDatesCount}}</p>
+
+        <div class="mt" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <a href="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/overview" class="btn btn-sm">Overview</a>
+            <a href="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/participants" class="btn btn-sm">Participants</a>
+            <a href="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/units" class="btn btn-sm">Units / Tests</a>
+        </div>
+    </div>
+{{end}}
+</div>
+{{else}}
+<div class="card mt">
+    <h3>No active runs assigned</h3>
+    <p class="muted">There are no active course runs assigned to you currently.</p>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Manage Course Runs</a>
+</div>
+{{end}}
+{{end}}

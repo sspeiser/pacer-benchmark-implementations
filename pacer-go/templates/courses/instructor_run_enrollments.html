@@ -1,0 +1,59 @@
+{{define "courses/instructor_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Data.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>{{html.EscapeString (index .Data "Run").Title}}</h1>
+<p class="muted">View and manage enrollments for this run.</p>
+
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs" class="btn btn-sm">← Back to Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/overview" class="btn btn-sm">Run Overview</a>
+</div>
+
+{{$run := index .Data "Run"}}
+{{$enrollments := index .Data "Enrollments"}}
+
+<div class="card mb">
+    <h3>Enrollments ({{len $enrollments}} total)</h3>
+
+    {{if $enrollments}}
+    <table style="width:100%;">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th class="small muted">Test Date ID</th>
+                <th class="small muted">Grade</th>
+                <th class="small muted">Resulted At</th>
+                <th>Pass</th>
+                <th class="actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $e := $enrollments}}
+            <tr>
+                <td><strong>{{html.EscapeString $e.FirstName}} {{html.EscapeString $e.LastName}}</strong></td>
+                <td class="small">{{if not (isNil $e.TestDateID)}}Test #{{$e.TestDateID}}{{else}}Not assigned{{end}}</td>
+                <td class="small muted">{{if not (isNil $e.ResultsGrade)}}{{formatPercent $e.ResultsGrade}}%{{else}}-{{end}}</td>
+                <td class="small">{{formatDateTimePtr $e.ResultedAt}}</td>
+                <td style="text-align:center;">
+                    {{if not (isNil $e.Pass)}}{{if $e.Pass}}<span class="status status-green">Pass</span>{{else}}<span class="status status-failed">Fail</span>{{end}}{{else}}-{{end}}</td>
+                <td class="actions">
+                    <a href="/courses/{{$.Course.Slug}}/instructor/runs/{{$run.ID}}/participants" class="btn btn-sm">Manage</a>
+                </td>
+            </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No enrollments for this run yet.</p>
+    <p><a href="/courses/{{.Course.Slug}}/instructor/participants">Invite participants</a></p>
+    {{end}}
+</div>
+
+<!-- Navigation: Back and Next -->
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/participants" class="btn btn-sm">← Participants</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/schedule" class="btn btn-sm">Schedule →</a>
+</div>
+{{end}}

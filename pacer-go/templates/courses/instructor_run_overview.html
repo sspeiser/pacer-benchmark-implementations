@@ -1,0 +1,71 @@
+{{define "courses/instructor_run_overview.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Run Overview – {{.Data.Run.Title}} – Pacer{{end}}
+
+{{define "content"}}
+<h1>{{html.EscapeString (index .Data "Run").Title}}</h1>
+<p class="muted">Participant progress overview for this run.</p>
+
+<div style="display:flex;gap:0.5rem;margin:1rem 0;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs" class="btn btn-sm">← Back to Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/participants" class="btn btn-sm">Manage Participants</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/overview?format=csv" title="Export participants as CSV">Export CSV</a>
+</div>
+
+{{$run := index .Data "Run"}}
+{{$participants := index .Data "Participants"}}
+
+<div class="card mb">
+    <h3>Run Details</h3>
+    <table style="width:100%;">
+        <tr><td class="muted">Semester:</td><td>{{html.EscapeString $run.Semester}}</td></tr>
+        <tr><td class="muted">Start Date:</td><td>{{formatDatePtr (stringToTime $run.StartDate)}}</td></tr>
+        <tr><td class="muted">End Date:</td><td>{{formatDatePtr (stringToTime $run.EndDate)}}</td></tr>
+        <tr><td class="muted">Total Participants:</td><td>{{len $participants}}</td></tr>
+    </table>
+</div>
+
+{{if $participants}}
+<div class="card mb">
+    <h3>Participants Progress</h3>
+
+    <table style="width:100%;">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Pace</th>
+                <th class="small muted">Progress</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $p := $participants}}
+            <tr>
+                <td style="white-space:nowrap;">{{html.EscapeString $p.FirstName}} {{html.EscapeString $p.LastName}}</td>
+                <td class="small">{{html.EscapeString $p.Email}}</td>
+                <td><code>{{html.EscapeString $p.Pace}}</code></td>
+                <td style="text-align:center;">{{$p.UnitsDone}} / {{$p.TotalUnits}}</td>
+                <td><span class="status status-{{statusClass $p.Status}}">{{statusLabel $p.Status}}</span></td>
+            </tr>
+        {{end}}
+        </tbody>
+    </table>
+
+    <div class="mt">
+        <a href="/courses/{{$.Course.Slug}}/instructor/runs/{{(index $.Data "Run").ID}}/overview?format=csv" title="Download CSV file of participants for this run">Export as CSV</a>
+    </div>
+</div>
+{{else}}
+<div class="card mt mb">
+    <h3>No Participants Yet</h3>
+    <p class="muted">There are no participants in this course. Add them through access requests or manage participants.</p>
+</div>
+{{end}}
+
+<h2 class="card-title" style="margin-top:1rem;">Tests &amp; Units</h2>
+<p>View unit assignments and test dates associated with this run on the Units page.</p>
+<div style="display:flex;gap:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/runs/{{(index .Data "Run").ID}}/units" class="btn btn-sm">View Units</a>
+</div>
+{{end}}
