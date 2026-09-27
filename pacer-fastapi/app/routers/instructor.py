@@ -679,10 +679,13 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.has_course_access:
+        raise HTTPException(status_code=403, detail="Access denied")
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -740,6 +743,7 @@ def course_run_enrollments_get(
         "enrollments": enrollments,
         "available_participants": available_participants,
         "move_candidates": move_candidates,
+        "can_manage_enrollments": ctx.is_instructor or current_user.is_staff,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -755,10 +759,18 @@ def course_run_enrollments_post(
     target_run_id: int = Form(None),
     course_run_enrollment_id: int = Form(None),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not ctx.is_instructor and not current_user.is_staff:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
+
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
