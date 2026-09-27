@@ -28,10 +28,16 @@ button:hover, .btn:hover { background: var(--bg); }
 .btn-primary, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; } .btn-primary:hover, button.primary:hover { background: #0052a3; }
 .status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: 500; background: var(--bg); color: var(--muted); }
 .status.status-completed, .status.status-passed, .status.status-green { background: #dcfce7; color: var(--success); }
+.status.status-active { background: #dbeafe; color: var(--accent); }
+.status.status-demo { background: #fef3c7; color: var(--warning); }
 .status.status-progress, .status.status-blue { background: #dbeafe; color: var(--accent); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+.needs-review { color: var(--warning); font-weight: 500; }
+.btn-small { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
+.max-w-40 { max-width: 400px; }
+.actions-cell { white-space: nowrap; }
 .alert { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; background: var(--bg); }
 .alert-success { background: #dcfce7; color: var(--success); } .alert-error { background: #fee2e2; color: var(--danger); }
 .alert-warning { background: #fef3c7; color: var(--warning); } .alert-info { background: #dbeafe; color: var(--accent); }
