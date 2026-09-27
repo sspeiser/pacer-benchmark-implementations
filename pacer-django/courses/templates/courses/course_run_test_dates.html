@@ -5,7 +5,7 @@
 {% block course_content %}
 
 <section>
-    <h2>Test dates: {{ course_run.title }}</h2>
+    <h2>Test dates &mdash; {{ course_run.title }}</h2>
 
     {% if messages %}
     <div class="messages">
@@ -15,6 +15,7 @@
     </div>
     {% endif %}
 
+    <p><a href="{% url 'courses:run_participant_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a></p>
     <div class="flex mb" style="gap: 0.5rem;">
         <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
     </div>
@@ -36,7 +37,7 @@
                     {% if test_date.registration_deadline %}
                         {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
                     {% else %}
-                        <span class="muted">—</span>
+                        <span class="muted">&mdash;</span>
                     {% endif %}
                 </td>
                 <td>{{ test_date.registrations.all|length }}</td>

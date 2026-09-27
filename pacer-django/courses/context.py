@@ -52,6 +52,7 @@ class CourseContext:
     user_id: int
     is_staff: bool
     is_superuser: bool
+    user: User | None = None  # reference for run-scoped queries
 
     # Course-specific (populated when course_slug is provided)
     course: Course | None = None
@@ -85,6 +86,23 @@ class CourseContext:
             return self.course_user.pace
         return None
 
+    # --- Active runs for instructor sidebar links ---
+    def active_runs_for_instructor(self):
+        """Return active CourseRun objects this instructor teaches, ordered by pk."""
+        from courses.models import CourseRun
+
+        if not self.course or not hasattr(self, 'user'):
+            return []
+
+        qs = CourseRun.objects.filter(
+            course=self.course,
+            status=CourseRun.Status.ACTIVE,
+        ).order_by("pk")
+        # If instructor assigned, show runs they teach; otherwise show all active
+        if self.user and not (self.is_staff or self.is_superuser):
+            qs = qs.filter(instructor_id=self.user.id)
+        return list(qs)
+
     @classmethod
     def from_request(
         cls, request: HttpRequest, course_slug: str | None = None
@@ -104,6 +122,7 @@ class CourseContext:
             user_id=user.id,
             is_staff=user.is_staff,
             is_superuser=user.is_superuser,
+            user=user,
         )
 
         if course_slug:
