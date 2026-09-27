@@ -19,4 +19,12 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
     long countByCourseRun(CourseRun courseRun);
 
     List<CourseRunEnrollment> findByCourseRun(CourseRun courseRun);
+
+    // Fetch enrollments with eagerly-loaded User for this run
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun ORDER BY e.sequence")
+    List<CourseRunEnrollment> findByCourseRunWithUser(@Param("courseRun") CourseRun courseRun);
+
+    // Maximum sequence number used in this run (0 if no enrollments)
+    @Query("SELECT COALESCE(MAX(e.sequence), 0) FROM CourseRunEnrollment e WHERE e.courseRun = :courseRun")
+    int findMaxSequenceByCourseRun(@Param("courseRun") CourseRun courseRun);
 }
