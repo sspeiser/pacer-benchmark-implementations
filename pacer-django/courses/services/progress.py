@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -177,18 +177,19 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
-    units_completed: int
-    units_due: int
-    tests_completed: int
-    tests_due: int
-    tests_failed: int
-    next_unit_number: int | None
-    next_unit_title: str | None
-    next_test_number: int | None
-    next_test_title: str | None
-    overdue_units: int
-    overdue_tests: int
-    status: ParticipantStatus
+    course_runs_count: int = 0
+    units_completed: int = 0
+    units_due: int = 0
+    tests_completed: int = 0
+    tests_due: int = 0
+    tests_failed: int = 0
+    next_unit_number: int | None = None
+    next_unit_title: str | None = None
+    next_test_number: int | None = None
+    next_test_title: str | None = None
+    overdue_units: int = 0
+    overdue_tests: int = 0
+    status: ParticipantStatus = ParticipantStatus.GREEN
 
     @property
     def units_percentage(self) -> int:
@@ -576,9 +577,9 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get all participants (excluding staff users - Requirement 6)
         participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
+            course=self.course, is_participant=True, user__is_staff=False
         ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
@@ -591,12 +592,23 @@ class ProgressCalculator:
             course_run__course=self.course, user_id__in=participant_ids
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (all runs)
         user_runs_map: dict[int, list[CourseRun]] = {}
         for enrollment in enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        # Count non-Demo run enrollments per user (Requirement 6)
+        non_demo_enrollments = CourseRunEnrollment.objects.filter(
+            course_run__course=self.course,
+            user_id__in=participant_ids,
+        ).exclude(
+            course_run__status=CourseRun.RunStatus.DEMO
+        ).values("user_id").annotate(count=Count("id"))
+        course_runs_count_map: dict[int, int] = {
+            item["user_id"]: item["count"] for item in non_demo_enrollments
+        }
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -611,9 +623,12 @@ class ProgressCalculator:
         }
 
         # Batch load all test registrations with results
+        # Exclude Demo-run registrations (Requirement 6)
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
+        ).exclude(
+            test_date__course_run__status=CourseRun.RunStatus.DEMO
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -725,6 +740,9 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Count of non-Demo runs this user is enrolled in
+            cr_count = course_runs_count_map.get(user.id, 0)
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -734,6 +752,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs_count=cr_count,
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,

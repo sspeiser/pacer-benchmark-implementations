@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
 
@@ -50,6 +51,21 @@
                 <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
                 <button type="submit" class="btn" style="color: var(--danger);">Remove from run</button>
             </form>
+            {% with move_candidates=enrollment_move_candidates|get_item:enrollment.id %}
+                {% if move_candidates %}
+                <form method="post" style="display: inline; margin-left: 0.5rem;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="move">
+                    <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
+                    <select name="target_run_id">
+                        {% for candidate_run in move_candidates %}
+                        <option value="{{ candidate_run.id }}">{{ candidate_run.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn">Move to another run</button>
+                </form>
+                {% endif %}
+            {% endwith %}
         </td>
     </tr>
     {% endfor %}
