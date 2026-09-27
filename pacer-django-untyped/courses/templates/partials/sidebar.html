@@ -15,10 +15,16 @@
         <h4>Instructor</h4>
         <a href="{% url 'courses:instructor_dashboard' course.slug %}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+
+        {% for run in ctx.active_runs %}
+        <a href="{% url 'courses:run_overview' course.slug run.id %}"
+           class="{% if active_tab == 'run_overview' and active_run_id == run.id|stringformat:'s' %}active{% endif %}">{{ run.title }}</a>
+        {% empty %}
+        <a href="{% url 'courses:instructor_dashboard' course.slug %}" style="color: var(--muted)">No Active Runs</a>
+        {% endfor %}
+
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
-           class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
+           class="{% if active_tab == 'manage_courseruns' or active_tab == 'manage_course_runs' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
            class="{% if active_tab == 'manage_access' %}active{% endif %}">Access requests</a>
         <a href="{% url 'courses:manage_participants' course.slug %}"

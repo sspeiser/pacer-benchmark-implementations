@@ -43,6 +43,12 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.edit_course_run, name='edit_course_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='course_run_test_dates'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
+    # Run-scoped pages
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/', instructor_views.run_overview, name='run_overview'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.run_enrollments, name='run_enrollments'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/enroll/', instructor_views.run_enroll_participant, name='run_enroll_participant'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/remove/', instructor_views.run_remove_participant, name='run_remove_participant'),
+
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),

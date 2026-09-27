@@ -1,0 +1,80 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / {{ run.title }}{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>{{ run.title }}</h1>
+    <div style="display: flex; gap: 0.5rem; align-items: center;">
+        {% if run.status == 'active' %}
+        <span class="status status-green">{{ run.get_status_display }}</span>
+        {% elif run.status == 'completed' %}
+        <span class="status status-grey">{{ run.get_status_display }}</span>
+        {% else %}
+        <span class="status status-yellow">{{ run.get_status_display }}</span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="flex flex-between mb-2">
+    <div>
+        {% if run.instructor %}
+        <p class="muted small">Instructor: <strong>{{ run.instructor.username }}</strong></p>
+        {% endif %}
+    </div>
+</div>
+
+<a href="{% url 'courses:run_enrollments' course.slug run.id %}" class="btn">Enrollments</a>
+<a href="{% url 'courses:course_run_schedule' course.slug run.id %}" class="btn">Schedule</a>
+<a href="{% url 'courses:course_run_test_dates' course.slug run.id %}" class="btn">Test dates</a>
+
+{% if rows %}
+<div style="overflow-x: auto;">
+<table id="run-overview-table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Pace</th>
+            <th>Units</th>
+            <th>Failed Tests</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+        <tr>
+            <td>
+                <strong>{{ row.display_name }}</strong>
+                <div class="muted small">{{ row.email }}</div>
+            </td>
+            <td>{{ row.pace|title }}</td>
+            <td>
+                {{ row.units_done }}/{{ row.total_units }}
+                <span class="muted small">({{ row.pct_units }}%)</span>
+            </td>
+            <td>
+                {% if row.failed_tests > 0 %}
+                <span class="status status-red">{{ row.failed_tests }}</span>
+                {% else %}
+                <span class="muted">0</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if row.pct_units >= 80 and row.failed_tests == 0 %}
+                <span class="status status-green">On track</span>
+                {% elif row.pct_units >= 50 or row.failed_tests <= 1 %}
+                <span class="status status-yellow">Behind</span>
+                {% else %}
+                <span class="status status-red">At risk</span>
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">No participants enrolled in this course run.</p>
+{% endif %}
+
+{% endblock %}
