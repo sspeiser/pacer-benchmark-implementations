@@ -31,7 +31,6 @@ urlpatterns = [
 
     # Instructor views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
-    path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),
     path('<slug:slug>/instructor/requests/', instructor_views.manage_access_requests, name='manage_access_requests'),
     path('<slug:slug>/instructor/requests/<int:request_id>/approve/', instructor_views.approve_access_request, name='approve_access_request'),
     path('<slug:slug>/instructor/requests/<int:request_id>/reject/', instructor_views.reject_access_request, name='reject_access_request'),
@@ -43,8 +42,12 @@ urlpatterns = [
     path('<slug:slug>/instructor/courseruns/', instructor_views.manage_course_runs, name='manage_course_runs'),
     path('<slug:slug>/instructor/courseruns/new/', instructor_views.create_course_run, name='create_course_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/edit/', instructor_views.edit_course_run, name='edit_course_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/', instructor_views.course_run_overview, name='course_run_overview'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/testdates/', instructor_views.course_run_test_dates, name='course_run_test_dates'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.manage_course_run_enrollments, name='manage_course_run_enrollments'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/enroll/', instructor_views.enroll_participant_in_run, name='enroll_in_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/remove/', instructor_views.remove_participant_from_run, name='remove_from_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/', instructor_views.create_test_dates, name='create_test_dates'),
     
     # Test date actions (export, record results)
