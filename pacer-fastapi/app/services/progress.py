@@ -21,6 +21,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -146,6 +147,7 @@ class RunParticipantRow:
     next_unit: str | None = None
     next_test: str | None = None
     status_label: str = "On track"  # On track, Behind, At risk
+    course_runs_count: int = 1
 
 
 class ProgressCalculator:
@@ -499,16 +501,37 @@ class ProgressCalculator:
         if not enrolled_user_ids:
             return []
 
-        # Get CourseUser records for these users on this course
+        # Get CourseUser records for these users on this course, excluding staff
+        # Requirement 6: Staff-role participants never appear on run overviews
         course_users = (
             self.db.query(CourseUser)
+            .join(CourseUser.user)
             .filter(
                 CourseUser.course_id == self.course.id,
                 CourseUser.user_id.in_(enrolled_user_ids),
                 CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712  -- Requirement 6
             )
             .all()
         )
+
+        # Pre-compute course runs count per user (Requirement 5)
+        if course_users:
+            cu_user_ids = {cu.user_id for cu in course_users}
+            runs_count_map = {}
+            for uid in cu_user_ids:
+                runs_count = (
+                    self.db.query(CourseRunEnrollment)
+                    .join(CourseRunEnrollment.course_run)
+                    .filter(
+                        CourseRunEnrollment.user_id == uid,
+                        CourseRun.course_id == self.course.id,
+                    )
+                    .count()
+                )
+                runs_count_map[uid] = runs_count
+        else:
+            runs_count_map = {}
 
         rows = []
         for cu in course_users:
@@ -575,6 +598,7 @@ class ProgressCalculator:
                     next_unit=next_unit,
                     next_test=next_test,
                     status_label=status_label,
+                    course_runs_count=runs_count_map.get(user.id, 1),
                 )
             )
 

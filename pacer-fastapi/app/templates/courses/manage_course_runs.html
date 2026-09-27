@@ -53,7 +53,7 @@
           <td>{% if run.instructor %}{{ run.instructor.username or run.instructor.full_name }}{% else %}Needs review{% endif %}</td>
           <td><span class="status status-{{ run.status }}">{{ run.status | capitalize }}</span></td>
           <td>{{ run.test_dates | length }}</td>
-          <td>{{ run.enrollments | length }}</td>
+          <td>{{ enrolled_count_map.get(run.id, 0) }}</td>
           <td>
             <div class="flex" style="gap:0.5rem">
               <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/" class="btn" style="font-size:0.8rem">View</a>
