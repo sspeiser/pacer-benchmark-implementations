@@ -402,7 +402,7 @@ def manage_course_runs(
     response: Response,
     status: str = "all",
     scope: str = "all",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -411,7 +411,8 @@ def manage_course_runs(
     query = db.query(CourseRun).filter(CourseRun.course_id == ctx.course.id)
     if status in RUN_STATUSES:
         query = query.filter(CourseRun.status == status)
-    if scope == "my":
+    # Only instructors/staff can filter by their runs
+    if scope == "my" and ctx.is_staff_or_course_instructor:
         query = query.filter(CourseRun.instructor_id == current_user.id)
 
     course_runs = _sort_course_runs(query.all())
@@ -436,6 +437,7 @@ def manage_course_runs(
             "status_filter": status if status in RUN_STATUSES else "all",
             "scope_filter": "my" if scope == "my" else "all",
             "enrolled_count_map": enrolled_count_map,
+            "can_edit": ctx.is_staff_or_course_instructor,
         }
     )
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
@@ -595,7 +597,7 @@ def course_run_schedule_detail(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -622,7 +624,7 @@ def course_run_overview(
     request: Request,
     response: Response,
     format: str = "html",
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -630,10 +632,12 @@ def course_run_overview(
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
 
-    calc = ProgressCalculator(db, ctx.course)
-    participants = calc.get_run_participant_overview(course_run_id)
+    # CSV export requires instructor access
+    can_edit = ctx.is_staff_or_course_instructor
 
-    if format == "csv":
+    if format == "csv" and can_edit:
+        calc = ProgressCalculator(db, ctx.course)
+        participants = calc.get_run_participant_overview(course_run_id)
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
@@ -664,9 +668,12 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    calc = ProgressCalculator(db, ctx.course)
+    participants = calc.get_run_participant_overview(course_run_id)
     base.update({
         "course_run": course_run,
         "participants": participants,
+        "can_edit": can_edit,
     })
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
@@ -679,7 +686,7 @@ def course_run_enrollments_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -687,6 +694,9 @@ def course_run_enrollments_get(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    # Allow viewing for any course participant; restrict mutating to instructors/staff
+    can_edit = ctx.is_staff_or_course_instructor
 
     # Enrolled participants in this run
     enrollments = (
@@ -738,8 +748,9 @@ def course_run_enrollments_get(
     base.update({
         "course_run": course_run,
         "enrollments": enrollments,
-        "available_participants": available_participants,
-        "move_candidates": move_candidates,
+        "available_participants": available_participants if can_edit else [],
+        "move_candidates": move_candidates if can_edit else {},
+        "can_edit": can_edit,
     })
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
 
@@ -755,12 +766,21 @@ def course_run_enrollments_post(
     target_run_id: int = Form(None),
     course_run_enrollment_id: int = Form(None),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf_token(request, csrf_token):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    # Only instructors (or staff) can change enrollments
+    if not ctx.is_staff_or_course_instructor:
+        redirect = RedirectResponse(
+            url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+            status_code=302,
+        )
+        add_flash(redirect, request, "Only instructors can change enrollments.", "error")
+        return redirect
 
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
@@ -861,7 +881,7 @@ def create_test_dates_get(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -879,7 +899,12 @@ def create_test_dates_get(
 
     tests = ctx.course.tests
 
-    base.update({"course_run": course_run, "existing_dates": existing_dates, "tests": tests})
+    base.update({
+        "course_run": course_run, 
+        "existing_dates": existing_dates, 
+        "tests": tests,
+        "can_edit": ctx.is_staff_or_course_instructor,
+    })
     return _templates().TemplateResponse(request, "courses/create_test_dates.html", base)
 
 

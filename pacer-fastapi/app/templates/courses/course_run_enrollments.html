@@ -7,13 +7,19 @@
 
 <p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">&larr; Back to course run</a></p>
 
+{% if not can_edit %}
+  <p class="alert alert-warning">Only instructors can change enrollments.</p>
+{% endif %}
+
 {% if enrollments %}
   <table>
     <thead>
       <tr>
         <th>Name</th>
         <th>Email</th>
-        <th>Actions</th>
+        {% if can_edit %}
+          <th>Actions</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
@@ -21,6 +27,7 @@
         <tr>
           <td>{{ enrollment.user.username or enrollment.user.full_name }}</td>
           <td>{{ enrollment.user.email }}</td>
+          {% if can_edit %}
           <td>
             <form method="post" style="display:inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -42,6 +49,7 @@
               </form>
             {% endif %}
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
@@ -50,21 +58,23 @@
   <p class="muted">No participants enrolled in this run yet.</p>
 {% endif %}
 
-{% if available_participants %}
-  <h2 class="mt">Enroll participant</h2>
-  <form method="post" style="max-width:500px">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="field">
-      <label for="course_user_id">Participant</label>
-      <select id="course_user_id" name="course_user_id" required>
-        {% for cu in available_participants %}
-          <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
-        {% endfor %}
-      </select>
-    </div>
-    <button type="submit" class="btn btn-primary">Enroll</button>
-  </form>
-{% else %}
-  <p class="mt muted">All course participants are already enrolled in this run.</p>
+{% if can_edit %}
+  {% if available_participants %}
+    <h2 class="mt">Enroll participant</h2>
+    <form method="post" style="max-width:500px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="course_user_id">Participant</label>
+        <select id="course_user_id" name="course_user_id" required>
+          {% for cu in available_participants %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Enroll</button>
+    </form>
+  {% else %}
+    <p class="mt muted">All course participants are already enrolled in this run.</p>
+  {% endif %}
 {% endif %}
 {% endblock %}
