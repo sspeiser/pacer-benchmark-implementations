@@ -1,0 +1,67 @@
+{% extends "courses/course_base.html" %}
+
+{% block head_title %}{{ course_run.title }} — {{ course.title }}{% endblock %}
+
+{% block content %}
+  <h1>{{ course_run.title }}</h1>
+
+  <div style="display:flex; gap:2rem; align-items:center; margin-bottom:1.5rem">
+    {% if run_instructor_name %}
+      <strong>Instructor:</strong> {{ run_instructor_name }}
+    {% else %}
+      <strong>Instructor:</strong> <span class="badge badge-yellow">Needs review</span>
+    {% endif %}
+  </div>
+
+  <div style="display:flex; gap:1rem; margin-bottom:2rem">
+    <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/schedule/">Schedule</a>
+    <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/">Test Dates</a>
+    <a class="btn" href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/">Enrollments</a>
+  </div>
+
+  {% if participants %}
+    <table>
+      <thead>
+        <tr>
+          <th>Name <br><small>Email</small></th>
+          <th>Units</th>
+          <th>Tests</th>
+          <th>Failed</th>
+          <th>Next Unit</th>
+          <th>Next Test</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pi in participants %}
+          <tr>
+            <td>
+              {{ pi.user.full_name }}<br>
+              <small class="muted">{{ pi.user.email }}</small>
+            </td>
+            <td>{{ pi.completed_units }}/{{ pi.total_units }}</td>
+            <td>{{ pi.passed_tests }}/{{ pi.total_tests }}</td>
+            <td>{{ pi.failed_tests }}</td>
+            <td>{% if pi.next_unit %}Unit {{ pi.next_unit }}{% else %}—{% endif %}</td>
+            <td>{% if pi.next_test %}Test {{ pi.next_test }}{% else %}—{% endif %}</td>
+            <td>
+              {%- if pi.status == "green" -%}
+                <span class="badge badge-green">On track</span>
+              {%- elif pi.status == "yellow" -%}
+                <span class="badge badge-yellow">Behind</span>
+              {%- else -%}
+                <span class="badge badge-red">At risk</span>
+              {%- endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div style="margin-top:1rem">
+      <a href="?format=csv" class="small muted">Export as CSV</a>
+    </div>
+  {% else %}
+    <p>No participants enrolled in this run yet.</p>
+  {% endif %}
+{% endblock %}

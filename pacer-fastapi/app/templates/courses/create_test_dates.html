@@ -1,10 +1,17 @@
 {% extends "courses/course_base.html" %}
 
-{% block title %}Test dates – {{ course.title }} – Pacer{% endblock %}
+{% block title %}Test Dates – {{ course_run.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Test dates</h1>
-<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+<h1>{{ course_run.title }}</h1>
+
+<p><a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/">← Back to course run</a></p>
+
+{% if course_run.instructor %}
+  <p><strong>Instructor:</strong> {{ course_run.instructor.full_name }}</p>
+{% else %}
+  <p><strong>Instructor:</strong> <span class="badge badge-yellow">Needs review</span></p>
+{% endif %}
 
 {% if existing_dates %}
   <h2>Existing test dates</h2>
@@ -84,5 +91,4 @@
   </form>
 </div>
 
-<p class="mt"><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endblock %}
