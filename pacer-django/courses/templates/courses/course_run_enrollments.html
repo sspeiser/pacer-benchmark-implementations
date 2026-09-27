@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}">{{ course_run.title }}</a> overview / Enrollments{% endblock %}
 
@@ -48,6 +49,31 @@
             {% endfor %}
         </tbody>
     </table>
+
+    <!-- Move participants -->
+    <h3 style="margin-top: 2rem;">Move participant to another run</h3>
+    {% for enrollment in enrolled_users %}
+    {% with target_runs=enrollment_target_runs|get_item:enrollment.id %}
+    {% if target_runs %}
+    <form method="post" class="mb">
+        {% csrf_token %}
+        <input type="hidden" name="enrollment_id" value="{{ enrollment.id }}">
+        <input type="hidden" name="action" value="move">
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <span>{{ enrollment.user.username }}</span>
+            <select name="target_run_id" required style="padding: 0.4rem; border: 1px solid #ddd; border-radius: 4px;">
+                <option value="">Move {{ enrollment.user.username }} to...</option>
+                {% for run in target_runs %}
+                <option value="{{ run.id }}">{{ run.title }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-secondary">Move to another run</button>
+        </div>
+    </form>
+    {% endif %}
+    {% endwith %}
+    {% endfor %}
+
     {% else %}
     <p class="muted mb">No participants are currently enrolled in this run.</p>
     {% endif %}

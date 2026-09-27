@@ -189,6 +189,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    runs_count: int = 0
 
     @property
     def units_percentage(self) -> int:
@@ -775,9 +776,9 @@ class ProgressCalculator:
 
         course_run = CourseRun.objects.get(id=course_run_id, course=self.course)
 
-        # Get only participants enrolled in this specific run
+        # Get only participants enrolled in this specific run (exclude staff users)
         enrollments = CourseRunEnrollment.objects.filter(
-            course_run=course_run
+            course_run=course_run, user__is_staff=False
         ).select_related("user").order_by(
             "user__last_name", "user__first_name", "user__username"
         )
@@ -787,17 +788,25 @@ class ProgressCalculator:
 
         participant_ids = [e.user_id for e in enrollments]
 
-        # Get all user runs (for schedule calculation)
+        # Get all user runs for the course (for schedule calculation)
         all_enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
+            course_run__course=self.course, user_id__in=participant_ids,
+            user__is_staff=False  # Exclude staff enrollments
         ).select_related("course_run").order_by("user_id", "sequence")
 
-        # Group runs by user
+        # Group runs by user (exclude Demo runs for schedule calculation)
         user_runs_map: dict[int, list[CourseRun]] = {}
+        user_runs_count: dict[int, int] = {}  # Count of non-Demo runs per participant
         for enrollment in all_enrollments:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
+                user_runs_count[enrollment.user_id] = 0
+            
+            run = enrollment.course_run
+            # Exclude Demo runs from schedule calculation
+            if run.status != CourseRun.Status.DEMO:
+                user_runs_map[enrollment.user_id].append(run)
+                user_runs_count[enrollment.user_id] += 1
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -954,6 +963,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    runs_count=user_runs_count.get(user.id, 0),
                 )
             )
 

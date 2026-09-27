@@ -1180,6 +1180,31 @@ def course_run_enrollments(
                     f"Removed {username} from {course_run.title}.",
                 )
 
+        elif action == "move":
+            # Move a participant to another run
+            enrollment_id = request.POST.get("enrollment_id")
+            target_run_id = request.POST.get("target_run_id")
+            if enrollment_id and target_run_id:
+                enrollment = get_object_or_404(
+                    CourseRunEnrollment, id=enrollment_id, course_run=course_run
+                )
+                target_run = get_object_or_404(
+                    CourseRun, id=target_run_id, course=course
+                )
+                username = enrollment.user.username
+                # Delete the old enrollment and create a new one
+                sequence = enrollment.sequence
+                enrollment.delete()
+                CourseRunEnrollment.objects.create(
+                    user=enrollment.user,
+                    course_run=target_run,
+                    sequence=sequence,
+                )
+                messages.success(
+                    request,
+                    f"Moved {username} to {target_run.title}.",
+                )
+
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -1200,6 +1225,32 @@ def course_run_enrollments(
         .order_by("user__username")
     )
 
+    # Build a lookup of already-enrolled run IDs for each user
+    # (across ALL course runs, not just this one)
+    all_enrollments = CourseRunEnrollment.objects.filter(
+        user_id__in=enrolled_user_ids
+    ).values_list("user_id", "course_run_id")
+    user_enrolled_runs: dict[int, set[int]] = {}
+    for uid, run_id in all_enrollments:
+        if uid not in user_enrolled_runs:
+            user_enrolled_runs[uid] = set()
+        user_enrolled_runs[uid].add(run_id)
+
+    # Get all course runs
+    all_course_runs = CourseRun.objects.filter(course=course).order_by("start_date")
+
+    # Build per-enrollment available target runs (excluding current run and already-held runs)
+    enrollment_target_runs: dict[int, list[CourseRun]] = {}
+    for enrollment in enrolled_users:
+        uid = enrollment.user_id
+        held_run_ids = user_enrolled_runs.get(uid, set())
+        # Excludes the current run AND all runs this user is already enrolled in
+        available_targets = [
+            r for r in all_course_runs
+            if r.id not in held_run_ids and r.id != course_run.id
+        ]
+        enrollment_target_runs[enrollment.id] = available_targets
+
     return render(
         request,
         "courses/course_run_enrollments.html",
@@ -1210,5 +1261,6 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrolled_users": enrolled_users,
             "available_participants": available_participants,
+            "enrollment_target_runs": enrollment_target_runs,
         },
     )

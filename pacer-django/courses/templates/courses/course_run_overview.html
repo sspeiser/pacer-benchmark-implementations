@@ -69,6 +69,7 @@
         <thead>
             <tr>
                 <th>Participant</th>
+                <th>Course runs</th>
                 <th>Units completed</th>
                 <th>Tests completed</th>
                 <th>Failed tests</th>
@@ -83,6 +84,7 @@
                 <td>
                     {{ p.username }} ({{ p.email }})
                 </td>
+                <td>{{ p.runs_count }}</td>
                 <td>
                     {% if p.units_due > 0 %}
                         {{ p.units_completed }} / {{ p.units_due }} ({{ p.units_percentage }}%)
