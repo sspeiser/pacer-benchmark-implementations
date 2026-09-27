@@ -994,3 +994,231 @@ class ScheduleGridTest(TestCase):
 
         # Check Normal 2 has units 13-24
         self.assertEqual(sorted(normal_2_unit_numbers), list(range(13, 25)))
+
+
+class RunEnrollmentViewTest(TestCase):
+    """Test per-run enrollment management views."""
+
+    def setUp(self):
+        """Set up test data for run enrollment views."""
+        # Create instructor user
+        self.instructor = User.objects.create_user(
+            username="instructor",
+            password="testpass123",
+            email="instructor@example.com",
+        )
+
+        # Create participant users
+        self.participant1 = User.objects.create_user(
+            username="student1",
+            password="testpass123",
+            email="student1@example.com",
+            first_name="Alice",
+            last_name="Smith",
+        )
+
+        self.participant2 = User.objects.create_user(
+            username="student2",
+            password="testpass123",
+            email="student2@example.com",
+            first_name="Bob",
+            last_name="Jones",
+        )
+
+        # Create course
+        self.course = Course.objects.create(
+            title="Test Course",
+            slug="test-course",
+            sprint_course_runs=1,
+            normal_course_runs=2,
+            marathon_course_runs=3,
+        )
+
+        # Make instructor a course instructor
+        CourseUser.objects.create(
+            user=self.instructor, course=self.course, is_instructor=True
+        )
+
+        # Create participant course users
+        CourseUser.objects.create(
+            user=self.participant1, course=self.course,
+            is_participant=True, pace="normal",
+        )
+        CourseUser.objects.create(
+            user=self.participant2, course=self.course,
+            is_participant=True, pace="sprint",
+        )
+
+        # Create active course run
+        self.course_run = CourseRun.objects.create(
+            course=self.course,
+            title="Fall 2025 Run A",
+            start_date=date(2025, 9, 1),
+            end_date=date(2025, 12, 14),
+            weeks=14,
+            status="active",
+            study_program="cs",
+        )
+
+        # Grant privacy consents (required by middleware)
+        from legal.models import PrivacyConsent
+        from django.conf import settings
+
+        PrivacyConsent.objects.create(
+            user=self.instructor,
+            policy_version=settings.PRIVACY_POLICY_VERSION,
+        )
+        PrivacyConsent.objects.create(
+            user=self.participant1,
+            policy_version=settings.PRIVACY_POLICY_VERSION,
+        )
+        PrivacyConsent.objects.create(
+            user=self.participant2,
+            policy_version=settings.PRIVACY_POLICY_VERSION,
+        )
+
+    def test_run_overview_get(self):
+        """Test run overview page loads for instructor."""
+        self.client.login(username="instructor", password="testpass123")
+
+        response = self.client.get(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/overview/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "courses/course_run_participant_overview.html")
+
+    def test_run_overview_scoped_to_run(self):
+        """Test run overview only shows participants enrolled in specific run."""
+        from courses.models import CourseRunEnrollment
+
+        # Enroll only participant1 in this run
+        CourseRunEnrollment.objects.create(
+            user=self.participant1, course_run=self.course_run, sequence=1
+        )
+
+        self.client.login(username="instructor", password="testpass123")
+        response = self.client.get(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/overview/"
+        )
+
+        # Should show stats with 1 participant
+        self.assertEqual(response.context["stats"]["total"], 1)
+
+    def test_run_overview_empty_no_participants(self):
+        """Test run overview shows empty state when no participants."""
+        self.client.login(username="instructor", password="testpass123")
+        response = self.client.get(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/overview/"
+        )
+
+        self.assertEqual(response.context["stats"]["total"], 0)
+
+    def test_run_overview_csv_export(self):
+        """Test CSV export of run overview."""
+        from courses.models import CourseRunEnrollment
+
+        # Enroll both participants
+        CourseRunEnrollment.objects.create(
+            user=self.participant1, course_run=self.course_run, sequence=1
+        )
+        CourseRunEnrollment.objects.create(
+            user=self.participant2, course_run=self.course_run, sequence=1
+        )
+
+        self.client.login(username="instructor", password="testpass123")
+        response = self.client.get(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/overview/?format=csv"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv")
+        self.assertIn("alice", response.content.decode().lower())
+
+    def test_manage_run_enrollments_get(self):
+        """Test run enrollments page loads for instructor."""
+        self.client.login(username="instructor", password="testpass123")
+
+        response = self.client.get(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/enrollments/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "courses/manage_run_enrollments.html")
+
+    def test_add_run_enrollment(self):
+        """Test adding a participant to a run."""
+        from courses.models import CourseRunEnrollment
+
+        self.client.login(username="instructor", password="testpass123")
+
+        cu = CourseUser.objects.get(user=self.participant1, course=self.course)
+        response = self.client.post(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/enrollments/add/",
+            {"course_user_id": cu.id},
+        )
+
+        # Should redirect back to enrollments page
+        self.assertEqual(response.status_code, 302)
+
+        # Verify enrollment was created
+        self.assertTrue(
+            CourseRunEnrollment.objects.filter(
+                user=self.participant1, course_run=self.course_run
+            ).exists()
+        )
+
+    def test_add_run_enrollment_duplicate(self):
+        """Test adding an already-enrolled participant."""
+        from courses.models import CourseRunEnrollment
+
+        # Pre-enroll participant
+        CourseRunEnrollment.objects.create(
+            user=self.participant1, course_run=self.course_run, sequence=1
+        )
+
+        self.client.login(username="instructor", password="testpass123")
+        cu = CourseUser.objects.get(user=self.participant1, course=self.course)
+        response = self.client.post(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/enrollments/add/",
+            {"course_user_id": cu.id},
+        )
+
+        # Should redirect and show info message (not error)
+        self.assertEqual(response.status_code, 302)
+
+    def test_remove_run_enrollment(self):
+        """Test removing a participant from a run."""
+        from courses.models import CourseRunEnrollment
+
+        # Create enrollment
+        enrollment = CourseRunEnrollment.objects.create(
+            user=self.participant1, course_run=self.course_run, sequence=1
+        )
+
+        self.client.login(username="instructor", password="testpass123")
+        response = self.client.post(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/enrollments/{enrollment.id}/remove/"
+        )
+
+        # Should redirect
+        self.assertEqual(response.status_code, 302)
+
+        # Verify enrollment was removed
+        self.assertFalse(
+            CourseRunEnrollment.objects.filter(id=enrollment.id).exists()
+        )
+
+    def test_sidebar_shows_active_runs(self):
+        """Test that sidebar includes active run links for instructors."""
+        self.client.login(username="instructor", password="testpass123")
+
+        response = self.client.get(
+            f"/courses/{self.course.slug}/instructor/courseruns/{self.course_run.id}/overview/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        # Run overview page should have course_runs for sidebar navigation
+        self.assertIn("course_runs", response.context)
+        self.assertEqual(len(response.context["course_runs"]), 1)
+        self.assertContains(response, self.course_run.title)

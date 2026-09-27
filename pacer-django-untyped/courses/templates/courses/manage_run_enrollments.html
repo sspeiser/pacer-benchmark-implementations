@@ -1,0 +1,68 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / {{ course_run.title }} / Enrollments{% endblock %}
+
+{% block course_content %}
+<p><a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a></p>
+
+<h1>{{ course_run.title }}</h1>
+
+<div class="card mb-2">
+    <h2 class="small muted" style="margin: 0 0 1rem 0;">Enroll participant in this run</h2>
+    <form method="post" action="{% url 'courses:add_run_enrollment' course.slug course_run.id %}" class="flex" style="gap: 0.5rem; align-items: flex-end;">
+        {% csrf_token %}
+        <div>
+            <label for="course_user_id" class="small muted" style="display: block; margin-bottom: 0.25rem;">Select participant</label>
+            <select id="course_user_id" name="course_user_id" style="min-width: 20rem;">
+                <option value="">Choose a participant...</option>
+                {% for cu in available_users %}
+                <option value="{{ cu.id }}">{{ cu.user.get_full_name|default:cu.user.username }} ({{ cu.user.email }})</option>
+                {% empty %}
+                <option value="" disabled>No available participants</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn">Enroll in run</button>
+    </form>
+</div>
+
+{% if enrollments %}
+<table id="enrollments-table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Sequence</th>
+            <th>Enrolled At</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for enrollment in enrollments %}
+        <tr>
+            <td>{{ enrollment.user.get_full_name|default:enrollment.user.username }}</td>
+            <td class="muted">{{ enrollment.user.email }}</td>
+            <td>{{ enrollment.sequence }}</td>
+            <td>{{ enrollment.enrolled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                <form method="post" action="{% url 'courses:remove_run_enrollment' course.slug course_run.id enrollment.id %}" onsubmit="return confirm('Remove {{ enrollment.user.get_full_name|default:enrollment.user.username }} from this run?');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this course run yet.</p>
+{% endif %}
+
+<p class="mt">
+    <a href="{% url 'courses:run_overview' course.slug course_run.id %}" class="btn-secondary">View Overview</a>
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary" style="margin-left: 0.5rem;">View Schedule</a>
+    {% if course_run.test_dates.exists %}
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-secondary" style="margin-left: 0.5rem;">View Test Dates</a>
+    {% endif %}
+</p>
+{% endblock %}
