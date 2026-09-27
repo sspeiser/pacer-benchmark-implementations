@@ -49,6 +49,9 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		db.QueryRow(`SELECT COUNT(*) FROM course_access_requests WHERE course_id = ?`, course.ID).Scan(&requestCount)
 		db.QueryRow(`SELECT COUNT(*) FROM course_runs WHERE course_id = ?`, course.ID).Scan(&runCount)
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/instructor_dashboard.html", PageData{
 			User:       user,
 			Course:     course,
@@ -59,6 +62,8 @@ func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"ParticipantCount": participantCount,
 				"RequestCount":     requestCount,
 				"RunCount":         runCount,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -146,6 +151,9 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/participant_overview.html", PageData{
 			User:       user,
 			Course:     course,
@@ -154,6 +162,8 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Participants": participants,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -197,6 +207,9 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			requests = append(requests, req)
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/manage_access_requests.html", PageData{
 			User:       user,
 			Course:     course,
@@ -205,6 +218,8 @@ func ManageAccessRequests(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Requests": requests,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -322,6 +337,9 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			participants = append(participants, item)
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/manage_participants.html", PageData{
 			User:       user,
 			Course:     course,
@@ -330,6 +348,8 @@ func ManageParticipants(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			ActiveTab:  "instructor",
 			Data: map[string]any{
 				"Participants": participants,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -480,6 +500,9 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			runs = append(runs, rr)
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/manage_course_runs.html", PageData{
 			User:       user,
 			Course:     course,
@@ -490,6 +513,8 @@ func ManageCourseRuns(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"CourseRuns":   runs,
 				"StatusFilter": statusFilter,
 				"Scope":        scope,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -531,6 +556,10 @@ func instructorCandidates(db *sql.DB, courseID int64, includeID *int64) []models
 // renderCourseRunForm renders the create/edit form.
 func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmpl TemplateRenderer,
 	course *models.Course, cu *models.CourseUser, run models.CourseRun, heading, action string) {
+	// Active runs for sidebar
+	user := MustGetUser(r)
+	activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 	tmpl.Render(w, "courses/course_run_form.html", PageData{
 		User:       MustGetUser(r),
 		Course:     course,
@@ -544,6 +573,8 @@ func renderCourseRunForm(w http.ResponseWriter, r *http.Request, db *sql.DB, tmp
 			"Instructors":   instructorCandidates(db, course.ID, run.InstructorID),
 			"StudyPrograms": []string{"BIF", "BWI"},
 			"CourseLevels":  []string{"PRO-1", "PRO-2"},
+			"ActiveRuns":     activeRuns,
+
 		},
 	})
 }
@@ -782,6 +813,9 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tdRows.Close()
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/testdates.html", PageData{
 			User:       user,
 			Course:     course,
@@ -791,6 +825,8 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":       run,
 				"TestDates": testDates,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -842,6 +878,9 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/course_run_schedule.html", PageData{
 			User:       user,
 			Course:     course,
@@ -851,6 +890,8 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":   run,
 				"Weeks": weeks,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -890,6 +931,9 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tdRows.Close()
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/create_test_dates.html", PageData{
 			User:       user,
 			Course:     course,
@@ -899,6 +943,8 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"Run":           run,
 				"ExistingDates": existing,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}
@@ -1184,6 +1230,9 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			registrations = append(registrations, row)
 		}
 
+		// Active runs for sidebar
+		activeRuns := instructorAssignedActiveRuns(db, course.ID, user.ID)
+
 		tmpl.Render(w, "courses/record_test_results.html", PageData{
 			User:       user,
 			Course:     course,
@@ -1193,6 +1242,8 @@ func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Data: map[string]any{
 				"TestDate":      td,
 				"Registrations": registrations,
+				"ActiveRuns":     activeRuns,
+
 			},
 		})
 	}

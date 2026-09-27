@@ -83,6 +83,10 @@ func main() {
 	// Instructor routes
 	mux.HandleFunc("GET /courses/{slug}/instructor", handlers.InstructorDashboard(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/overview", handlers.InstructorOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/overview/", handlers.CourseRunOverview(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.CourseRunEnrollments(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/", handlers.EnrollInCourseRun(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/enrollments/{enrollmentID}/remove/", handlers.RemoveFromCourseRun(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/requests", handlers.ManageAccessRequests(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/approve", handlers.ApproveAccessRequest(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/requests/{id}/reject", handlers.RejectAccessRequest(database))
@@ -279,8 +283,8 @@ func parseTemplates() (*template.Template, error) {
 				"REGISTERED_NOT_GRADED": "Registered",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On Track",
-				"YELLOW":                "At Risk",
-				"RED":                   "Behind",
+				"YELLOW":                "Behind",
+				"RED":                   "At risk",
 			}
 			if l, ok := labels[status]; ok {
 				return l
