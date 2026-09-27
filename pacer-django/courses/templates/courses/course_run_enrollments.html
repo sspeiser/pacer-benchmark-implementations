@@ -15,6 +15,11 @@
     {% endfor %}
 {% endif %}
 
+{% if not ctx.is_instructor %}
+<div class="alert" style="margin-bottom: 1rem;">Only instructors can change enrollments.</div>
+{% endif %}
+
+{% if ctx.is_instructor %}
 <div class="mb">
     <form method="post" class="flex" style="gap: 0.5rem;">
         {% csrf_token %}
@@ -29,6 +34,7 @@
         <button type="submit" class="btn-primary">Enroll</button>
     </form>
 </div>
+{% endif %}
 
 {% if enrollments %}
 <table>
@@ -36,7 +42,9 @@
         <tr>
             <th>Participant</th>
             <th>Email</th>
+            {% if ctx.is_instructor %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -44,6 +52,7 @@
     <tr>
         <td>{{ enrollment.user.username }}</td>
         <td>{{ enrollment.user.email }}</td>
+        {% if ctx.is_instructor %}
         <td>
             <form method="post" style="display: inline;">
                 {% csrf_token %}
@@ -67,6 +76,7 @@
                 {% endif %}
             {% endwith %}
         </td>
+        {% endif %}
     </tr>
     {% endfor %}
     </tbody>
