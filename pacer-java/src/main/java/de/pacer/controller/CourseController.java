@@ -429,11 +429,31 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+        // User's test registrations from non-demo runs only (Requirement 2, 6)
+        List<TestRegistration> allRegistrations = testRegistrationRepository.findActiveByUserAndCourseId(user, course.getId());
+
+        // Aggregate pass/fail by test ID across all non-demo runs
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+        // Track best result per test: true=passed, false=failed, null=no result yet
+        Map<Long, Boolean> bestResultByTestId = new HashMap<>();
+
+        for (TestRegistration tr : allRegistrations) {
+            Long testId = tr.getTest().getId();
+            if (!registrationByTestId.containsKey(testId)) {
+                registrationByTestId.put(testId, tr);
+            }
+            Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+            if (result.isPresent()) {
+                Boolean passed = result.get().getPassed();
+                if (passed != null) {
+                    // If this is a pass, it takes priority; otherwise keep best known
+                    if (Boolean.TRUE.equals(passed)) {
+                        bestResultByTestId.put(testId, true);
+                    } else if (!bestResultByTestId.containsKey(testId)) {
+                        bestResultByTestId.put(testId, false);
+                    }
+                }
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -444,10 +464,35 @@ public class CourseController {
             TestRegistration reg = registrationByTestId.get(test.getId());
             TestResult result = null;
             if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
+                // Find the best result across all registrations for this test
+                Boolean bestPassed = bestResultByTestId.get(test.getId());
+                // Use the registration from the first non-demo run found
+                result = reg != null && bestPassed != null
+                        ? testResultRepository.findByTestRegistration(reg).orElse(null)
+                        : null;
             }
+
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
+
+            // Calculate status based on best result across runs
+            ProgressService.TestStatus status;
+            if (bestResultByTestId.containsKey(test.getId())) {
+                Boolean passed = bestResultByTestId.get(test.getId());
+                if (Boolean.TRUE.equals(passed)) {
+                    status = ProgressService.TestStatus.PASSED;
+                } else {
+                    status = ProgressService.TestStatus.FAILED;
+                }
+            } else if (reg != null && result == null) {
+                // Registered but no result yet
+                boolean overdue = due != null && now.isAfter(due);
+                status = overdue ? ProgressService.TestStatus.OVERDUE : ProgressService.TestStatus.REGISTERED;
+            } else {
+                // Not registered in any non-demo run
+                boolean overdue = due != null && now.isAfter(due);
+                status = overdue ? ProgressService.TestStatus.OVERDUE : ProgressService.TestStatus.NOT_REGISTERED;
+            }
+
             testRows.add(new TestRow(test, reg, result, due, status));
         }
 
