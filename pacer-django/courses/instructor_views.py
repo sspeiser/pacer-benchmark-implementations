@@ -1289,6 +1289,23 @@ def record_test_results(
         and reg.result.passed is not None
     ]
 
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__username")
+    )
+
+    # Per-registration default for the "change test" select: the
+    # participant's next not-yet-passed test, falling back to the test
+    # the registration is already for.
+    calc = ProgressCalculator(course)
+    next_test_defaults: dict[int, int] = {}
+    for reg in registrations:
+        next_test = calc.get_next_not_passed_test(reg.user) or reg.test
+        next_test_defaults[reg.id] = next_test.id
+
     if request.method == "POST":
         rejected: list[str] = []
         for reg in registrations:
@@ -1358,5 +1375,137 @@ def record_test_results(
             "test_date": test_date,
             "registrations": registrations,
             "results_needing_review": results_needing_review,
+            "tests": tests,
+            "participants": participants,
+            "next_test_defaults": next_test_defaults,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def add_test_participant(
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Register a walk-in: add a participant who showed up for a test on
+    this date but was never registered.
+
+    This is an instructor correction, so the registration deadline does
+    not apply - it works on exam day and afterwards. The registration
+    gets no result: attendance, score and pass/fail stay unrecorded
+    until the instructor grades it like any other registration.
+
+    Without a chosen test, the participant's next not-yet-passed test
+    is used; if they have passed every test, a test must be chosen.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    if request.method != "POST":
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    course_user = get_object_or_404(
+        CourseUser,
+        course=course,
+        is_participant=True,
+        user_id=request.POST.get("user_id"),
+    )
+    user = course_user.user
+
+    test_id = request.POST.get("test_id")
+    if test_id:
+        test: Test | None = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        test = ProgressCalculator(course).get_next_not_passed_test(user)
+
+    if test is None:
+        messages.error(
+            request,
+            f"{user.username} has passed every test - choose a test to register them for.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if TestRegistration.objects.filter(user=user, test=test, test_date=test_date).exists():
+        messages.error(
+            request,
+            f"{user.username} is already registered for {test.title} on this test date.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    TestRegistration.objects.create(user=user, test=test, test_date=test_date)
+    messages.success(request, f"Registered {user.username} for {test.title}.")
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def change_registration_test(
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    registration_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Change which test a registration on this date is for.
+
+    The registration stays on this test date; only the test changes.
+    Attendance, score, pass/fail and notes recorded on it are left
+    intact - this correction never touches a result.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+    registration = get_object_or_404(
+        TestRegistration, id=registration_id, test_date=test_date
+    )
+
+    if request.method != "POST":
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    user = registration.user
+
+    test_id = request.POST.get("test_id")
+    if test_id:
+        test: Test | None = get_object_or_404(Test, id=test_id, course=course)
+    else:
+        test = ProgressCalculator(course).get_next_not_passed_test(user)
+
+    if test is None:
+        messages.error(
+            request,
+            f"{user.username} has passed every test - choose a test for this registration.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if test.id == registration.test_id:
+        messages.info(
+            request,
+            f"{user.username} is already registered for {test.title} on this test date.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    if TestRegistration.objects.filter(user=user, test=test, test_date=test_date).exists():
+        messages.error(
+            request,
+            f"{user.username} is already registered for {test.title} on this test date.",
+        )
+        return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
+
+    registration.test = test
+    registration.save(update_fields=["test"])
+    messages.success(request, f"Moved {user.username}'s registration to {test.title}.")
+    return redirect("courses:record_test_results", slug=slug, test_date_id=test_date_id)
