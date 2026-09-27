@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$enrolled := index .Data "Enrolled"}}
 {{$available := index .Data "Available"}}
+{{$moveOptions := index .Data "MoveOptions"}}
 {{$slug := .Course.Slug}}
 
 <h1>Enrollments – {{$run.Title}}</h1>
@@ -29,6 +30,8 @@
     </thead>
     <tbody>
     {{range $enrolled}}
+    {{$userID := .User.ID}}
+    {{$opts := index $moveOptions $userID}}
     <tr>
         <td>{{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}</td>
         <td>{{.User.Email}}</td>
@@ -36,6 +39,16 @@
             <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/remove/{{.User.ID}}" style="display:inline;">
                 <button type="submit" class="btn btn-danger" style="font-size:0.8rem;">Remove from run</button>
             </form>
+            {{if $opts}}
+            <form method="post" action="/courses/{{$slug}}/instructor/courseruns/{{$run.ID}}/enrollments/move/{{.User.ID}}" style="display:inline;margin-left:0.5rem;">
+                <select name="target_run_id">
+                    {{range $opts}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                </select>
+                <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
+            </form>
+            {{end}}
         </td>
     </tr>
     {{end}}
