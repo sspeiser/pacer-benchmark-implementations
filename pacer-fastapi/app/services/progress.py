@@ -128,6 +128,7 @@ class ParticipantInfo:
     failed_tests: int = 0
     next_unit: str | None = None
     next_test: str | None = None
+    course_runs_count: int = 1
 
     @property
     def display_name(self) -> str:
@@ -335,7 +336,11 @@ class ProgressCalculator:
         return result
 
     def get_test_progress_for_user(self, user_id: int) -> list[TestInfo]:
-        """Return TestInfo list for a participant."""
+        """Return TestInfo list for a participant.
+
+        Aggregates test results BY TEST NUMBER across ALL runs the user is enrolled in.
+        If any registration for a given test has a passing result, that test counts as passed.
+        """
         now = datetime.now(tz=BERLIN_TZ)
 
         enrollments = (
@@ -361,7 +366,7 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Get ALL registrations across all runs for this user
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
@@ -369,11 +374,24 @@ class ProgressCalculator:
             .filter(Test.course_id == self.course.id)
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
+
+        # Group registrations by test_id for cross-run aggregation
+        regs_by_test: dict[int, list[TestRegistration]] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
+            regs_by_test.setdefault(reg.test_id, []).append(reg)
+
+        # Determine best result and most recent registration per test across all runs
+        best_result_by_test: dict[int, TestResult | None] = {}
+        latest_reg_by_test: dict[int, TestRegistration] = {}
+        for test_id, regs in regs_by_test.items():
+            latest_reg_by_test[test_id] = max(regs, key=lambda r: r.registered_at)
+            # Aggregate: if ANY registration has a passed result, use the first passing one
+            passing_result: TestResult | None = None
+            for reg in regs:
+                if reg.result and reg.result.passed:
+                    passing_result = reg.result
+                    break
+            best_result_by_test[test_id] = passing_result
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -393,8 +411,12 @@ class ProgressCalculator:
         result = []
         for test in self.course.tests:
             due_date = unit_schedule.get(test.after_unit_id) if test.after_unit_id else None
-            registration = reg_by_test.get(test.id)
-            test_result = registration.result if registration else None
+            registration = latest_reg_by_test.get(test.id)
+            # Use aggregated best result across all runs
+            test_result = best_result_by_test.get(test.id)
+            # For failed results - use the most recent registration's result only if no pass exists
+            if test_result is None:
+                test_result = registration.result if registration else None
             status = self._calculate_test_status(test, due_date, registration, test_result, now)
             available = all_test_dates.get(test.id, [])
             result.append(
@@ -482,13 +504,15 @@ class ProgressCalculator:
         )
         enrolled_user_ids = {e.user_id for e in enrolled_enrollments}
 
-        # Get participant course_users for those enrolled users
+        # Get participant course_users for those enrolled users, excluding staff
         course_users = (
             self.db.query(CourseUser)
+            .join(CourseUser.user)
             .filter(
                 CourseUser.course_id == self.course.id,
                 CourseUser.is_participant == True,  # noqa: E712
                 CourseUser.user_id.in_(enrolled_user_ids),
+                User.is_staff == False,  # noqa: E712
             )
             .all()
         )
@@ -531,9 +555,21 @@ class ProgressCalculator:
             # Find next test (first test without a result)
             next_test: str | None = None
             for ti in test_infos:
-                if ti.result is None:
+                if ti.result is None or ti.result.passed is None:
                     next_test = f"Test {ti.test.running_number}"
                     break
+
+            # Count course runs this participant is enrolled in (excluding demo runs)
+            course_runs_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
 
             if overdue_units >= 4 or overdue_tests >= 2:
                 status = ParticipantStatus.RED
@@ -558,6 +594,7 @@ class ProgressCalculator:
                     failed_tests=failed_tests,
                     next_unit=next_unit,
                     next_test=next_test,
+                    course_runs_count=course_runs_count,
                 )
             )
 

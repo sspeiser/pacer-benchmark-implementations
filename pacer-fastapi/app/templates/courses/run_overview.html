@@ -25,6 +25,7 @@
         <th>Completed Units</th>
         <th>Passed Tests</th>
         <th>Failed</th>
+        <th>Course runs</th>
         <th>Next unit</th>
         <th>Next test</th>
         <th>Status</th>
@@ -44,6 +45,7 @@
               <span class="muted">0</span>
             {% endif %}
           </td>
+          <td>{{ p.course_runs_count }}</td>
           <td>{{ p.next_unit or "—" }}</td>
           <td>{{ p.next_test or "—" }}</td>
           <td>
