@@ -551,17 +551,47 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
     """
     A run's enrollments page: lists the participants enrolled in this run and
     offers enrolling a course participant not yet in the run or removing one.
+
+    Only instructors (or staff) see the controls. Non-instructors see the
+    roster with a message explaining why they cannot change enrollments.
     """
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    # Non-instructors can still view the page but won't have access to controls
+    if not ctx.is_instructor:
+        course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
+
+        # Query enrolled participants for display (read-only roster)
+        enrollments = (
+            CourseRunEnrollment.objects.filter(course_run=course_run)
+            .select_related("user")
+            .order_by("user__username")
+        )
+        enrolled_rows = [{"user": e.user} for e in enrollments]
+
+        return render(
+            request,
+            "courses/course_run_enrollments.html",
+            {
+                "course": course,
+                "ctx": ctx,
+                "active_tab": "manage_course_runs",
+                "active_run_id": course_run.id,
+                "course_run": course_run,
+                "enrolled_rows": enrolled_rows,
+                "available_participants": [],
+                "readonly_message": True,
+            },
+        )
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -629,7 +659,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
@@ -641,6 +671,13 @@ def enroll_in_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    # Only instructors or staff can enroll participants in runs
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -671,7 +708,7 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
@@ -683,6 +720,13 @@ def remove_from_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    # Only instructors or staff can remove participants from runs
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -706,7 +750,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_another_run(
     request, slug, course_run_id, course_user_id, ctx = None
 ):
@@ -723,6 +767,13 @@ def move_to_another_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    # Only instructors or staff can move participants between runs
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
