@@ -1,74 +1,267 @@
-{{define "courses/record_test_results.html"}}{{template "base" .}}{{end}}
+{{define "courses/record_test_results.html"}}
+{{template "base" .}}
 
-{{define "title"}}Record Results – {{.Course.Title}} – Pacer{{end}}
-
-{{define "content"}}
-{{$testDate := index .Data "TestDate"}}
-{{$registrations := index .Data "Registrations"}}
-
+{{with .Data}}
 <h1>Record Test Results</h1>
-<h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
 
-<p>
-    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
-</p>
+<!-- Shared JSON data for client-side test-dropdown filtering -->
+<textarea id="shared-tests-json" style="display:none;">{{jsonTests .Tests}}</textarea>
+<textarea id="shared-reg-pairs-json" style="display:none;">
+{{range $k, $v := .ExistingRegPairs}}[{{$k}},true]
+{{end}}</textarea>
+<textarea id="shared-next-map-json" style="display:none;">{{jsonNextMap .NextNotYetPassedMap}}</textarea>
 
-{{if not $registrations}}
-<div class="alert alert-info">No registrations for this test date.</div>
-{{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
-    <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Percentage</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range $registrations}}
-        {{$regID := printf "%d" .Reg.ID}}
+<div class="card">
+  <div style="display:flex;gap:4rem;flex-wrap:wrap;margin-bottom:1.5rem;">
+    <div><strong>Date:</strong> {{.TestDate.ScheduledAt.Format "02 Jan 2006"}} ({{.TestDate.ScheduledAt.Weekday}})</div>
+    <div><strong>Run:</strong> (Course Run #{{.TestDate.CourseRunID}})</div>
+    <div><strong>Registrations:</strong> {{len .Registrations}}</div>
+  </div>
+
+  {{if len .Registrations}}
+  <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/">
+
+    <table class="table table-striped" style="width:100%;border-collapse:collapse;text-align:left;">
+      <thead>
         <tr>
-            <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
-            </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
-            <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
-            </td>
-            <td>
-                <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"> %
-            </td>
-            <td>
-                <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
-                </select>
-            </td>
-            <td>
-                <input type="text" name="notes_{{$regID}}" style="width:12rem;"
-                    value="{{if .Result}}{{.Result.Notes}}{{end}}">
-            </td>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;">Student</th>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;" title="Test this registration is for">Test</th>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;text-align:center;">Attended</th>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;text-align:center;">Score</th>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;text-align:center;">Passed</th>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;">Notes</th>
+          <th style="padding:.5rem;border-bottom:2px solid #ccc;white-space:nowrap;">Change test</th>
         </tr>
-        {{end}}
-        </tbody>
+      </thead>
+      <tbody>
+      {{range .Registrations}}
+        {{ $regTestId := .Test.ID }}
+        <tr>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;">
+            {{.User.DisplayName}}<br/><small style="color:#777;">{{.User.Email}}</small>
+          </td>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;white-space:nowrap;" title="{{.Test.Title}}">
+            Test {{.Test.RunningNumber}}: {{.Test.Title}}
+          </td>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;text-align:center;">
+            <input type="hidden" name="attended_{{.Reg.ID}}" value="0"/>
+            <input type="checkbox" name="attended_{{.Reg.ID}}" value="1"
+              {{with .Result}}{{if .Attended}}checked{{end}}{{end}}/>
+          </td>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;text-align:center;white-space:nowrap;">
+            <input type="text" name="percentage_{{.Reg.ID}}"
+              value='{{with .Result}}{{if .Percentage}}{{printf "%0.0f" .Percentage}}{{end}}{{end}}'
+              style="width:5rem;text-align:center;"
+              oninput="this.value=this.value.replace(/[^0-9.]/g,'');"/>
+          </td>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;text-align:center;">
+            {{with .Result}}
+              {{if .Passed}}
+                {{if .Passed}}
+                  <span class="status-passed" style="font-weight:bold;">Passed</span>
+                {{else}}
+                  <span class="status-failed" style="font-weight:bold;">Failed</span>
+                {{end}}
+              {{else if .Attended}}
+                <span style="color:#999;">Not graded yet</span>
+              {{else}}
+                <span style="color:#aaa;">Absent / No result</span>
+              {{end}}
+            {{else}}
+              <span style="color:#aaa;">No result</span>
+            {{end}}
+          </td>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;width:20%;">
+            <input type="text" name="notes_{{.Reg.ID}}" value='{{with .Result}}{{.Notes}}{{end}}'
+              placeholder="…" style="width:90%;"/>
+          </td>
+          <td style="padding:.5rem;border-bottom:1px solid #eee;white-space:nowrap;">
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$.Data.TestDate.ID}}/change-test/"
+                  style="display:inline-flex;gap:.3rem;align-items:center;"
+                  data-current-test-id="{{.Test.ID}}"
+                  data-user-id="{{.Reg.UserID}}"
+                  data-reg-id="{{.Reg.ID}}"
+                  data-next-not-yet-passed={{with .NextNotYetePassedTestID}}{{.}}{{end}}>
+              <input type="hidden" name="registration_id" value="{{.Reg.ID}}"/>
+              <select name="new_test_id" class="change-test-select" style="font-size:.85em;max-width:16rem;" data-user-id="{{.Reg.UserID}}">
+                {{range $.Data.Tests}}
+                  <option value="{{.ID}}"{{if eq .ID $regTestId}} selected{{end}}>
+                    Test {{.RunningNumber}}: {{.Title}}
+                  </option>
+                {{end}}
+              </select>
+              <button type="submit" class="btn btn-sm" title="Change to selected test">→</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
     </table>
-    <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
-    </div>
-</form>
-{{end}}
 
-<div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <div style="margin-top:1.5rem;display:flex;gap:.5rem;">
+      <button type="submit" class="btn btn-primary">Save Results</button>
+      <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn">Export CSV</a>
+    </div>
+
+  </form>
+  {{else}}
+    <p>No registrations for this test date.</p>
+    <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn">Export CSV</a>
+  {{end}}
+
 </div>
+
+<!-- Add walk-in participant form -->
+<div class="card" style="margin-top:1.5rem;">
+  <h2>Add walk-in participant</h2>
+  <p style="color:#666;font-size:.9rem;">Register a participant who is present but not yet registered for this date.</p>
+
+  {{if .Participants}}
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/walk-in/"
+          id="walkin-form"
+          style="display:flex;gap:1rem;align-items:end;flex-wrap:wrap;">
+
+      <div>
+        <label for="participant-select"><strong>Participant</strong></label><br/>
+        <select id="participant-select" name="participant_id" required>
+          <option value="">— Select participant —</option>
+          {{range .Participants}}
+            <option value="{{.ID}}">{{.Username}}</option>
+          {{end}}
+        </select>
+      </div>
+
+      <div>
+        <label for="test-select"><strong>Test</strong></label><br/>
+        <select id="test-select" name="test_id" required>
+          <!-- Filled dynamically by JS -->
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Register</button>
+
+    </form>
+
+  {{else}}
+    <p>No participants in this course.</p>
+  {{end}}
+
+</div>
+
+<script>
+(function() {
+  var sharedJson = document.getElementById('shared-tests-json').textContent;
+  var tests = JSON.parse(sharedJson);
+
+  // Parse existing registration pairs
+  var regPairsRaw = document.getElementById('shared-reg-pairs-json').value.trim();
+  var existingPairs = {};
+  if (regPairsRaw) {
+    try {
+      var pairArray = JSON.parse('[' + regPairsRaw + ']');
+      pairArray.forEach(function(p) { existingPairs[p[0]] = true; });
+    } catch(e) {}
+  }
+
+  // Parse next-test map
+  var nextMapRaw = document.getElementById('shared-next-map-json').textContent.trim();
+  var nextTestMap = {};
+  try { nextTestMap = JSON.parse(nextMapRaw); } catch(e) {}
+
+  // Helper: build dropdown options, filtering out already-registered tests for given userId.
+  function buildChangeOptions(userId, currentTestId, defaultTestId) {
+    var opts = [];
+    tests.forEach(function(t) {
+      var pairKey = userId + ':' + t.id;
+      if (existingPairs[pairKey]) return; // skip: already registered
+      opts.push({ id: t.id, text: 'Test ' + t.running_number + ': ' + t.title, isCurrent: t.id == currentTestId, isDefault: t.id == defaultTestId });
+    });
+    return opts;
+  }
+
+  // Populate per-row change-test dropdowns
+  var changeSelects = document.querySelectorAll('.change-test-select');
+  changeSelects.forEach(function(sel) {
+    var userId = parseInt(sel.getAttribute('data-user-id'));
+    var form = sel.closest('form');
+    var currentTestId = parseInt(form.getAttribute('data-current-test-id'));
+    var nextNotPassed = form.getAttribute('data-next-not-yet-passed') || null;
+
+    sel.innerHTML = '';
+    var opts = buildChangeOptions(userId, currentTestId, nextNotPassed);
+    if (opts.length === 0) {
+      var opt = document.createElement('option');
+      opt.value = ''; opt.textContent = '— No other tests available —';
+      sel.appendChild(opt);
+      return;
+    }
+    opts.forEach(function(o) {
+      var option = document.createElement('option');
+      option.value = o.id;
+      option.textContent = o.text;
+      if (o.isCurrent) option.selected = true;
+      else if (!o.isCurrent && o.isDefault) option.selected = true;
+      sel.appendChild(option);
+    });
+  });
+
+  // Walk-in form logic
+  var walkinForm = document.getElementById('walkin-form');
+  if (!walkinForm) return;
+
+  var participantSel = document.getElementById('participant-select');
+  var testSel = document.getElementById('test-select');
+
+  function repopulateTestDropdown(participantID) {
+    testSel.innerHTML = '';
+    if (!participantID || participantID === '') {
+      var opt = document.createElement('option');
+      opt.value = ''; opt.textContent = '— Select participant first —';
+      testSel.appendChild(opt);
+      return;
+    }
+
+    var userId = parseInt(participantID);
+    var defaultTestId = nextTestMap[userId] || null;
+    var opts = [];
+    tests.forEach(function(t) {
+      var pairKey = participantID + ':' + t.id;
+      if (existingPairs[pairKey]) return;
+      opts.push({ id: t.id, text: 'Test ' + t.running_number + ': ' + t.title, isDefault: t.id == defaultTestId });
+    });
+
+    if (opts.length === 0) {
+      var opt = document.createElement('option');
+      opt.value = ''; opt.textContent = '— Already registered for all tests —';
+      testSel.appendChild(opt);
+      return;
+    }
+
+    opts.forEach(function(o) {
+      var option = document.createElement('option');
+      option.value = o.id;
+      option.textContent = o.text;
+      if (o.isDefault) option.selected = true;
+      testSel.appendChild(option);
+    });
+  }
+
+  // Initial state
+  (function() {
+    var opt = document.createElement('option');
+    opt.value = ''; opt.textContent = '— Select participant first —';
+    testSel.appendChild(opt);
+  })();
+
+  participantSel.addEventListener('change', function() { repopulateTestDropdown(this.value); });
+
+  walkinForm.addEventListener('submit', function(e) {
+    if (!testSel.value || !participantSel.value) {
+      e.preventDefault();
+      alert('Please select both a participant and a test.');
+    }
+  });
+})();
+</script>
+{{end}}
 {{end}}
