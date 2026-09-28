@@ -55,4 +55,19 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     @Query("SELECT tr FROM TestRegistration tr " +
            "WHERE tr.user = :user AND tr.test.id = :testId AND tr.testDate.id = :testDateId")
     Optional<TestRegistration> findByUserAndTestIdAndTestDateId(@Param("user") User user, @Param("testId") Long testId, @Param("testDateId") Long testDateId);
+
+    /**
+     * Check if a user has any registration for a future test date (scheduledAt after the given time).
+     */
+    @Query("SELECT COUNT(tr) > 0 FROM TestRegistration tr " +
+           "WHERE tr.user = :user AND tr.testDate.scheduledAt > :afterTime")
+    boolean hasFutureRegistration(@Param("user") User user, @Param("afterTime") java.time.LocalDateTime afterTime);
+
+    /**
+     * Find all registrations for a user in a course with their test date's scheduled time.
+     */
+    @Query("SELECT tr FROM TestRegistration tr " +
+           "JOIN FETCH tr.testDate td " +
+           "WHERE tr.user = :user AND tr.test.course.id = :courseId")
+    List<TestRegistration> findWithTestDateForUserAndCourse(@Param("user") User user, @Param("courseId") Long courseId);
 }
