@@ -642,6 +642,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run)
+    next_test_summary = calc.get_next_test_summary(course_run, participants)
 
     if format == "csv":
         output = io.StringIO()
@@ -654,13 +655,17 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
         for p in participants:
+            open_failures_val = p.open_failures if p.open_failures is not None else ""
+            days_val = p.days_since_last_attended if p.days_since_last_attended is not None else ""
+            registered_val = "Yes" if p.registered_ahead else ""
             writer.writerow(
                 [
                     p.full_name,
@@ -670,8 +675,9 @@ def course_run_overview(
                     p.passed_tests,
                     p.total_tests,
                     p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    open_failures_val,
+                    days_val,
+                    registered_val,
                     p.status.label,
                 ]
             )
@@ -685,7 +691,13 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update(
+        {
+            "course_run": course_run,
+            "participants": participants,
+            "next_test_summary": next_test_summary,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
