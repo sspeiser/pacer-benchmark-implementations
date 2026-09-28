@@ -306,6 +306,9 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
+		// isNil works correctly for both typed and untyped nil values.
+		// A pointer value boxed into an interface{} has type info, but the comparison
+		// in golang checks if BOTH type and underlying value are nil (interface(nil) = true).
 		"isNil":      func(v interface{}) bool { return v == nil },
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
