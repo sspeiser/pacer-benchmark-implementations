@@ -632,20 +632,28 @@ def course_run_overview(
         raise HTTPException(status_code=404)
 
     calc = ProgressCalculator(db, ctx.course)
-    participants = calc.get_run_participant_overview(course_run_id)
+    participants, summaries = calc.get_run_participant_overview(course_run_id)
 
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(["Name", "Email", "Units", "Failed", "Next Unit", "Status"])
+        # Update CSV headers to match new columns (Requirement 5: no next-unit/next-test)
+        writer.writerow(["Name", "Email", "Course runs", "Units", "Tests passed", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"])
         for p in participants:
+            of = p.open_failures if p.open_failures is not None else "—"
+            ds = p.days_since_last_attended if p.days_since_last_attended is not None else "—"
+            ra = "✓" if p.registered_ahead else ""
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_runs_count,
                     f"{p.completed_units} / {p.total_units}",
-                    p.failed_tests,
-                    p.next_unit if p.next_unit else "—",
+                    f"{p.passed_tests} / {p.total_tests}",
+                    p.total_test_failures,
+                    of,
+                    ds,
+                    ra,
                     p.status.value.capitalize(),
                 ]
             )
@@ -656,7 +664,7 @@ def course_run_overview(
             headers={"Content-Disposition": f"attachment; filename={course_run.title}-overview.csv"},
         )
 
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "summaries": summaries})
     return _templates().TemplateResponse(request, "courses/run_overview.html", base)
 
 
