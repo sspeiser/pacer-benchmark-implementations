@@ -625,6 +625,15 @@ def export_test_date_registrations(
     return response
 
 
+@dataclass
+class NextTestSummaryRow:
+    """A row in the next-test summary table."""
+    test_number: int
+    test_title: str
+    up_next: int  # how many participants have this test as their next test
+    second_or_later_try: int  # of those, how many have at least one failed sitting
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def course_run_overview(
@@ -633,9 +642,8 @@ def course_run_overview(
     """
     Overview of exactly the participants enrolled in one course run.
 
-    Shows the same per-participant figures the course-wide overview shows,
-    scoped to this run's roster, and links onward to the run's schedule, test
-    dates and enrollments. Supports CSV export via ?format=csv.
+    Shows per-participant figures scoped to this run's roster and a summary
+    of each test's next-test distribution. Supports CSV export via ?format=csv.
     """
     assert ctx is not None
     course = ctx.course
@@ -649,6 +657,31 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+
+    # Build next-test summary: for each test in the course, count how many of
+    # this run's participants have it as their "next test" and how many of those
+    # have at least one failed sitting of it.
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    summary_rows: list[NextTestSummaryRow] = []
+    for test in all_tests:
+        up_next_count = 0
+        second_try_count = 0
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next_count += 1
+                # Check if this participant has any failed sitting of this test
+                # (open_failures > 0 means they have at least one failed sitting)
+                if p.open_failures is not None and p.open_failures > 0:
+                    second_try_count += 1
+        summary_rows.append(
+            NextTestSummaryRow(
+                test_number=test.running_number,
+                test_title=test.title,
+                up_next=up_next_count,
+                second_or_later_try=second_try_count,
+            )
+        )
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -666,9 +699,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -683,9 +717,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.has_future_registration else "",
                 p.status.label,
             ])
 
@@ -700,6 +735,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "summary_rows": summary_rows,
         },
     )
 
