@@ -96,8 +96,9 @@ def course_detail(
     ).count()
 
     total_tests = Test.objects.filter(course=course).count()
+    # Per spec requirement 1 & 4: Only count tests where student attended AND passed
     passed_tests = TestRegistration.objects.filter(
-        user=request.user, test__course=course, result__passed=True
+        user=request.user, test__course=course, result__passed=True, result__attended=True
     ).count()
 
     # Log activity
