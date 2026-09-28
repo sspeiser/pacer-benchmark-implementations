@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1488,5 +1489,136 @@ def record_test_results(
             "enriched_registrations": enriched_registrations,
             "course_tests": course_tests,
             "add_participants": add_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows:
+    - Headline statistics (same as run overview)
+    - Course runs the student is enrolled in
+    - Unit progress (finished and in-progress units)
+    - Complete test history (all registrations with results)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the student user
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    student_user = get_object_or_404(User, id=user_id)
+
+    # Verify the student is a participant in this course
+    course_user = get_object_or_404(
+        CourseUser,
+        user=student_user,
+        course=course,
+        is_participant=True,
+    )
+
+    # Get progress calculator for statistics matching run overview
+    calc = ProgressCalculator(course)
+    participants = calc.get_instructor_overview()
+    student_stats = None
+    for p in participants:
+        if p.user_id == user_id:
+            student_stats = p
+            break
+
+    if student_stats is None:
+        # Fallback: create minimal stats
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Course runs the student is enrolled in (excluding Demo runs for consistency)
+    course_runs = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        ).exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Unit progress: all units ordered by running_number
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    unit_progress_records = UnitProgress.objects.filter(
+        user=student_user, unit__course=course
+    ).select_related("unit")
+    progress_lookup = {up.unit_id: up for up in unit_progress_records}
+
+    finished_units = []
+    in_progress_units = []
+    for unit in units:
+        progress = progress_lookup.get(unit.id)
+        if progress:
+            if progress.finished_at:
+                finished_units.append({
+                    "unit": unit,
+                    "progress": progress,
+                    "status": "finished",
+                    "finished_at": progress.finished_at,
+                })
+            elif progress.started_at:
+                in_progress_units.append({
+                    "unit": unit,
+                    "progress": progress,
+                    "status": "in progress",
+                    "started_at": progress.started_at,
+                })
+
+    # Test history: all registrations ordered by test date, then registration time
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        ).exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "registered_at")
+    )
+
+    # Build test history entries
+    test_history = []
+    for reg in test_registrations:
+        entry = {
+            "registration": reg,
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at if reg.test_date else None,
+            "has_result": False,
+            "attended": None,
+            "score_percentage": None,
+            "passed": None,
+            "notes": "",
+        }
+        if hasattr(reg, "result") and reg.result:
+            entry["has_result"] = True
+            entry["attended"] = reg.result.attended
+            entry["score_percentage"] = reg.result.score_percentage
+            entry["passed"] = reg.result.passed
+            entry["notes"] = reg.result.notes or ""
+
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "student_detail",
+            "student_user": student_user,
+            "student_stats": student_stats,
+            "course_runs": course_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
         },
     )
