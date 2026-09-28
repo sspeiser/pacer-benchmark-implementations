@@ -16,7 +16,6 @@ from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf
 from app.database import get_db
 from app.deps import CourseContext, get_course_context, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
@@ -27,8 +26,7 @@ from app.models import (
     TestResult,
     User,
 )
-from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ParticipantStatus, ProgressCalculator, TestStatus, UnitStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -1483,3 +1481,223 @@ async def change_registration_test(
     redirect = RedirectResponse(url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302)
     add_flash(redirect, request, f"{registration.user.username} moved from {old_test_title} to {target_test.title}.", "success")
     return redirect
+
+
+# ---- Student detail page ----
+
+
+@router.get("/{slug}/instructor/students/{user_id}/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only student detail page showing whole history for a participant."""
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Verify user exists and is a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404)
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # Compute statistics (from run overview computation)
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    test_infos = calc.get_test_progress_for_user(user_id)
+
+    now_berlin = datetime.now(tz=BERLIN_TZ)
+
+    overdue_units_count = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+    overdue_tests_count = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+    completed_units_count = sum(1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE))
+    passed_tests_count = sum(1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE))
+
+    if overdue_units_count >= 4 or overdue_tests_count >= 2:
+        participant_status = ParticipantStatus.RED
+    elif overdue_units_count >= 2 or overdue_tests_count >= 1:
+        participant_status = ParticipantStatus.YELLOW
+    else:
+        participant_status = ParticipantStatus.GREEN
+
+    # Count course runs (non-demo)
+    runs_count = calc._count_enrolled_runs(user_id)
+
+    # Find next test
+    next_test_obj = _next_not_yet_passed_test(db, ctx.course.id, user_id)
+    next_test_title = next_test_obj.title if next_test_obj else None
+
+    # Compute total test failures (failed attended sittings) and other metrics
+    non_demo_test_date_ids = (
+        db.query(TestDate.id)
+        .join(TestDate.course_run)
+        .filter(
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .all()
+    )
+    non_demo_test_date_id_set = {td[0] for td in non_demo_test_date_ids}
+
+    if non_demo_test_date_id_set:
+        all_registrations = (
+            db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_date_id.in_(non_demo_test_date_id_set),
+            )
+            .all()
+        )
+    else:
+        all_registrations = []
+
+    total_test_failures = 0
+    open_failures = None
+    days_since_last_attended = None
+    registered_ahead_flag = False
+    last_attended_dt = None
+
+    for reg in all_registrations:
+        result = reg.result
+        if result and result.attended is True and result.passed is False:
+            total_test_failures += 1
+        if result and result.attended is True:
+            scheduled_at = reg.test_date.scheduled_at
+            if scheduled_at.tzinfo is None:
+                scheduled_at = scheduled_at.replace(tzinfo=BERLIN_TZ)
+            if last_attended_dt is None or scheduled_at > last_attended_dt:
+                last_attended_dt = scheduled_at
+        scheduled_at_check = reg.test_date.scheduled_at
+        if scheduled_at_check.tzinfo is None:
+            scheduled_at_check = scheduled_at_check.replace(tzinfo=BERLIN_TZ)
+        if scheduled_at_check > now_berlin:
+            registered_ahead_flag = True
+
+    # Open failures: failures of next test only
+    if next_test_obj:
+        open_failures = 0
+        for reg in all_registrations:
+            if reg.test_id != next_test_obj.id:
+                continue
+            result = reg.result
+            if result and result.attended is True and result.passed is False:
+                open_failures += 1
+    else:
+        open_failures = None
+
+    # Days since last attended
+    if last_attended_dt is not None:
+        days_since_last_attended = (now_berlin - last_attended_dt).days
+
+    # Pace
+    pace = course_user.pace
+
+    # ---- Course runs this student is enrolled in ----
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    course_runs_data = []
+    for enrol in enrollments:
+        run = enrol.course_run
+        course_runs_data.append({
+            "title": run.title,
+            "start_date": run.start_date,
+            "end_date": run.end_date,
+            "status": run.status,
+            "sequence": enrol.sequence,
+        })
+
+    # ---- Unit progress ----
+    finished_units = []
+    in_progress_units = []
+    for ui in unit_infos:
+        if ui.progress and ui.progress.finished_at:
+            finished_units.append({
+                "number": ui.unit.running_number,
+                "title": ui.unit.title,
+                "finished_at": ui.progress.finished_at,
+            })
+        elif ui.progress and ui.progress.started_at:
+            in_progress_units.append({
+                "number": ui.unit.running_number,
+                "title": ui.unit.title,
+            })
+
+    # ---- Test history (all registrations) ----
+    all_user_registrations = (
+        db.query(TestRegistration)
+        .filter(
+            TestRegistration.user_id == user_id,
+        )
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    test_history = []
+    for reg in all_user_registrations:
+        entry: dict = {
+            "test_number": reg.test.running_number if reg.test else None,
+            "test_title": reg.test.title if reg.test else "Unknown",
+            "test_date": reg.test_date.scheduled_at.date() if reg.test_date else None,
+        }
+        if reg.result:
+            entry["has_result"] = True
+            entry["attended"] = reg.result.attended
+            entry["percentage"] = reg.result.percentage
+            entry["passed"] = reg.result.passed
+            entry["notes"] = reg.result.notes or ""
+        else:
+            entry["has_result"] = False
+        test_history.append(entry)
+
+    base.update({
+        "student": student,
+        "course_user": course_user,
+        "statistics": {
+            "course_runs_count": runs_count,
+            "completed_units": completed_units_count,
+            "total_units": len(unit_infos),
+            "passed_tests": passed_tests_count,
+            "total_tests": len(test_infos),
+            "total_test_failures": total_test_failures,
+            "open_failures": open_failures,
+            "days_since_last_attended": days_since_last_attended,
+            "registered_ahead": registered_ahead_flag,
+            "next_test": next_test_title,
+            "pace": pace,
+            "status": participant_status,
+        },
+        "course_runs": course_runs_data,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_history": test_history,
+    })
+
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
