@@ -15,7 +15,7 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
+ for the course.
 // Returns course and courseUser or writes error and returns nil, nil.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
@@ -884,19 +884,19 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
-}
+	User         models.User
+	UnitsDone    int
+	TotalUnits   int
+	TestsDone    int
+	TotalTests   int
+	Failed       int
+	NextUnit     string
+	NextTest     string
+	StatusLabel  string
+	StatusClass  string
+	CourseRunsCount int // Requirement 5: number of run enrollments for this participant
 
-// CourseRunOverview shows the participants enrolled in one run with their
+
 // per-participant progress figures, scoped to that run's roster.
 func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
