@@ -17,6 +17,41 @@
 </div>
 {% endif %}
 
+{# Build JavaScript lookup maps from template context #}
+<script>
+window.addParticipantDefaults = {
+    {% for item in add_participant_data %}
+    "{{ item.course_user.id }}": {% if item.default_test_id %}"{{ item.default_test_id }}"{% else %}null{% endif %},
+    {% endfor %}
+};
+window.changeTestDefaults = {
+    {% for item in registration_data %}
+    "{{ item.registration.id }}": {% if item.default_change_test_id %}"{{ item.default_change_test_id }}"{% else %}null{% endif %},
+    {% endfor %}
+};
+</script>
+
+{# Add participant (walk-in) form #}
+<form method="post" class="add-participant-form mb">
+    {% csrf_token %}
+    <label for="add_participant_user_id">Participant:</label>
+    <select name="add_participant_user_id" id="add_participant_user_id">
+        {% for item in add_participant_data %}
+        <option value="{{ item.course_user.id }}">{{ item.course_user.user.username }}</option>
+        {% endfor %}
+    </select>
+
+    <label for="add_participant_test_id">Test:</label>
+    <select name="add_participant_test_id" id="add_participant_test_id">
+        <option value="">— choose test —</option>
+        {% for test in course_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+
+    <button type="submit" name="add_participant" class="btn-primary">Add participant</button>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -25,6 +60,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -32,12 +68,20 @@
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for item in registration_data %}
+            {% with reg=item.registration %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="change_test_test_id" class="change-test-select" data-reg-id="{{ reg.id }}">
+                        <option value="">— choose test —</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}">{{ test.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_test_registration_id" value="{{ reg.id }}" class="btn-secondary">Change test</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -63,6 +107,7 @@
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
@@ -75,5 +120,40 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Set default for add-participant test select based on chosen participant
+    const addUserSelect = document.getElementById('add_participant_user_id');
+    const addTestSelect = document.getElementById('add_participant_test_id');
+    if (addUserSelect && addTestSelect && window.addParticipantDefaults) {
+        function updateAddDefault() {
+            const userId = addUserSelect.value;
+            const defaultVal = window.addParticipantDefaults[userId];
+            if (defaultVal) {
+                addTestSelect.value = defaultVal;
+            } else {
+                // No default, select placeholder
+                addTestSelect.selectedIndex = 0;
+            }
+        }
+        updateAddDefault();
+        addUserSelect.addEventListener('change', updateAddDefault);
+    }
+
+    // Set defaults for change-test selects
+    if (window.changeTestDefaults) {
+        document.querySelectorAll('.change-test-select').forEach(function(select) {
+            const regId = select.dataset.regId;
+            if (regId in window.changeTestDefaults && window.changeTestDefaults[regId]) {
+                select.value = window.changeTestDefaults[regId];
+            } else {
+                // No default - keep placeholder selected
+                select.selectedIndex = 0;
+            }
+        });
+    }
+});
+</script>
 
 {% endblock %}
