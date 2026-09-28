@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
+{{$nextNotYetPassedTest := index .Data "NextNotYetPassedTest"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -26,25 +29,27 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$participantNextTest := index $nextNotYetPassedTest .Reg.UserID}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
+                <strong>{{.User.Username}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{else}}selected{{end}}>No</option>
                     <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
             <td>
-                <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
+                <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;" min="0" max="100"
                     value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"> %
             </td>
             <td>
@@ -58,6 +63,20 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="new_test_id" id="change-test-{{$regID}}" style="width:auto;">
+                        {{range $tests}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    {{if $participantNextTest}}
+                    <input type="hidden" id="default-test-{{$regID}}" value="{{$participantNextTest}}">
+                    {{end}}
+                    <button type="submit" class="btn">Change test</button>
+                </form>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -68,7 +87,70 @@
 </form>
 {{end}}
 
+<!-- Add participant (walk-in) form -->
+<div class="mt">
+    <h2>Add participant</h2>
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant">
+        <label for="add-user-select">Participant:</label>
+        <select name="user_id" id="add-user-select" onchange="updateAddTestDefault(this.form)">
+            {{range $participants}}
+            <option value="{{.ID}}" data-next-test="{{index $nextNotYetPassedTest .ID}}">{{.Username}}</option>
+            {{end}}
+        </select>
+
+        <label for="add-test-select">Test:</label>
+        <select name="test_id" id="add-test-select">
+            {{range $tests}}
+            <option value="{{.ID}}">{{.Title}}</option>
+            {{end}}
+        </select>
+
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+// Set the default test selection on page load for walk-in form
+document.addEventListener('DOMContentLoaded', function() {
+    updateAddTestDefault(document.getElementById('add-user-select').form);
+    
+    // Set default test selections for change-test dropdowns
+    {{range $registrations}}
+    {{$regID := printf "%d" .Reg.ID}}
+    {{$participantNextTest := index $nextNotYetPassedTest .Reg.UserID}}
+    {{if $participantNextTest}}
+    (function() {
+        var select = document.getElementById('change-test-{{$regID}}');
+        var defaultVal = document.getElementById('default-test-{{$regID}}').value;
+        for (var i = 0; i < select.options.length; i++) {
+            if (select.options[i].value === defaultVal) {
+                select.selectedIndex = i;
+                break;
+            }
+        }
+    })();
+    {{end}}
+    {{end}}
+});
+
+function updateAddTestDefault(form) {
+    var userSelect = form.getElementById('add-user-select');
+    var testSelect = form.getElementById('add-test-select');
+    if (userSelect && testSelect && userSelect.selectedIndex >= 0) {
+        var nextTest = userSelect.options[userSelect.selectedIndex].getAttribute('data-next-test');
+        if (nextTest && nextTest !== '0' && nextTest !== '') {
+            for (var i = 0; i < testSelect.options.length; i++) {
+                if (testSelect.options[i].value === nextTest) {
+                    testSelect.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+    }
+}
+</script>
 {{end}}
