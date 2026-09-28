@@ -687,7 +687,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    # Allow all authenticated users (not require instructor), check role in template
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
