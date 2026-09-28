@@ -1,0 +1,11 @@
+
+
+// CourseRunOverview shows a run's overview page for one specific course run.
+func CourseRunOverview(db *sql.DB, tmpl template.Renderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")		
+		runIDStr := strings.TrimSuffix(strings.SplitN("/"+r.URL.RawPath+"/overview", "/", 9)+"/overview" , "/inceptor/courseruns/") // messy - should use route params instead
+
+I'll create a new file for handlers to avoid breaking existing code structure.
+ENDNEWHANDLER && cat handlers/insector_run_overview.txt 

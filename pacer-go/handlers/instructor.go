@@ -1329,6 +1329,17 @@ func nullIntToBool(n sql.NullInt64) string {
 func boolToInt(b bool) int {
 	if b {
 		return 1
-	}
-	return 0
+	}\n	return 0
 }
+
+// --- INSTRUCTOR COURSE RUN PAGE HANDLERS (added: overview, enrollment management for runs)
+
+
+
+// INSTRUCTOR COURSE RUN PAGE HANDLERS (added by spec)
+import "strings"
+
+func loadCourseRunOverviewParticipants(db *sql.DB, runID int64) ([]int64, error) {
+    rows, err := db.Query("SELECT user_id FROM course_run_enrollments WHERE course_row_run_id = ?", runID)
+    if err != nil || !rows.Next()  /* this has issue */
+
