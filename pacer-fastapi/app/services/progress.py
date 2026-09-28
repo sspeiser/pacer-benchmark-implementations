@@ -135,9 +135,25 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int = 0
-    next_unit: str = "—"
-    next_test: str = "—"
+    """Total historical failed test sittings."""
+    open_failures: int = 0
+    """Failed sittings of their next (unpassed) test."""
+    days_since_last_attended: int | None = None
+    """Days since their most recently attended test session. None if no attendance."""
+    registered_ahead: bool = False
+    """Whether they have a registration for a future test date (scheduled_at > now)."""
     course_run_count: int = 0
+
+
+@dataclass
+class NextTestSummaryRow:
+    """Per-test summary row for the next-test summary table."""
+    test_id: int
+    test_title: str
+    up_next_count: int = 0
+    """How many run participants have this test as their next (unpassed) one."""
+    retry_count: int = 0
+    """How many of those are on a 2nd+ attempt (already failed it at least once)."""
 
 
 class ProgressCalculator:
@@ -467,21 +483,72 @@ class ProgressCalculator:
         )
         failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
-        next_unit = next(
+        # --- New metrics ---
+
+        # Determine the student's "next" (unpassed) test ID
+        next_test_id = next(
             (
-                ui.unit.title
-                for ui in unit_infos
-                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            ),
-            "—",
-        )
-        next_test = next(
-            (
-                ti.test.title
+                ti.test.id
                 for ti in test_infos
                 if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             ),
-            "—",
+            None,
+        )
+
+        # Fetch ALL registrations for this user on this course (excluding demo runs)
+        all_registrations: list[TestRegistration] = (
+            self.db.query(TestRegistration)
+            .filter(TestRegistration.user_id == user.id)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .filter(CourseRun.status != "demo")
+            .all()
+        )
+
+        # Open failures: failed sittings specifically on their next test
+        open_failures = 0
+        if next_test_id is not None:
+            open_failures = (
+                self.db.query(TestResult)
+                .join(TestResult.test_registration)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    TestRegistration.test_id == next_test_id,
+                    TestResult.attended == True,  # noqa: E712
+                    TestResult.passed == False,  # noqa: E712
+                )
+                .count()
+            )
+
+        # Days since last attended: most recent attended test_result across ALL their registrations
+        days_since_last_attended: int | None = None
+        last_attended_dt = (
+            self.db.query(TestResult.recorded_at)
+            .join(TestResult.test_registration)
+            .filter(
+                TestRegistration.user_id == user.id,
+                TestResult.attended == True,  # noqa: E712
+            )
+            .order_by(TestResult.recorded_at.desc())
+            .first()
+        )
+        if last_attended_dt and last_attended_dt[0]:
+            attended_dt = last_attended_dt[0]
+            if attended_dt.tzinfo is None:
+                attended_dt = attended_dt.replace(tzinfo=BERLIN_TZ)
+            days_since_last_attended = (now - attended_dt).days
+
+        # Registered ahead: any registration for a test date scheduled in the future
+        registered_ahead = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test_date)
+            .filter(
+                TestRegistration.user_id == user.id,
+                TestDate.scheduled_at > now,
+            )
+            .count()
+            > 0
         )
 
         if overdue_units >= 4 or overdue_tests >= 2:
@@ -504,8 +571,9 @@ class ProgressCalculator:
             passed_tests=passed_tests,
             total_tests=len(test_infos),
             failed_tests=failed_tests,
-            next_unit=next_unit,
-            next_test=next_test,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
             course_run_count=course_run_count,
         )
 
@@ -555,3 +623,98 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def get_run_next_test_summary(self, course_run: CourseRun) -> list[NextTestSummaryRow]:
+        """
+        Build per-test summary rows for the next-test summary table.
+
+        For each course test, counts:
+        - up_next_count: How many run participants have this test as their next (unpassed) one.
+        - retry_count: How many of those are on a 2nd+ attempt
+          (already failed it at least once in any non-demo run).
+        """
+        from app.models import CourseUser
+
+        # Get all enrolled user IDs for this run (excluding staff)
+        enrollments = (
+            self.db.query(CourseRunEnrollment.user_id)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .all()
+        )
+        enrolled_user_ids = [row[0] for row in enrollments]
+
+        # Filter out staff users
+        non_staff_rows = (
+            self.db.query(User.id)
+            .filter(User.id.in_(enrolled_user_ids), User.is_staff == False)  # noqa: E712
+            .all()
+        )
+        non_staff_ids = [row[0] for row in non_staff_rows]
+
+        if not non_staff_ids:
+            return []
+
+        now = datetime.now(tz=BERLIN_TZ)
+
+        # Fetch pace for each participant
+        cu_map: dict[int, str] = {}
+        course_users = (
+            self.db.query(CourseUser.user_id, CourseUser.pace)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.user_id.in_(non_staff_ids),
+            )
+            .all()
+        )
+        cu_map = {cu.user_id: cu.pace for cu in course_users}
+
+        # For each participant, determine their next test ID and whether they've
+        # previously failed that specific test.
+        user_next_test: dict[int, int | None] = {}
+        user_failed_prev: dict[int, bool] = {}  # has already failed their next test?
+
+        for uid in non_staff_ids:
+            pace = cu_map.get(uid, "normal")
+            test_infos = self.get_test_progress_for_user(uid)
+            next_tid = next(
+                (
+                    ti.test.id
+                    for ti in test_infos
+                    if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+                ),
+                None,
+            )
+            user_next_test[uid] = next_tid
+
+            # Check if this user has previously failed this specific test
+            if next_tid is not None:
+                prev_fails = (
+                    self.db.query(TestResult)
+                    .join(TestResult.test_registration)
+                    .filter(
+                        TestRegistration.user_id == uid,
+                        TestRegistration.test_id == next_tid,
+                        TestResult.attended == True,  # noqa: E712
+                        TestResult.passed == False,  # noqa: E712
+                    )
+                    .count()
+                )
+                user_failed_prev[uid] = prev_fails > 0
+            else:
+                user_failed_prev[uid] = False
+
+        # Aggregate per test
+        summary: dict[int, NextTestSummaryRow] = {}
+        for test in self.course.tests:
+            summary[test.id] = NextTestSummaryRow(
+                test_id=test.id,
+                test_title=test.title,
+            )
+
+        for uid, next_tid in user_next_test.items():
+            if next_tid is not None and next_tid in summary:
+                summary[next_tid].up_next_count += 1
+                if user_failed_prev.get(uid, False):
+                    summary[next_tid].retry_count += 1
+
+        return list(summary.values())
