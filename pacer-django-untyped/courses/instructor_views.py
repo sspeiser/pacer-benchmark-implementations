@@ -34,7 +34,11 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
 from .services import ProgressCalculator
 
 
@@ -1516,4 +1520,146 @@ def record_test_results(
         request,
         "courses/instructor/record_test_results.html",
         render_context,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs they are enrolled in,
+    unit progress, and test history across their entire history in the course.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the student user - must be a participant of this course
+    student = get_object_or_404(User, id=user_id)
+
+    # Verify the user is a participant of this course
+    try:
+        course_user = CourseUser.objects.get(
+            course=course, user=student, is_participant=True
+        )
+    except CourseUser.DoesNotExist:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get the overview row for this student from ProgressCalculator
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    student_row = None
+    for row in all_overview:
+        if row.user_id == student.id:
+            student_row = row
+            break
+
+    # Some participants (e.g., demo accounts, staff users) may not appear in overview.
+    # Use a fallback with default values when student_row is missing.
+    if student_row is None:
+        class FallbackRow:
+            course_runs_count = 0
+            units_completed = 0
+            units_due = 0
+            units_percentage = 0
+            tests_completed = 0
+            tests_due = 0
+            tests_percentage = 0
+            total_failed_sittings = 0
+            open_failures = None
+            days_since_last_attended = None
+            registered_ahead = False
+            next_test_number = None
+            next_test_title = ""
+            class Status:
+                css_class = ""
+                label = "Unknown"
+            status = Status()
+        student_row = FallbackRow()
+
+    # Get the course runs this student is enrolled in (exclude demo runs)
+    student_runs = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("course_run__start_date", "sequence")
+    )
+
+    # Get unit progress for this student across all units of the course
+    all_units = list(
+        Unit.objects.filter(course=course).order_by("running_number")
+    )
+    unit_progress_records = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit")
+
+    # Build lookup by unit id
+    progress_by_unit = {up.unit_id: up for up in unit_progress_records}
+
+    finished_units = []
+    in_progress_units = []
+
+    for unit in all_units:
+        progress = progress_by_unit.get(unit.id)
+        if progress and progress.finished_at:
+            finished_units.append({
+                "unit": unit,
+                "finished_at": progress.finished_at,
+            })
+        elif progress and progress.started_at:
+            in_progress_units.append({
+                "unit": unit,
+            })
+
+    # Get all test registrations with results for this student (exclude demo runs)
+    student_registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date")
+        .prefetch_related("result")
+        .order_by("test_date__scheduled_at")
+    )
+
+    test_history = []
+    for reg in student_registrations:
+        result_entry = None
+        if hasattr(reg, "result") and reg.result:
+            result = reg.result
+            result_entry = {
+                "attended": result.attended,
+                "score_percentage": result.score_percentage,
+                "passed": result.passed,
+                "notes": result.notes,
+            }
+        test_history.append({
+            "registration": reg,
+            "result": result_entry,
+        })
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": None,  # Not in sidebar navigation
+            "student": student,
+            "course_user": course_user,
+            "student_row": student_row,
+            "student_runs": student_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
     )
