@@ -631,7 +631,9 @@ class ProgressCalculator:
 
         # Build lookups for test data, AGGREGATING BY TEST NUMBER across runs (Requirement 2)
         # For each user and test number: track if ANY registration passed
-        # {user_id: {test_running_number: {'passed': bool, 'failed': bool}}}
+        # And track genuinely FAILED tests: attended AND graded as fail (passed=False)
+        # Also track absence: whether any registration marked the student absent
+        # {user_id: {test_running_number: {'passed': bool, 'failed': bool, 'had_absence': bool}}}
         cross_run_test_results: dict[int, dict[int, dict[str, bool]]] = {}
         for reg in all_registrations:
             uid = reg.user_id
@@ -639,13 +641,21 @@ class ProgressCalculator:
             if uid not in cross_run_test_results:
                 cross_run_test_results[uid] = {}
             if test_num not in cross_run_test_results[uid]:
-                cross_run_test_results[uid][test_num] = {'passed': False, 'failed': False}
-            
+                cross_run_test_results[uid][test_num] = {'passed': False, 'failed': False, 'had_absence': False}
+
             if hasattr(reg, "result") and reg.result:
+                # A test passes if ANY registration passed (cross-run aggregation)
                 if reg.result.passed:
                     cross_run_test_results[uid][test_num]['passed'] = True
-                elif not reg.result.passed:
+                # A test only counts as FAILED if attended AND explicitly graded as fail
+                # (Requirement 1: Only attended-and-graded-as-fail is a failure)
+                # Requirement 2: Absence is not failure
+                # Requirement 3: Not-yet-graded (passed=None) is neither failure nor overdue
+                elif reg.result.attended and reg.result.passed == False:
                     cross_run_test_results[uid][test_num]['failed'] = True
+                # Track absence for overdue calculation (Requirement 2)
+                if not reg.result.attended:
+                    cross_run_test_results[uid][test_num]['had_absence'] = True
 
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -714,12 +724,15 @@ class ProgressCalculator:
                 # Cross-run aggregation: check if ANY registration for this test passed
                 is_passed = test_agg and test_agg.get('passed', False)
                 is_failed = test_agg and test_agg.get('failed', False) and not is_passed
+                had_absence = test_agg and test_agg.get('had_absence', False)
 
                 if is_failed:
                     tests_failed += 1
 
                 # Count due tests - use the aggregated registration status
-                # User has a result for this test number if there's any entry in test_agg
+                # Requirement 2: Absent tests are overdue (not failed) after due date
+                # Requirement 3: Ungraded/pending-grade tests are NOT overdue
+                # has_any_result means there's an entry in test_agg (i.e., some registration exists)
                 has_any_result = test_agg is not None
                 
                 if due_date and due_date <= now:
@@ -727,8 +740,12 @@ class ProgressCalculator:
                     if is_passed:
                         tests_completed += 1
                     elif not has_any_result:
-                        # Not registered for this test number at all and overdue
+                        # Never registered for this test number at all and overdue
                         overdue_tests += 1
+                    elif had_absence and not is_passed:
+                        # Recorded as absent - treat as test not taken, shows Overdue (Requirement 2)
+                        overdue_tests += 1
+                    # else: has registrations but they're awaiting grade - NOT overdue (Requirement 3)
 
                 # Track next unpassed test
                 if not is_passed and next_test_number is None:
@@ -1164,6 +1181,13 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        Rules (per specification):
+        1. Failed = attended AND graded as fail (passed=False)
+        2. Absence is not failure - shows Overdue after due date, Not yet due before
+        3. Not-yet-graded (no passed result recorded) = Pending grade, never Failed/Overdue
+        4. Passed = attended AND passing result recorded
+        5. Never registered = Not yet due before deadline, Overdue after
+
         Args:
             registration: TestRegistration record (or None if not registered)
             due_date: When the test is due (or None if no schedule)
@@ -1183,19 +1207,32 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+
+            # Requirement 3: A test with no pass/fail recorded is awaiting a grade
+            # This applies even if the student attended or has a score
+            if result.passed is None:
+                return TestStatus.REGISTERED_NOT_GRADED
+
+            # Now we have an explicit pass/fail decision
+
+            # Requirement 1: Failed only when attended AND graded as fail
+            # Requirement 2: Absence is not failure - attendance is authoritative
+            if not result.attended:
+                # Student was absent - treat as test not taken
+                # Overdue after due date, Not yet due before
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Student attended and a pass/fail decision was recorded
             if result.passed:
-                # Check if it was on time
+                # Passed - check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
+
+            # Attended AND explicitly graded as fail (passed=False)
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered but no result recorded yet - awaiting a grade
         return TestStatus.REGISTERED_NOT_GRADED
