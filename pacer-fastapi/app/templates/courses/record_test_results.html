@@ -14,6 +14,32 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+<!-- Add participant (walk-in) form -->
+<div class="card mb" style="background:var(--surface,white);border:1px solid var(--border,#ddd);padding:1rem;">
+  <h3 style="margin:0 0 0.5rem 0">Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant" style="display:flex;gap:0.5rem;align-items:flex-end;flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <label for="add_user_id" class="small">Participant</label><br>
+      <select id="add_user_id" name="user_id" style="width:auto;">
+        {% for p in participants %}
+          <option value="{{ p.id }}" data-next-test-id="{{ next_test_by_user.get(p.id).id if next_test_by_user.get(p.id) else '' }}">{{ p.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="add_test_id" class="small">Test</label><br>
+      <select id="add_test_id" name="test_id" style="width:auto;">
+        <option value="">(next not-yet-passed)</option>
+        {% for test in course_tests %}
+          <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+
 {% if registrations %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -22,10 +48,12 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +61,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,6 +82,21 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test" style="display:inline-flex;gap:0.25rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="change_test_{{ reg.id }}" class="sr-only">Change test</label>
+                <select id="change_test_{{ reg.id }}" name="test_id" style="width:auto;">
+                  {% if next_test_by_user.get(reg.user_id) %}
+                    <option value="{{ next_test_by_user.get(reg.user_id).id }}">(next not-yet-passed)</option>
+                  {% endif %}
+                  {% for test in course_tests %}
+                    <option value="{{ test.id }}">{{ test.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn" style="font-size:0.8rem;">Change test</button>
+              </form>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
@@ -67,4 +111,28 @@
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<!-- Script to update the add-participant test dropdown when participant changes -->
+<script>
+(function() {
+  const userSelect = document.getElementById('add_user_id');
+  const testSelect = document.getElementById('add_test_id');
+  if (!userSelect || !testSelect) return;
+
+  function setSelected() {
+    const opt = userSelect.options[userSelect.selectedIndex];
+    const nextTestId = opt ? opt.dataset.nextTestId : undefined;
+
+    // If there is a next-not-yet-passed test, default to it
+    if (nextTestId) {
+      testSelect.value = nextTestId;
+    } else {
+      testSelect.value = '';
+    }
+  }
+
+  userSelect.addEventListener('change', setSelected);
+  setSelected();
+})();
+</script>
 {% endblock %}
