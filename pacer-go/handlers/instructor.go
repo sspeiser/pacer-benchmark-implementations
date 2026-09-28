@@ -1071,17 +1071,18 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			}
 
 			// Days since last attended: most recent attended test date.
-			var lastAttendedAt sql.NullTime
-			db.QueryRow(`
+			var lastAttendedAt string
+			if rowErr := db.QueryRow(`
 				SELECT MAX(td.scheduled_at) FROM test_registrations tg4
 				JOIN tests t2 ON t2.id = tg4.test_id
 				JOIN test_dates td ON td.id = tg4.test_date_id
 				LEFT JOIN test_results tr4 ON tr4.test_registration_id = tg4.id
 				WHERE tg4.user_id = ? AND t2.course_id = ? AND tr4.attended = 1`,
-				p.User.ID, course.ID).Scan(&lastAttendedAt)
-			if lastAttendedAt.Valid {
-				days := int(time.Since(lastAttendedAt.Time).Hours() / 24)
-				p.DaysSinceLastAttended = &days
+				p.User.ID, course.ID).Scan(&lastAttendedAt); rowErr == nil && lastAttendedAt != "" {
+				if t, tErr := time.Parse(time.RFC3339, lastAttendedAt); tErr == nil {
+					days := int(time.Since(t).Hours() / 24)
+					p.DaysSinceLastAttended = &days
+				}
 			}
 
 			// Registered ahead: any registration for a future test date.
