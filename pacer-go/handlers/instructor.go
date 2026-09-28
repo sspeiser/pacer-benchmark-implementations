@@ -1516,11 +1516,13 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
 			if tests != nil {
 				for _, t := range tests {
-					if t.Result != nil && *t.Result.Percentage > 0 {
+					// Count test as done if there's a result with a recorded percentage
+					if t.Result != nil && t.Result.Percentage != nil && *t.Result.Percentage > 0 {
 						p.TestsDone++
-						if t.Result.Passed == nil || !*t.Result.Passed {
-							p.FailedTests++
-						}
+					}
+					// Failed only when attended AND graded as failing (pass/fail decided and not passed)
+					if t.Result != nil && t.Result.Attended && t.Result.Passed != nil && !*t.Result.Passed {
+						p.FailedTests++
 					}
 				}
 			}

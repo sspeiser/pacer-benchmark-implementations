@@ -315,7 +315,29 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// Handle typed nil pointers: a (*bool)(nil) boxed into interface{}
+			// is NOT == nil because the interface value carries a non-nil type.
+			switch val := v.(type) {
+			case *bool:
+				return val == nil
+			case *int:
+				return val == nil
+			case *float64:
+				return val == nil
+			case *time.Time:
+				return val == nil
+			case *string:
+				return val == nil
+			case *int64:
+				return val == nil
+			default:
+				return false
+			}
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
