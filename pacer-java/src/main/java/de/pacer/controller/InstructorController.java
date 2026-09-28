@@ -660,20 +660,25 @@ public class InstructorController {
 
         CourseRun run = resolveRun(id, course);
         List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getCourseRunOverview(course, participants);
+        List<ProgressService.NextTestSummaryRow> summaryRows = progressService.computeNextTestSummary(course, participants);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
+            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
+                String openFailStr = row.openFailures() != null ? String.valueOf(row.openFailures()) : "—";
+                String daysStr = row.daysSinceLastAttended() != null ? String.valueOf(row.daysSinceLastAttended()) : "—";
+                String regAhead = row.registeredAhead() ? "✓" : "";
+                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(), row.pace(),
                         row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
                         row.goalsAchieved(), row.totalGoals(),
                         row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+                        row.totalTestFailures(), openFailStr, daysStr, regAhead,
+                        row.status().label());
             }
             return null;
         }
@@ -682,6 +687,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
