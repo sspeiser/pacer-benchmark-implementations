@@ -142,6 +142,11 @@ urlpatterns = [
         name="unenroll_from_run",
     ),
     path(
+        "<slug:slug>/instructor/courseruns/<int:course_run_id>/move/<int:enrollment_id>/",
+        instructor_views.move_participant_to_run,
+        name="move_participant_to_run",
+    ),
+    path(
         "<slug:slug>/instructor/courseruns/<int:course_run_id>/create-test-dates/",
         instructor_views.create_test_dates,
         name="create_test_dates",
