@@ -177,6 +177,11 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        # New fields for enhanced metrics
+        sitting_failures=0,
+        open_failures=0,
+        days_since_last_active=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +203,11 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        # New fields
+        self.sitting_failures = sitting_failures
+        self.open_failures = open_failures
+        self.days_since_last_active = days_since_last_active
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -653,6 +663,12 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # Build a list of ALL registrations per user (not deduplicated by test)
+        # for computing sitting-level metrics
+        all_user_registrations: dict[int, list[TestRegistration]] = {}
+        for reg in all_registrations:
+            all_user_registrations.setdefault(reg.user_id, []).append(reg)
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
@@ -754,6 +770,59 @@ class ProgressCalculator:
             else:
                 status = ParticipantStatus.GREEN
 
+            # --- New metrics: computed over entire course history ---
+
+            # sitting_failures: count of all individual failed sittings
+            user_regs = all_user_registrations.get(user.id, [])
+            sitting_failures = 0
+            for reg in user_regs:
+                if hasattr(reg, "result") and reg.result is not None:
+                    if reg.result.attended and reg.result.passed is False:
+                        sitting_failures += 1
+
+            # open_failures: failed attempts on the participant's next unpassed test
+            open_failures = 0
+            if next_test_number is not None:
+                # Find the Test object for the next unpassed test
+                next_test_obj = None
+                for t in tests:
+                    if t.running_number == next_test_number:
+                        next_test_obj = t
+                        break
+                if next_test_obj is not None:
+                    for reg in user_regs:
+                        if reg.test_id == next_test_obj.id:
+                            if hasattr(reg, "result") and reg.result is not None:
+                                if reg.result.attended and reg.result.passed is False:
+                                    open_failures += 1
+
+            # days_since_last_active: days since most recent unit completion or test attendance
+            last_activity = None
+            for unit in units:
+                progress = progress_lookup.get((user.id, unit.id))
+                if progress and progress.finished_at is not None:
+                    if last_activity is None or progress.finished_at > last_activity:
+                        last_activity = progress.finished_at
+
+            # Check test attendance (use scheduled date from test_date)
+            for reg in user_regs:
+                if hasattr(reg, "result") and reg.result is not None:
+                    if reg.result.attended and reg.test_date and reg.test_date.scheduled_at:
+                        if last_activity is None or reg.test_date.scheduled_at > last_activity:
+                            last_activity = reg.test_date.scheduled_at
+
+            if last_activity is not None:
+                days_since_last_active = (now - last_activity).days
+            else:
+                days_since_last_active = None
+
+            # registered_ahead: whether the student has ANY registration for an upcoming/future test date
+            registered_ahead_flag = False
+            for reg in user_regs:
+                if reg.test_date and reg.test_date.scheduled_at.date() >= now.date():
+                    registered_ahead_flag = True
+                    break
+
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
@@ -779,6 +848,10 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    sitting_failures=sitting_failures,
+                    open_failures=open_failures,
+                    days_since_last_active=days_since_last_active,
+                    registered_ahead=registered_ahead_flag,
                 )
             )
 

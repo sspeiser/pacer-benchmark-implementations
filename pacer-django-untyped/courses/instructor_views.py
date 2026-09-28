@@ -484,6 +484,47 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Build next-test summary: per test, how many have it up next and how many on 2nd+ try
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    from collections import defaultdict
+    up_next_per_test = defaultdict(int)
+    second_try_per_test = defaultdict(int)
+
+    # Count failed sittings per user per test (to determine if they're retrying)
+    failed_results = TestResult.objects.filter(
+        passed=False,
+        attended=True,
+        test_registration__user_id__in=[p.user_id for p in participants],
+        test_registration__test__course=course,
+    ).values_list("test_registration__user_id", "test_registration__test_id")
+
+    user_test_fails = {}
+    for uid, tid in failed_results:
+        key = (uid, tid)
+        user_test_fails[key] = user_test_fails.get(key, 0) + 1
+
+    # Map test running_number to Test object for matching
+    test_by_number = {t.running_number: t for t in tests}
+
+    for p in participants:
+        if p.next_test_number is not None and p.next_test_number in test_by_number:
+            t = test_by_number[p.next_test_number]
+            up_next_per_test[t.id] += 1
+            # Check if this user has previous failures for this test (2nd+ try)
+            if user_test_fails.get((p.user_id, t.id), 0) >= 1:
+                second_try_per_test[t.id] += 1
+
+    next_test_summary = []
+    for t in tests:
+        up_next_count = up_next_per_test.get(t.id, 0)
+        if up_next_count > 0:
+            next_test_summary.append({
+                "test_name": f"Test {t.running_number}: {t.title}",
+                "up_next_count": up_next_count,
+                "second_try_count": second_try_per_test.get(t.id, 0),
+            })
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run.id}_overview.csv"
@@ -501,8 +542,10 @@ def course_run_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -518,8 +561,10 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.sitting_failures,
+                p.open_failures,
+                p.days_since_last_active if p.days_since_last_active is not None else "",
+                "Yes" if p.registered_ahead else "No",
                 p.status.label,
             ])
 
@@ -546,6 +591,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
