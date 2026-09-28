@@ -726,7 +726,7 @@ class ProgressCalculator:
                 reg = user_registrations.get(test.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_failed = reg and hasattr(reg, "result") and reg.result and reg.result.attended and reg.result.passed is False
 
                 if is_failed:
                     tests_failed += 1
@@ -1137,19 +1137,29 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+
+            # Absent (not attended) - treat as "not taken", never mark as Failed
+            if not result.attended:
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Attended - check grading state
+            # Explicitly passed
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+            # Explicitly failed (attended=True AND passed=False)
+            if result.passed is False:
+                return TestStatus.FAILED
+
+            # Ungraded/No explicit pass/fail determination yet - neutral state
             return TestStatus.REGISTERED_NOT_GRADED
 
-        # Registered late and not graded
+        # Registered but no result record at all - pending grade
         return TestStatus.REGISTERED_NOT_GRADED

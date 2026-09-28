@@ -42,18 +42,17 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
-                    <span class="status status-passed">Passed</span>
-                    {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
-                    <span class="status status-failed">Failed</span>
+                {% if reg.result %}
+                    {# Result exists - show actual grading/outcome status #}
+                    <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                     {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                 {% elif reg %}
+                    {# Registration exists but no result yet - test hasn't happened or was missed without result #}
                     <span class="status status-registered">Registered</span>
                     <small>{{ reg.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
+                    {# No registration but overdue/not-yet-due status from service calculation #}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}
                     <span class="status">Not Registered</span>
@@ -105,9 +104,16 @@
                     {% for reg in test_date.user_registrations %}
                         {{ reg.test.title }}
                         {% if reg.result %}
-                            {% if reg.result.passed %}<span class="status status-passed">Passed</span>
-                            {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
-                            {% else %}<span class="status">Result Recorded</span>{% endif %}
+                            {% if reg.result.attended %}
+                                {# Attended - show actual pass/fail based on grading #}
+                                {% if reg.result.passed %}<span class="status status-passed">Passed</span>
+                                {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
+                                {% else %}<span class="status status-pending">Pending grade</span>{% endif %}
+                            {% else %}
+                                {# Not attended - treat as "not taken", never show Failed #}
+                                {% if test_date.scheduled_at < now %}<span class="status status-red">Overdue</span>
+                                {% else %}<span class="status status-grey">Not yet due</span>{% endif %}
+                            {% endif %}
                             {% if reg.result.percentage is not None %}<small>({{ reg.result.percentage }}%)</small>{% endif %}
                             {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                         {% elif test_date.scheduled_at < now %}
