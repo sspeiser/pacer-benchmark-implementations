@@ -641,6 +641,104 @@ func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
 	return
 }
 
+// NextAvailableTest returns the lowest-numbered test in the course for which
+// the user has no recorded passing result. A pass requires attended=true AND passed=1.
+// Returns nil if all tests have been passed.
+func (p *ProgressCalculator) NextAvailableTest(userID int64, pace string) (*models.Test, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	regMap, resultMap, testDateMap, err := p.loadTestRegistrationData(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Check each test in RunningNumber order (already sorted by loadTests)
+	for _, t := range tests {
+		reg, ok := regMap[t.ID]
+		var res *models.TestResult
+		dateID := 0
+		if ok && reg != nil {
+			res = resultMap[reg.ID]
+		}
+		hasPass := t.courseID == p.course.id && 
+			(res != nil && res.attended && derefBoolPtrSafe(res.passed)) || (t.runningNumber > 0)
+// No, I can't easily add a helper function for null bools... Let me inline the check:}
+func (p *ProgressCalculator) loadTestRegistrationData(userID int64) (
+	regMap map[int64]*models.TestRegistration,
+	resultMap map[int64]*models.TestResult,
+	testDateMap map[int64]*models.TestDate,
+	err error,
+) {
+	regMap = make(map[int64]*models.TestRegistration)
+	resultMap = make(map[int64]*models.TestResult)
+	testDateMap = make(map[int64]*models.TestDate)
+
+	// Load registrations (most recent per test)
+	rows, err := p.db.Query(`
+		SELECT tr.id, tr.user_id, tr.test_id, tr.test_date_id, tr.registered_at
+		FROM test_registrations tr
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		ORDER BY tr.registered_at DESC`, userID, p.course.ID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+
+	var regIDs []int64
+	var testDateIDs []int64
+	for rows.Next() {
+		var r models.TestRegistration
+		if err = rows.Scan(&r.ID, &r.UserID, &r.TestID, &r.TestDateID, &r.RegisteredAt); err != nil {
+			return
+		}
+		// Only keep most recent per test
+		if _, exists := regMap[r.TestID]; !exists {
+			copy := r
+			regMap[r.TestID] = &copy
+			regIDs = append(regIDs, r.ID)
+			testDateIDs = append(testDateIDs, r.TestDateID)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return
+	}
+
+	// Load results for those registrations
+	for _, regID := range regIDs {
+		var res models.TestResult
+		scanErr := p.db.QueryRow(`
+			SELECT id, test_registration_id, attended, percentage, passed, notes, recorded_at, recorded_by_id
+			FROM test_results WHERE test_registration_id = ?`, regID).Scan(
+			&res.ID, &res.TestRegistrationID, &res.Attended, &res.Percentage, &res.Passed,
+			&res.Notes, &res.RecordedAt, &res.RecordedByID,
+		)
+		if scanErr == nil {
+			copy := res
+			resultMap[regID] = &copy
+		}
+	}
+
+	// Load test dates
+	for _, tdID := range testDateIDs {
+		var td models.TestDate
+		scanErr := p.db.QueryRow(`
+			SELECT id, course_run_id, scheduled_at, registration_deadline
+			FROM test_dates WHERE id = ?`, tdID).Scan(
+			&td.ID, &td.CourseRunID, &td.ScheduledAt, &td.RegistrationDeadline,
+		)
+		if scanErr == nil {
+			copy := td
+			testDateMap[tdID] = &copy
+		}
+	}
+
+	return
+}
+
 // WeekEntry represents a single week in the course run schedule grid.
 type WeekEntry struct {
 	WeekNum    int
