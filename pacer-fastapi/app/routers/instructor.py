@@ -643,6 +643,9 @@ def course_run_overview(
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run)
 
+    # Build the next-test summary for this run
+    summary = calc.build_run_summary(course_run)
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
@@ -654,13 +657,17 @@ def course_run_overview(
                 "Total Units",
                 "Passed Tests",
                 "Total Tests",
-                "Failed Tests",
-                "Next Unit",
-                "Next Test",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
                 "Status",
             ]
         )
         for p in participants:
+            # Open failures: show as empty string when None (no next test)
+            open_failures_str = str(p.open_failures) if p.open_failures is not None else ""
+            days_since_str = str(p.days_since_last_attended) if p.days_since_last_attended is not None else ""
             writer.writerow(
                 [
                     p.full_name,
@@ -669,9 +676,10 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit,
-                    p.next_test,
+                    p.total_failures,
+                    open_failures_str,
+                    days_since_str,
+                    "Yes" if p.registered_ahead else "No",
                     p.status.label,
                 ]
             )
@@ -685,7 +693,7 @@ def course_run_overview(
         )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"course_run": course_run, "participants": participants})
+    base.update({"course_run": course_run, "participants": participants, "summary": summary})
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
