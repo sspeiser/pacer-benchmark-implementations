@@ -209,12 +209,13 @@ public class ProgressService {
     }
 
     public enum TestStatus {
-        NOT_REGISTERED, REGISTERED, PASSED, FAILED, OVERDUE;
+        NOT_REGISTERED, REGISTERED, PENDING_GRADE, PASSED, FAILED, OVERDUE;
 
         public String cssClass() {
             return switch (this) {
                 case NOT_REGISTERED -> "grey";
                 case REGISTERED -> "pending";
+                case PENDING_GRADE -> "neutral-grey";  // Visibly distinct from failed/overdue red
                 case PASSED -> "passed";
                 case FAILED, OVERDUE -> "red";
             };
@@ -224,6 +225,7 @@ public class ProgressService {
             return switch (this) {
                 case NOT_REGISTERED -> "Not yet due";
                 case REGISTERED -> "Registered";
+                case PENDING_GRADE -> "Pending grade";  // Spec: clearly marked as such or similar neutral wording
                 case PASSED -> "Passed";
                 case FAILED -> "Failed";
                 case OVERDUE -> "Overdue";
@@ -242,18 +244,42 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+                // Requirement 6, line 125
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
         if (registration == null) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Registration exists. Check outcome.
+        
+        // Requirement 3: If attended but no pass/fail decision yet → Pending grade
+        if (result == null) {
+            return TestStatus.PENDING_GRADE;  // Registered, not graded anywhere in system
+        } else {
+            // Result record exists. Check what's been decided.
+            boolean isPassed = Boolean.TRUE.equals(result.getPassed());
+            
+            // Requirement 1: A recorded pass always means test was passed (late or on-time)
+            if (isPassed) return TestStatus.PASSED;
+            
+            // Not a pass - need failed AND attended to count as failure
+            boolean thisFailed = Boolean.FALSE.equals(result.getPassed()) && result.isAttended();
+            if (thisFailed) {
+                // Requirement 1: Attended + fail recorded → Failed (not overwritten)
+                return TestStatus.FAILED;
+            }
+            
+            // Not a failure - check for absent without grade
+            if (!result.isAttended()) {
+                boolean overdue = dueDate != null && now.isAfter(dueDate);
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
         }
-        return TestStatus.REGISTERED;
-    }
+                
 
+        // Requirement 3 continues above - not attended without grade → Not Yet Due or registered (based on whether due)
+    }
+    }
     // =========================================================================
     // Instructor overview
     // =========================================================================
@@ -334,7 +360,11 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            // Aggregate test results by test number across every non-Demo run the
+            /** Aggregate test results by test number across every non-Demo run the
+     * participant is enrolled in (Requirements 2, 3 & 6). A test counts as passed if any run's result for it is a pass;
+     * as failed only when attended AND graded fail per Requirement 1. Pending/ungraded tests do not count toward fails.
+    */
+            List<TestRegistration> registrations =
             // participant is enrolled in (Requirements 2, 3 & 6). A test number counts
             // as passed if any run's result for it is a pass; as failed if a run failed
             // it and none passed. A representative registration/result per test number
