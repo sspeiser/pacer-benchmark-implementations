@@ -108,6 +108,7 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/add-registration/", handlers.AddTestRegistration(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/registrations/{regID}/change-test/", handlers.ChangeRegistrationTest(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/participants/{id}", handlers.ParticipantDetail(database, renderer))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
