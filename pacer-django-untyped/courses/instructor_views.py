@@ -597,6 +597,125 @@ def course_run_overview(
 
 
 @login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request, slug, course_user_id, ctx=None
+):
+    """
+    Read-only detail page for a single participant.
+
+    Shows aggregated statistics matching the run overview, listed course runs,
+    unit progress table (finished vs in-progress), and full test history.
+    Contains zero mutating form controls inside <main>.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from courses.models import UnitProgress
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    # -- Participant overview row (aggregated stats matching the run table) --
+    calc = ProgressCalculator(course)
+    all_overview = calc.get_instructor_overview()
+    participant_row = None
+    for p in all_overview:
+        if p.user_id == user.id:
+            participant_row = p
+            break
+
+    # -- Course runs the student is enrolled in --
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # -- Unit statuses for this user (from ProgressCalculator) --
+    unit_statuses = calc.get_statuses_for_user(user, pace=course_user.pace)
+
+    # Separate finished and in-progress units
+    from courses.services.progress import UnitStatus as US
+
+    finished_units = []
+    in_progress_units = []
+    for us_item in unit_statuses:
+        if us_item.status in (US.COMPLETED, US.COMPLETED_LATE):
+            finished_units.append({
+                "number": us_item.unit_number,
+                "title": us_item.unit_title,
+                "status": us_item.status.label,
+                "css_class": us_item.status.css_class,
+                "finished_at": us_item.finished_at,
+            })
+        else:
+            in_progress_units.append({
+                "number": us_item.unit_number,
+                "title": us_item.unit_title,
+                "status": us_item.status.label,
+                "css_class": us_item.status.css_class,
+                "finished_at": None,
+            })
+
+    # -- Full test history --
+    test_registrations = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "test_date__scheduled_at")
+    )
+
+    test_history = []
+    for reg in test_registrations:
+        entry = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "registered_at": reg.registered_at,
+            "test_date": reg.test_date.scheduled_at,
+        }
+
+        if hasattr(reg, "result") and reg.result:
+            result = reg.result
+            entry.update({
+                "attended": result.attended,
+                "score_percentage": result.score_percentage,
+                "passed": result.passed,
+                "notes": result.notes or "",
+                "status": "graded",
+            })
+        else:
+            entry.update({
+                "attended": None,
+                "score_percentage": None,
+                "passed": None,
+                "notes": "",
+                "status": "awaiting",
+            })
+
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "user": user,
+            "course_user": course_user,
+            "participant_row": participant_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
+
+
+@login_required
 @with_course_context()
 def course_run_enrollments(
     request, slug, course_run_id, ctx = None
