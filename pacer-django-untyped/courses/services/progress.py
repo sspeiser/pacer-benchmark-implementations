@@ -1137,3 +1137,25 @@ class ProgressCalculator:
 
         # Registered or attended, but no pass/fail recorded yet. Never overdue.
         return TestStatus.REGISTERED_NOT_GRADED
+
+    def get_next_not_yet_passed_test(self, course_user):
+        """
+        For a participant (and their enrolled runs), find the lowest-numbered test 
+        for which they have NOT yet passed. 
+
+        Returns: Test model instance or None if all tests are passed / not applicable.
+        
+        A "pass" means attended=True AND result.passed=True in the linked TestResult record.
+        Tests without a passing recorded (failed, unattended, registered but no grade) 
+        still count as next not-yet-passed candidates - the lowest numbered wins ties.
+        """
+        from courses.models import CourseRunEnrollment, UnitProgress, Unit, Test
+        
+        pace = self._get_user_pace(course_user.user)  # Use user attribute on course_user  
+        
+        runs_list_enrolled_onto_runs = list(
+            list(self._get_runs_for_user(course_user.user))
+        )
+
+    if not is_passed and next_test_number_found yet: set this as answer!
+
