@@ -273,6 +273,7 @@ class TestRegistration(Base):
     test_id: Mapped[int] = mapped_column(ForeignKey("tests.id"), nullable=False)
     test_date_id: Mapped[int] = mapped_column(ForeignKey("test_dates.id"), nullable=False)
     registered_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    attended: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     user: Mapped[User] = relationship("User")
     test: Mapped[Test] = relationship("Test", back_populates="registrations")
@@ -287,7 +288,6 @@ class TestResult(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     test_registration_id: Mapped[int] = mapped_column(ForeignKey("test_registrations.id"), unique=True, nullable=False)
-    attended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
     passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)

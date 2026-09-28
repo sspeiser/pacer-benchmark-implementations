@@ -25,7 +25,7 @@
         <tr>
           <td>{{ ti.test.running_number }}</td>
           <td>{{ ti.test.title }}</td>
-          <td><span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span></td>
+          <td><span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span>{% if ti.attended %} <span title="Attended" style="color: var(--success);">✓</span>{% endif %}</td>
           <td class="muted small">{{ ti.due_date | format_date if ti.due_date else "—" }}</td>
           <td class="muted small">
             {% if ti.registration %}

@@ -28,7 +28,6 @@
             <th>Attended</th>
             <th>Percentage</th>
             <th>Passed</th>
-            <th>Notes</th>
           </tr>
         </thead>
         <tbody>
@@ -38,12 +37,15 @@
               <td>{{ reg.user.email }}</td>
               <td style="text-align:center">
                 <input type="checkbox" name="attended_{{ reg.id }}"
-                  {% if reg.result and reg.result.attended %}checked{% endif %}>
+                  {% if reg.attended %}checked{% endif %}>
               </td>
               <td>
-                <input type="number" name="percentage_{{ reg.id }}" step="any" style="width:80px"
-                  value="{{ reg.result.percentage if reg.result and reg.result.percentage is not none else '' }}">
-                <span class="muted small">%</span>
+                <select name="percentage_{{ reg.id }}">
+                  <option value="">—</option>
+                  {% for val in range(0, 101, 5) -%}
+                    <option value="{{ val }}" {% if reg.result and reg.result.percentage is not none and reg.result.percentage == val %}selected{% endif %}>{{ val }}%</option>
+                  {%- endfor %}
+                </select>
               </td>
               <td>
                 <select name="passed_{{ reg.id }}" style="width:100px">
@@ -52,14 +54,16 @@
                   <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
                 </select>
               </td>
-              <td>
-                <input type="text" name="notes_{{ reg.id }}"
-                  value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
-              </td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
+
+      <div class="card mt mb">
+        <h3 style="margin-top:0;">Notes</h3>
+        <textarea name="notes" rows="4" style="width:100%;resize:vertical;"
+          placeholder="General notes about this test session...">{{ notes|default('') }}</textarea>
+      </div>
 
       <div class="flex mt">
         <button type="submit" class="btn btn-primary">Save Results</button>

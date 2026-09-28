@@ -120,6 +120,11 @@ class TestInfo:
     result: TestResult | None
     available_dates: list[TestDate] = field(default_factory=list)
 
+    @property
+    def attended(self) -> bool:
+        """True if the participant has attended this test."""
+        return self.registration is not None and self.registration.attended is True
+
 
 @dataclass
 class ParticipantInfo:
@@ -280,8 +285,10 @@ class ProgressCalculator:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
             return TestStatus.FAILED
-        if registration:
+        # No result yet. Has the participant attended? (attended but not graded)
+        if registration and registration.attended:
             return TestStatus.REGISTERED_NOT_GRADED
+        # Not registered or hasn't attended — check due date
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE

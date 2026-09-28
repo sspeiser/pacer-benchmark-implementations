@@ -1160,16 +1160,19 @@ async def test_results_post(
             return redirect
         percentages[reg.id] = value
 
+    # Collect per-registration fields (attended, passed) but now attendance is
+    # tracked on TestRegistration instead of TestResult.
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
         passed_key = f"passed_{reg.id}"
-        notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
         passed_str = form.get(passed_key, "")
-        notes = str(form.get(notes_key, ""))
 
         percentage = percentages[reg.id]
+
+        # Update attendance directly on the registration
+        reg.attended = attended
 
         passed: bool | None = None
         if passed_str == "true":
@@ -1177,20 +1180,20 @@ async def test_results_post(
         elif passed_str == "false":
             passed = False
 
+        # When an instructor records that a participant attended the test,
+        # set TestRegistration.attended = True without creating a TestResult object.
+        # TestResults are still created/updated when pass/fail and percentage info
+        # is provided alongside attendance (for proper grading).
         if reg.result:
-            reg.result.attended = attended
             reg.result.percentage = percentage
             reg.result.passed = passed
-            reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
             reg.result.recorded_by_id = current_user.id
-        else:
+        elif passed is not None or percentage is not None:
             result = TestResult(
                 test_registration_id=reg.id,
-                attended=attended,
                 percentage=percentage,
                 passed=passed,
-                notes=notes,
                 recorded_at=datetime.utcnow(),
                 recorded_by_id=current_user.id,
             )
