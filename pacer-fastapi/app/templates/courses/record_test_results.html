@@ -18,6 +18,20 @@
 
 {% if ctx.can_manage_enrollments %}
   {% if registrations %}
+    {# ---- "Add participant" walk-in form ---- #}
+    <form id="add-participant-form" method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" class="mb">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <span class="muted small">Walk-in: </span>
+      <select name="user_id" id="add-participant-select">
+        <option value="">— Select participant —</option>
+        {% for cu in available_users %}
+          <option value="{{ cu.user.id }}">{{ cu.user.username }} – {{ cu.user.full_name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary" style="font-size:0.85rem;padding:0.25rem 0.75rem">Add participant</button>
+    </form>
+
+    {# ---- Main grade-save form (unchanged except for new Change-test column) ---- #}
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <table>
@@ -25,17 +39,43 @@
           <tr>
             <th>Participant</th>
             <th>Email</th>
+            <th>Test</th>
             <th>Attended</th>
             <th>Percentage</th>
             <th>Passed</th>
             <th>Notes</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="registrations-body">
           {% for reg in registrations %}
-            <tr>
+            {# Compute the next not-yet-passed test for defaults #}
+            {% set unpassed = _next_unpassed_for_user(reg.user_id) %}
+            {% set default_test_id = unpassed[0].id if unpassed else (reg.test.id if reg.test else '') %}
+
+            <tr id="reg-row-{{ reg.id }}" data-reg-id="{{ reg.id }}">
               <td>{{ reg.user.full_name }}</td>
               <td>{{ reg.user.email }}</td>
+              <td>
+                {# Change-test inline form – submitted independently #}
+                <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test/" class="inline-form change-test-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <select
+                    name="new_test_id"
+                    data-original="{{ reg.test.id if reg.test else '' }}"
+                    onchange="handleChangeTest(this, '{{ course.slug }}', {{ test_date.id }}, {{ reg.id }})"
+                    style="width:160px;font-size:0.85rem"
+                    aria-label="Change test for {{ reg.user.username }}"
+                  >
+                    <option value="">—</option>
+                    {% for t in all_tests %}
+                      <option value="{{ t.id }}"
+                        {% if (reg.test_id == t.id) or (not reg.test and t.id == default_test_id) %}selected{% endif %}>
+                        {{ t.title }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </td>
               <td style="text-align:center">
                 <input type="checkbox" name="attended_{{ reg.id }}"
                   {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -67,10 +107,73 @@
       </div>
     </form>
   {% else %}
+    {# No registrations yet – offer walk-in only #}
     <div class="alert alert-info">No participants registered for this test date.</div>
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" class="mb">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <span class="muted small">Walk-in: </span>
+      <select name="user_id">
+        {% for cu in available_users %}
+          <option value="{{ cu.user.id }}">{{ cu.user.username }} – {{ cu.user.full_name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </form>
     <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
   {% endif %}
 {% else %}
 <p class="error">Only instructors can change enrollments.</p>
 {% endif %}
+
+{# ---- JavaScript for independent structural updates ---- #}
+<script>
+// Change-test: send fetch POST, then update the select's data-original.
+function handleChangeTest(selectEl, slug, test_date_id, reg_id) {
+    const newTestId = selectEl.value;
+    if (!newTestId || newTestId === selectEl.dataset.original) return;
+    const form = selectEl.closest('form');
+    const formData = new FormData(form);
+    fetch('/courses/' + slug + '/instructor/test-dates/' + test_date_id + '/results/' + reg_id + '/change-test/', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    }).then(function(res) {
+        if (res.ok) {
+            selectEl.dataset.original = newTestId;
+        } else if (res.redirected && res.type !== 'opaqueredirect') {
+            // FastAPI redirects on success – follow it.
+            window.location.reload();
+        } else {
+            // On error, revert the select.
+            selectEl.value = selectEl.dataset.original || '';
+        }
+    }).catch(function() {
+        selectEl.value = selectEl.dataset.original || '';
+    });
+}
+
+// "Add participant" form: intercept submit, send via fetch, reload on success.
+document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('add-participant-form');
+    if (!form) return;
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var selectEl = form.querySelector('[name="user_id"]');
+        if (!selectEl || !selectEl.value) return;
+        var formData = new FormData(form);
+        fetch(form.action, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function(res) {
+            // On success FastAPI redirects; reload the page to reflect new registration.
+            window.location.reload();
+        }).catch(function() {
+            alert('Could not add participant.');
+        });
+    });
+});
+</script>
 {% endblock %}
