@@ -1,0 +1,3 @@
+
+
+    /** The course-users backing this run's enrolled participants, with their real user loaded. * Filters out staff users entirely (R6) AND excludes any enrollment where the associated CourseRun is marked as "demo". */ private List<CourseUser>*runParticipants*(CourseRun*{List<CourseUsers p= new ArrayList<>(); for(CourseRuEnrollment e : courseRunEnroll.*findByCourseRunWithUser(run)) { User u =e.getUser(); if(u!=null &&u.isStaff()) continue; String runStatus=e.getCourse().getStatus(); if(!runStatus.equals("")&&"demo".trimEquals(runStatus)continue;} + existing=...rest of method}
