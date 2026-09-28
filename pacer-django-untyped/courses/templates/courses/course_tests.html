@@ -42,21 +42,25 @@
                 {% endif %}
             </td>
             <td>
-                {% if reg.result.passed == True %}
-                    <span class="status status-passed">Passed</span>
-                    {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
-                {% elif reg.result.passed == False %}
-                    <span class="status status-failed">Failed</span>
-                    {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
-                    {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                {% if reg and reg.result %}
+                    {% if reg.result.passed == True %}
+                        <span class="status status-passed">Passed</span>
+                        {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
+                        {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                    {% elif reg.result.passed == False and reg.result.attended %}
+                        <span class="status status-failed">Failed</span>
+                        {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
+                        {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
+                    {% elif reg.result.passed == False and not reg.result.attended %}
+                        <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
+                    {% endif %}
                 {% elif reg %}
                     <span class="status status-registered">Registered</span>
                     <small>{{ reg.test_date.scheduled_at|date }}</small>
                 {% elif test_s %}
                     <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                 {% else %}
-                    <span class="status">Not Registered</span>
+                    <span class="status status-grey">Not yet due</span>
                 {% endif %}
             </td>
         </tr>
@@ -105,13 +109,15 @@
                     {% for reg in test_date.user_registrations %}
                         {{ reg.test.title }}
                         {% if reg.result %}
-                            {% if reg.result.passed %}<span class="status status-passed">Passed</span>
-                            {% elif reg.result.passed == False %}<span class="status status-failed">Failed</span>
-                            {% else %}<span class="status">Result Recorded</span>{% endif %}
+                            {% if reg.result.passed == True and reg.result.attended %}<span class="status status-passed">Passed</span>
+                            {% elif reg.result.passed == False and reg.result.attended %}<span class="status status-failed">Failed</span>
+                            {% elif reg.result.passed != None and not reg.result.attended %}<span class="status status-red">Absent</span>
+                            {% elif reg.result.passed is None %}<span class="status status-pending">Pending grade</span>
+                            {% endif %}
                             {% if reg.result.score_percentage is not None %}<small>({{ reg.result.score_percentage }}%)</small>{% endif %}
                             {% if reg.result.notes %}<br><small class="muted">{{ reg.result.notes }}</small>{% endif %}
                         {% elif test_date.scheduled_at < now %}
-                            <span class="status">Awaiting Result</span>
+                            <span class="status status-pending">Pending grade</span>
                         {% else %}
                             <form method="post" action="{% url 'courses:unregister_from_test' course.slug reg.id %}" class="inline">
                                 {% csrf_token %}
