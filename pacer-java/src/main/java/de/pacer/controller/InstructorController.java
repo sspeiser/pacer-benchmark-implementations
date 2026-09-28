@@ -668,21 +668,36 @@ public class InstructorController {
         requireInstructor(ctx);
 
         CourseRun run = resolveRun(id, course);
-        List<CourseUser> participants = runParticipants(run, course);
-        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
+
+        // Get the participant users (not CourseUser wrapper) for the new method
+        List<User> participantUsers = new ArrayList<>();
+        for (CourseRunEnrollment e : courseRunEnrollmentRepository.findByCourseRunWithUser(run)) {
+            User u = e.getUser();
+            if (!u.isStaff()) { // staff excluded from overview
+                participantUsers.add(u);
+            }
+        }
+
+        List<ProgressService.CourseRunParticipantRow> rows = progressService.getCourseRunOverviewRows(course, run, participantUsers);
+
+        // Requirement 6: Next-test summary table
+        List<ProgressService.NextTestSummaryRow> summary = progressService.getCourseRunNextTestSummary(course, rows);
 
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Course runs,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        row.user().getDisplayName(), row.courseRunsCount(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+            writer.println("Name,Course runs,Email,Units Completed,Total Units,Tests Registered,Tests Passed,Test Failures,Open Failures,Days Since Last Attended,Registered Ahead,Status");
+            for (ProgressService.CourseRunParticipantRow row : rows) {
+                String openFailures = row.openFailures() == null ? "—" : String.valueOf(row.openFailures());
+                String daysSinceLastAttended = row.daysSinceLastAttended() == null ? "—" : String.valueOf(row.daysSinceLastAttended());
+                writer.printf("%s,%d,%s,%d,%d,%d,%d,%d,%s,%s,%s,%s%n",
+                        row.user().getDisplayName(), row.courseRunsCount(), row.user().getEmail(),
+                        row.unitsCompleted(), row.totalUnits(),
+                        row.testsRegistered(), row.testsPassed(),
+                        row.testFailures(), openFailures, daysSinceLastAttended,
+                        row.registeredAhead() ? "✓" : "",
+                        row.status().label());
             }
             return null;
         }
@@ -691,6 +706,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
