@@ -23,7 +23,8 @@ const (
 	StatusPassedOnTime         = "PASSED_ON_TIME"
 	StatusPassedLate           = "PASSED_LATE"
 	StatusFailed               = "FAILED"
-	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRADED"
+	StatusRegisteredNotGraded  = "REGISTERED_NOT_GRAD ED"
+	STATUS_TEST_PENDING         = "TEST_PASSED_AWAITING_RESULT"
 	StatusOverdue              = "OVERDUE"
 
 	// Participant statuses

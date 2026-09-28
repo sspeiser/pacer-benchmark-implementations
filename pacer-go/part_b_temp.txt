@@ -1,0 +1,25 @@
+package services
+
+import (
+	"database/sql"
+	"encoding/json"
+	"math"
+	"time"
+
+	"pacer/models"
+)
+
+// Status constants for units and tests.
+const (
+	// Unit statuses
+	StatusCompleted      = "COMPLETED"
+	StatusCompletedLate  = "COMPLETED_LATE"
+	StatusInProgress     = "IN_PROGRESS"
+	StatusBehind         = "BEHIND"
+	StatusNotYetDue      = "NOT_YET_DUE"
+	StatusNotStarted     = "NOT_STARTED"
+
+	// Test statuses
+	StatusPassedOnTime         = "PASSED_ON_TIME"
+	StatusPassedLate           = "PASSED_LATE"
+	StatusFailed               = "FAILED"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"database/sql"
 	"fmt"
 	"html/template"
@@ -306,7 +307,10 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			val := reflect.ValueOf(v)
+			return !val.IsValid() || (val.Kind() == reflect.Ptr && val.IsZero())
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
