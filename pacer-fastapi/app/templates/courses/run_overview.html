@@ -35,9 +35,10 @@
         <th>Course runs</th>
         <th>Email</th>
         <th>Units</th>
-        <th>Failed</th>
-        <th>Next Unit</th>
-        <th>Next Test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -48,9 +49,10 @@
           <td>{{ p.course_runs_count }}</td>
           <td>{{ p.email }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
-          <td>{{ p.failed_tests }}</td>
-          <td>{{ p.next_unit or "—" }}</td>
-          <td>{{ p.next_test or "—" }}</td>
+          <td>{{ p.total_failed_sittings }}</td>
+          <td>{% if p.open_failures is not none %}{{ p.open_failures }}{% else %}—{% endif %}</td>
+          <td>{% if p.days_since_last_attended is not none %}{{ p.days_since_last_attended }}{% else %}—{% endif %}</td>
+          <td>{% if p.has_future_registration %}<span class="status status-green">✓</span>{% else %}{% endif %}</td>
           <td>
             {% if p.status.value == 'green' %}
               <span class="status status-green">On track</span>
@@ -70,6 +72,30 @@
     <span><span class="status status-yellow">Yellow</span> Behind (&ge;2 overdue units or &ge;1 overdue test)</span>
     <span><span class="status status-red">Red</span> At risk (&ge;4 overdue units or &ge;2 overdue tests)</span>
   </div>
+
+  <h2 style="margin-top:2rem;">Next-test summary for this run</h2>
+  {% if next_test_summary %}
+    <table>
+      <thead>
+        <tr>
+          <th>Test</th>
+          <th>Up next</th>
+          <th>2nd+ try</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in next_test_summary %}
+          <tr>
+            <td>{{ row.test.running_number }}. {{ row.test.title }}</td>
+            <td>{{ row.up_next_count }}</td>
+            <td>{{ row.second_plus_try_count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No tests defined for this course.</p>
+  {% endif %}
 {% else %}
   <p class="muted">No participants enrolled in this run.</p>
 {% endif %}
