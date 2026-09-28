@@ -161,12 +161,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1`,
 				p.User.ID, course.ID).Scan(&p.TestDone)
 
-			// Count failed tests
+			// Count failed tests (attended AND graded as fail)
 			db.QueryRow(`
 				SELECT COUNT(*) FROM test_registrations tr
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0`,
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 0`,
 				p.User.ID, course.ID).Scan(&p.Failed)
 
 			// Next unit (first not-finished unit by running_number)
