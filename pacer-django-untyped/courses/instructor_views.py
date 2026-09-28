@@ -1543,3 +1543,259 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a specific student.
+
+    Aggregates the student's entire history across all enrolled course runs and shows:
+    - Statistics summary (course runs count, progress, failures, status, etc.)
+    - Course runs list with details
+    - Unit progress table
+    - Test history table
+
+    Strictly read-only: no form controls inside <main>.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+
+    # Get the student (must be a participant of this course)
+    course_user = get_object_or_404(
+        CourseUser,
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    # Statistics: Use ProgressCalculator for aggregated stats across all runs
+    calc = ProgressCalculator(course)
+    overview_data = calc.get_instructor_overview()
+
+    # Find this specific participant in the overview data
+    participant_stats = None
+    for p in overview_data:
+        if p.user_id == user_id:
+            participant_stats = p
+            break
+
+    if participant_stats is None:
+        # Participant exists but has no progress data yet - create defaults
+        from collections import namedtuple
+        ParticipantEntry = namedtuple(
+            'ParticipantEntry',
+            ['user_id', 'display_name', 'username', 'email', 'pace',
+             'units_completed', 'units_due', 'units_percentage',
+             'tests_completed', 'tests_due', 'tests_percentage',
+             'tests_failed', 'sitting_failures', 'open_failures',
+             'days_since_last_active', 'registered_ahead', 'status',
+             'next_test_number', 'course_runs_count'],
+        )
+        participant_stats = ParticipantEntry(
+            user_id=user_id,
+            display_name=student.get_full_name() or student.username,
+            username=student.username,
+            email=student.email,
+            pace=course_user.pace,
+            units_completed=0,
+            units_due=course.units.count(),
+            units_percentage=0,
+            tests_completed=0,
+            tests_due=course.tests.count(),
+            tests_percentage=0,
+            tests_failed=0,
+            sitting_failures=0,
+            open_failures=0,
+            days_since_last_active=None,
+            registered_ahead=False,
+            status=None,  # Will be set below
+            next_test_number=None,
+            course_runs_count=course_user.course_run_enrollments.count(),
+        )
+
+    # Map pace to readable label (lowercase)
+    pace_label = course_user.pace.title() if course_user.pace else "Normal"
+
+    # Overall status mapping
+    overall_status_label = participant_stats.status.label if participant_stats.status else "Unknown"
+    overall_status_css = participant_stats.status.css_class if participant_stats.status else "status-grey"
+
+    # Course runs: all runs the student is enrolled in
+    course_runs_list = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related('course_run')
+        .order_by('sequence')
+    )
+    
+    # Build course runs data with next test info per run
+    course_runs_data = []
+    for enrollment in course_runs_list:
+        run = enrollment.course_run
+        # Find next test for this student in this specific run
+        tests_in_run = Test.objects.filter(
+            course=course,
+            registrations__user=student,
+            registrations__test_date__course_run=run,
+        ).distinct()
+        
+        # Get the earliest upcoming test in this run that doesn't have a result yet
+        next_test_for_run = None
+        for test in tests_in_run:
+            regs = test.registrations.filter(
+                user=student,
+                test_date__course_run=run,
+            )
+            for reg in regs:
+                result = getattr(reg, 'result', None)
+                if result is None:
+                    next_test_for_run = test
+                    break
+                # Has a result
+            if next_test_for_run:
+                break
+        
+        course_runs_data.append({
+            'run': run,
+            'sequence': enrollment.sequence,
+            'next_test': next_test_for_run,
+            'status_label': run.get_status_display(),
+        })
+
+    # Unit progress: get all units and their progress for this student
+    units = Unit.objects.filter(course=course).order_by('running_number')
+    
+    from django.db.models import Prefetch
+    
+    # Prefetch unit progress for this user
+    user_unit_progress_qs = UnitProgress.objects.filter(user=student, unit__course=course)
+    units_with_progress = Unit.objects.filter(
+        course=course
+    ).order_by('running_number').prefetch_related(
+        Prefetch('progress_records', queryset=user_unit_progress_qs, to_attr='user_progress')
+    )
+    
+    # Build unit progress data with exact labels: "finished" or "in progress"
+    unit_progress_data = []
+    for unit in units_with_progress:
+        progress = unit.get_progress_for_user(student)
+        if progress and progress.finished_at:
+            # Map to "finished" label verbatim
+            status_label = "finished"
+            # Use the CSS class from UnitStatus.COMPLETED
+            css_class = UnitStatus.COMPLETED.css_class
+        elif progress and progress.started_at:
+            # Map to "in progress" label verbatim
+            status_label = "in progress"
+            # Use the CSS class from UnitStatus.IN_PROGRESS
+            css_class = UnitStatus.IN_PROGRESS.css_class
+        else:
+            # Not started - still show as "in progress" for units they should be working on
+            # But actually if not started at all, show appropriately
+            status_label = "in progress"
+            css_class = UnitStatus.NOT_STARTED.css_class
+        
+        unit_progress_data.append({
+            'number': unit.running_number,
+            'title': unit.title,
+            'status_label': status_label,
+            'css_class': css_class,
+            'finished_at': progress.finished_at if (progress and progress.finished_at) else None,
+        })
+
+    # Test history: get all registrations for this student
+    registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related('test', 'test_date', 'result')
+        .order_by('-registered_at')
+    )
+    
+    # Build test history data with exact labels: "yes"/"no", "passed", "awaiting"
+    test_history_data = []
+    for reg in registrations:
+        result = reg.result if hasattr(reg, 'result') else None
+        
+        test_title = f"Test {reg.test.running_number}: {reg.test.title}"
+        test_date_str = reg.test_date.scheduled_at.strftime('%Y-%m-%d')
+        
+        entry = {
+            'test_name': test_title,
+            'date': test_date_str,
+        }
+        
+        if result is None:
+            # No result yet - awaiting
+            entry['attendance'] = None  # No attendance info
+            entry['score'] = None
+            entry['pass_fail'] = "awaiting"
+            entry['notes'] = ""
+            entry['css_class'] = "status-pending"
+        else:
+            if result.attended:
+                entry['attendance'] = "yes"
+            else:
+                entry['attendance'] = "no"
+            
+            entry['score'] = f"{int(result.score_percentage)}%" if result.score_percentage is not None else None
+            
+            if result.passed:
+                # Map to "passed" label verbatim
+                entry['pass_fail'] = "passed"
+                entry['css_class'] = "status-green"
+            elif result.attended and not result.passed:
+                entry['pass_fail'] = "failed"
+                entry['css_class'] = "status-red"
+            else:
+                # Not attended - could still be awaiting-like
+                entry['pass_fail'] = "awaiting"
+                entry['css_class'] = "status-grey"
+            
+            entry['notes'] = result.notes
+        
+        entry['reg'] = reg
+        test_history_data.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": student,
+            "course_user": course_user,
+            "pace_label": pace_label,
+            "statistics": {
+                "course_runs_count": participant_stats.course_runs_count if hasattr(participant_stats, 'course_runs_count') else CourseRunEnrollment.objects.filter(user=student, course_run__course=course).count(),
+                "units_completed": participant_stats.units_completed,
+                "units_due": participant_stats.units_due,
+                "tests_completed": participant_stats.tests_completed,
+                "tests_due": participant_stats.tests_due,
+                "total_failures": participant_stats.sitting_failures if hasattr(participant_stats, 'sitting_failures') else 0,
+                "open_failures": participant_stats.open_failures if hasattr(participant_stats, 'open_failures') else 0,
+                "days_since_last_attended": participant_stats.days_since_last_active if hasattr(participant_stats, 'days_since_last_active') else None,
+                "registered_ahead": participant_stats.registered_ahead if hasattr(participant_stats, 'registered_ahead') else False,
+                "next_test_number": participant_stats.next_test_number if hasattr(participant_stats, 'next_test_number') else None,
+                "next_test_title": (
+                    Test.objects.filter(course=course, running_number=participant_stats.next_test_number).first().title
+                    if hasattr(participant_stats, 'next_test_number') and participant_stats.next_test_number
+                    else None
+                ),
+                "pace": pace_label,
+                "status_label": overall_status_label,
+                "status_css_class": overall_status_css,
+            },
+            "course_runs_data": course_runs_data,
+            "unit_progress_data": unit_progress_data,
+            "test_history_data": test_history_data,
+        },
+    )
