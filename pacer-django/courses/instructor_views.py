@@ -1274,6 +1274,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_run_participant_overview(course_run_id)
+    test_summary = calc.get_run_test_summary(course_run_id)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -1338,6 +1339,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,

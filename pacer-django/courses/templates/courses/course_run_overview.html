@@ -72,9 +72,10 @@
                 <th>Course runs</th>
                 <th>Units completed</th>
                 <th>Tests completed</th>
-                <th>Failed tests</th>
-                <th>Next unit</th>
-                <th>Next test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -99,21 +100,10 @@
                         —
                     {% endif %}
                 </td>
-                <td>{{ p.tests_failed }}</td>
-                <td>
-                    {% if p.next_unit_number %}
-                        Unit {{ p.next_unit_number }}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-                <td>
-                    {% if p.next_test_number %}
-                        Test {{ p.next_test_number }}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
+                <td data-test-id="test-failures">{{ p.test_failures }}</td>
+                <td data-test-id="open-failures">{% if p.open_failures is not none %}{{ p.open_failures }}{% else %}—{% endif %}</td>
+                <td data-test-id="days-since-attended">{% if p.days_since_last_attended is not none %}{{ p.days_since_last_attended }}{% else %}—{% endif %}</td>
+                <td data-test-id="registered-ahead">{% if p.registered_ahead %}✔️{% else %}—{% endif %}</td>
                 <td>
                     {% if p.status.name == 'GREEN' %}
                         <span class="badge badge-green">On track</span>
@@ -131,6 +121,30 @@
     <div class="flex" style="gap: 0.5rem; margin-top: 1rem;">
         <a href="?format=csv" class="btn-secondary">Export CSV</a>
     </div>
+
+    {% if test_summary %}
+    <h3 style="margin-top: 2rem;">Next-test summary</h3>
+    <table class="participant-table" style="margin-bottom: 1rem;">
+        <thead>
+            <tr>
+                <th>Test number</th>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in test_summary %}
+            <tr>
+                <td data-test-id="test-number">{{ row.test_number }}</td>
+                <td>{{ row.test_title }}</td>
+                <td data-test-id="up-next">{{ row.up_next }}</td>
+                <td data-test-id="second-or-later-try">{{ row.second_or_later_try }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
     {% else %}
     <p class="muted">No participants enrolled in this course run yet.</p>
     {% endif %}
