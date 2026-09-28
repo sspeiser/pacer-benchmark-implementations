@@ -44,7 +44,34 @@ from .models import (
 from .services import ProgressCalculator
 
 if TYPE_CHECKING:
+    from accounts.models import User
     from .context import CourseContext
+
+
+def _get_next_unpassed_test(user_id: int, course: "Course") -> "Test | None":
+    """
+    Find the participant's next test that hasn't been passed yet.
+
+    Returns the lowest-numbered Test where no attended+passed result exists
+    for this user across all registrations (any test date, any course run).
+    This is used to default a walk-in or re-assignment to the next logical test.
+    """
+    passed_test_ids = (
+        TestResult.objects.filter(
+            test_registration__user_id=user_id,
+            test_registration__test__course=course,
+            attended=True,
+            passed=True,
+        )
+        .values_list("test_registration__test_id", flat=True)
+    )
+
+    return (
+        Test.objects.filter(course=course)
+        .exclude(pk__in=passed_test_ids)
+        .order_by("running_number")
+        .first()
+    )
 
 
 @login_required
@@ -920,6 +947,11 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Supports three distinct POST actions:
+    - No action (default): Save attendance/grade/notes for existing registrations.
+    - action=add_walkin: Add a walk-in participant (bypasses deadlines/past-date checks).
+    - action=change_test: Change an existing registration's assigned test.
+
     GET: Shows form pre-filled with existing results.
     POST: Creates or updates TestResult for each registration.
     """
@@ -931,15 +963,172 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
-    registrations = (
-        TestRegistration.objects.filter(test_date=test_date)
-        .select_related("user", "test", "result")
-        .order_by("user__last_name", "user__first_name", "user__username")
-    )
-
     if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        # --- Walk-in participant addition (structural change) ---
+        if action == "add_walkin":
+            user_id = request.POST.get("walkin_user_id", "").strip()
+            test_id = request.POST.get("walkin_test_id", "").strip()
+
+            if not user_id or not test_id:
+                messages.error(
+                    request,
+                    "Please select both a participant and a test to add."
+                )
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            try:
+                target_user = (
+                    CourseUser.objects.filter(
+                        course=course, is_participant=True
+                    )
+                    .select_related("user")
+                    .get(user_id=int(user_id))
+                )
+            except (ValueError, CourseUser.DoesNotExist):
+                messages.error(request, "Invalid participant selected.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            try:
+                target_test = Test.objects.get(id=int(test_id), course=course)
+            except (ValueError, Test.DoesNotExist):
+                messages.error(request, "Invalid test selected.")
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            # Duplicate check – same user + test_date + test combination
+            existing = TestRegistration.objects.filter(
+                user=target_user.user,
+                test_date=test_date,
+                test__in=[target_test],  # all tests on this date for this participant
+            ).exists()
+            if not existing:
+                # Broader check: is the participant already registered for any test
+                # on THIS specific test date?
+                any_on_date = TestRegistration.objects.filter(
+                    user=target_user.user, test_date=test_date
+                ).exists()
+                if any_on_date:
+                    messages.info(
+                        request,
+                        f"{target_user.user.get_full_name() or target_user.user.username} "
+                        "is already registered for another test on this date. "
+                        "Adding additional registration...",
+                    )
+
+            # Check exact duplicate (same user, same date, same test)
+            exact_dup = TestRegistration.objects.filter(
+                user=target_user.user,
+                test_date=test_date,
+                test=target_test,
+            ).exists()
+            if not exact_dup:
+                TestRegistration.objects.create(
+                    user=target_user.user,
+                    test=target_test,
+                    test_date=test_date,
+                )
+                messages.success(
+                    request,
+                    f"{target_user.user.get_full_name() or target_user.user.username} "
+                    f"registered for {target_test.title}.",
+                )
+            else:
+                messages.info(
+                    request,
+                    f"{target_user.user.get_full_name() or target_user.user.username} "
+                    f"is already registered for {target_test.title} on this date.",
+                )
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # --- Change assigned test (structural change) ---
+        if action == "change_test":
+            changed_count = 0
+            for reg in TestRegistration.objects.filter(
+                test_date=test_date
+            ).select_related("user", "test"):
+                new_test_field = request.POST.get(f"reg_{reg.id}_new_test", "").strip()
+                if not new_test_field:
+                    continue
+
+                try:
+                    new_test = Test.objects.get(id=int(new_test_field), course=course)
+                except (ValueError, Test.DoesNotExist):
+                    messages.error(request, f"Invalid test selected for {reg.user.username}.")
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
+                # Skip if no actual change
+                if new_test == reg.test:
+                    continue
+
+                # Duplicate check – participant already registered for this
+                # new test on ANY date, or same test on same date?
+                exact_dup = TestRegistration.objects.filter(
+                    user=reg.user,
+                    test_date=test_date,
+                    test=new_test,
+                ).exists()
+
+                if exact_dup:
+                    messages.info(
+                        request,
+                        f"{reg.user.get_full_name() or reg.user.username} "
+                        f"is already registered for {new_test.title} on this date. "
+                        f"Change skipped.",
+                    )
+                else:
+                    # Find participant's default next-test if no explicit selection made
+                    reg.test = new_test
+                    reg.save(update_fields=["test"])
+                    changed_count += 1
+                    messages.success(
+                        request,
+                        f"{reg.user.get_full_name() or reg.user.username} "
+                        f"reassigned to {new_test.title}.",
+                    )
+
+            if changed_count == 0:
+                messages.info(
+                    request,
+                    "No test assignments were changed.",
+                )
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # --- Default action: Save grades / attendance / notes ---
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
+
+        registrations = (
+            TestRegistration.objects.filter(test_date=test_date)
+            .select_related("user", "test", "result")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
 
         for reg in registrations:
             prefix = f"reg_{reg.id}"
@@ -1008,6 +1197,30 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    # GET – build context for rendering
+    registrations = list(
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "result")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # Enrich each registration with the participant's next-unpassed test id
+    seen_users: dict[int, int | None] = {}
+    for reg in registrations:
+        if reg.user_id not in seen_users:
+            nxt = _get_next_unpassed_test(reg.user_id, course)
+            seen_users[reg.user_id] = nxt.id if nxt else None
+        # Attach as attribute so template can access reg.next_unpassed_test_id
+        reg.next_unpassed_test_id = seen_users[reg.user_id]
+
+    # Gather participants and tests for the walk-in select controls
+    course_participants = (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+    course_tests = Test.objects.filter(course=course).order_by("running_number")
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1017,6 +1230,8 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "course_participants": course_participants,
+            "course_tests": course_tests,
         },
     )
 
