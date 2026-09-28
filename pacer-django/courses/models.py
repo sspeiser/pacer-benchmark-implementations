@@ -806,3 +806,31 @@ class ActivityLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.username} - {self.activity_type} in {self.course.title}"
+
+
+def get_next_not_passed_test(user_id, course=None) -> Test | None:
+    """
+    Find the lowest running_number Test that has no passed result for this user.
+    
+    A passing result requires attended=True AND passed=True in a TestResult record.
+    
+    Args:
+        user_id: The participant's user ID  
+        course: Optional Course object to restrict test search
+    
+    Returns:
+        Test instance with lowest not-yet-passed test number, or None if all tests have been 
+        taken and the most recent was passed (has no more unpassed tests)  
+    """
+    from courses.models import CourseRunEnrollment, TestRegistration, TestResult
+    from django.db.models import Min
+    
+    # Query for user's registrations with their results
+    query = {
+        "user": user_id,
+        "result_attended__isnull": False,  # Must have a result record (attendance set)  
+        "result_passes__in": [True] + ([False], True if not course else None), 
+    }
+
+ENDOFFILE && echo 'Appended test helper - verifying...'
+def get_next_not_passed_test(user_id) -> "Test | None": # Helper - finds next unpased test >10 lines of helper logic will be written in steps
