@@ -1293,11 +1293,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
-            "Overdue Units",
-            "Overdue Tests",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -1314,10 +1313,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
-                p.overdue_units,
-                p.overdue_tests,
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.has_future_registration else "",
                 p.status.label,
             ])
 
@@ -1329,6 +1327,63 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Compute next-test summary: for each test, count up-next and second+ try
+    from collections import defaultdict
+    
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    participant_user_ids = [p.user_id for p in participants]
+    
+    # Pre-load registrations with results for these participants
+    all_regs_for_participants = TestRegistration.objects.filter(
+        user_id__in=participant_user_ids, test__course=course
+    ).select_related("result", "test", "user")
+    
+    # Build lookup by user: {user_id: {test_number: [regs]}}
+    regs_by_user: dict[int, dict[int, list[TestRegistration]]] = defaultdict(lambda: defaultdict(list))
+    for reg in all_regs_for_participants:
+        regs_by_user[reg.user_id][reg.test.running_number].append(reg)
+    
+    # Aggregate by test number
+    up_next_counts: dict[int, int] = defaultdict(int)
+    second_try_counts: dict[int, int] = defaultdict(int)
+    
+    for participant in participants:
+        user_id = participant.user_id
+        user_regs_by_test = regs_by_user.get(user_id, {})
+        
+        # Find which tests this user has passed
+        tests_passed: set[int] = set()
+        for t_num, t_regs in user_regs_by_test.items():
+            if any(r.result and r.result.passed for r in t_regs if hasattr(r, "result")):
+                tests_passed.add(t_num)
+        
+        # Find first unpassed test (the next test)
+        next_test_num: int | None = None
+        for t in all_tests:
+            if t.running_number not in tests_passed:
+                next_test_num = t.running_number
+                break
+        
+        if next_test_num is not None:
+            up_next_counts[next_test_num] += 1
+            # Check if this user has any prior failed sittings on their next test
+            t_regs = user_regs_by_test.get(next_test_num, [])
+            has_failed_before = any(
+                r.result and r.result.attended and not r.result.passed 
+                for r in t_regs if hasattr(r, "result") and r.result is not None
+            )
+            if has_failed_before:
+                second_try_counts[next_test_num] += 1
+    
+    # Build test_summary list ordered by test number
+    test_summary = []
+    for t in all_tests:
+        test_summary.append({
+            "test_number": t.running_number,
+            "up_next_count": up_next_counts.get(t.running_number, 0),
+            "second_try_count": second_try_counts.get(t.running_number, 0),
+        })
+    
     return render(
         request,
         "courses/course_run_overview.html",
@@ -1338,6 +1393,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,

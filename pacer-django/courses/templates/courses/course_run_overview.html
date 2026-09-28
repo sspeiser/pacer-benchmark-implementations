@@ -72,9 +72,10 @@
                 <th>Course runs</th>
                 <th>Units completed</th>
                 <th>Tests completed</th>
-                <th>Failed tests</th>
-                <th>Next unit</th>
-                <th>Next test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -100,16 +101,17 @@
                     {% endif %}
                 </td>
                 <td>{{ p.tests_failed }}</td>
+                <td>{{ p.open_failures }}</td>
                 <td>
-                    {% if p.next_unit_number %}
-                        Unit {{ p.next_unit_number }}
+                    {% if p.days_since_last_attended is not None %}
+                        {{ p.days_since_last_attended }}
                     {% else %}
                         —
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                        Test {{ p.next_test_number }}
+                    {% if p.has_future_registration %}
+                        Yes
                     {% else %}
                         —
                     {% endif %}
@@ -131,6 +133,29 @@
     <div class="flex" style="gap: 0.5rem; margin-top: 1rem;">
         <a href="?format=csv" class="btn-secondary">Export CSV</a>
     </div>
+
+    {% if test_summary %}
+    <h3 style="margin-top: 2rem;">Next-test summary</h3>
+    <table class="participant-table">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in test_summary %}
+            <tr>
+                <td>Test {{ item.test_number }}</td>
+                <td>{{ item.up_next_count }}</td>
+                <td>{{ item.second_try_count }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
     {% else %}
     <p class="muted">No participants enrolled in this course run yet.</p>
     {% endif %}
