@@ -669,8 +669,9 @@ def course_run_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -686,8 +687,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                p.registered_ahead,
                 p.status.label,
             ])
 
@@ -702,6 +704,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": calc.get_next_test_summary(course_run=course_run),
         },
     )
 
@@ -961,8 +964,9 @@ def participant_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -982,8 +986,9 @@ def participant_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                p.registered_ahead,
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
