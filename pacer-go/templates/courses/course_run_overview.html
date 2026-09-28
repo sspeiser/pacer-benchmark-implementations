@@ -6,6 +6,7 @@
 {{$slug := .Course.Slug}}
 {{$run := index .Data "Run"}}
 {{$participants := index .Data "Participants"}}
+{{$testSummaries := index .Data "TestSummaries"}}
 
 <div class="flex flex-between mb">
     <h1>{{$run.Title}}</h1>
@@ -36,8 +37,10 @@
             <th>Units</th>
             <th>Tests</th>
             <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -50,9 +53,32 @@
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
         <td>{{.Failed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{.TestFailures}}</td>
+        <td>{{.OpenFailures}}</td>
+        <td>{{if .DaysSinceLastAttended}}{{.DaysSinceLastAttended}}{{else}}None{{end}}</td>
+        <td>{{if .RegisteredAhead}}Yes{{else}}No{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.StatusLabel}}</span></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<!-- Next-test summary table -->
+<h2>Tests overview</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $testSummaries}}
+    <tr>
+        <td>{{.TestTitle}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.RetryCount}}</td>
     </tr>
     {{end}}
     </tbody>
