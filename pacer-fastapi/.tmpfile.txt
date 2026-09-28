@@ -1,0 +1,75 @@
+AGENTS.md
+CLAUDE.md
+alembic
+alembic.ini
+app
+pacer.db
+pyproject.toml
+static
+uv.lock
+verify.sh
+{% extends "courses/course_base.html" %}
+
+{% block title %}Participant Overview – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}
+<div class="flex flex-between mb">
+  <h1>Participant Overview</h1>
+  <div class="flex">
+    <a href="/courses/{{ course.slug }}/instructor/overview?format=csv" class="btn">Export CSV</a>
+  </div>
+</div>
+
+{% if participants %}
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Pace</th>
+        <th>Units</th>
+        <th>Tests</th>
+        <th>Overdue Units</th>
+        <th>Overdue Tests</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in participants %}
+        <tr>
+          <td>{{ p.full_name }}</td>
+          <td>{{ p.email }}</td>
+          <td>{{ p.pace }}</td>
+          <td>{{ p.completed_units }} / {{ p.total_units }}</td>
+          <td>{{ p.passed_tests }} / {{ p.total_tests }}</td>
+          <td>
+            {% if p.overdue_units > 0 %}
+              <span class="status status-red">{{ p.overdue_units }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.overdue_tests > 0 %}
+              <span class="status status-red">{{ p.overdue_tests }}</span>
+            {% else %}
+              <span class="muted">0</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="status status-{{ p.status.value }}">{{ p.status.value | capitalize }}</span>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="mt flex" style="gap:1rem">
+    <span><span class="status status-green">Green</span> On track</span>
+    <span><span class="status status-yellow">Yellow</span> Slightly behind (&ge;2 overdue units or &ge;1 overdue test)</span>
+    <span><span class="status status-red">Red</span> Behind (&ge;4 overdue units or &ge;2 overdue tests)</span>
+  </div>
+{% else %}
+  <p class="muted">No participants enrolled yet.</p>
+{% endif %}
+{% endblock %}
