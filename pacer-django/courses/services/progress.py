@@ -642,9 +642,13 @@ class ProgressCalculator:
                 cross_run_test_results[uid][test_num] = {'passed': False, 'failed': False}
             
             if hasattr(reg, "result") and reg.result:
-                if reg.result.passed:
+                # Only count as passed/failed if a pass/fail decision was recorded
+                # Requirement 1: Failed means attended AND graded as fail
+                # Requirement 2: Absence is not failure
+                if reg.result.passed is True:
                     cross_run_test_results[uid][test_num]['passed'] = True
-                elif not reg.result.passed:
+                elif reg.result.attended and reg.result.passed is False:
+                    # Only count as failed when attended AND explicitly graded as fail
                     cross_run_test_results[uid][test_num]['failed'] = True
 
         # Build schedules cache
@@ -1164,6 +1168,14 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        Status rules (from spec):
+        - Passed: attended + passed=True
+        - Failed: attended + passed=False
+        - Absent (attended=False): treated as not taken -> Not yet due / Overdue based on due date
+        - Registered but no pass/fail recorded (passed is None): Pending grade (awaiting a grade)
+          - Never reported as failed and never as overdue, even after due date passes
+        - No registration: Not yet due before due date, Overdue after
+
         Args:
             registration: TestRegistration record (or None if not registered)
             due_date: When the test is due (or None if no schedule)
@@ -1173,29 +1185,43 @@ class ProgressCalculator:
             TestStatus enum value
         """
         if not registration:
-            # Not registered - check if overdue
+            # Not registered at all - check if overdue
             if due_date is None:
                 return TestStatus.NOT_YET_DUE
             if now < due_date:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
+        # Has registration
+        result = None
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
+
+        if result is not None:
+            # A result record exists - check attendance first (requirement 2)
+            if not result.attended:
+                # Absent = test was not taken -> Not yet due / Overdue based on due date
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            # Attended - now check pass/fail status
+            if result.passed is True:
+                # Passed on time or late
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
-
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+            elif result.passed is False:
+                # Failed - only when attended AND graded as fail (requirement 1)
+                return TestStatus.FAILED
+            else:
+                # passed is None = no pass/fail decision recorded yet
+                # Requirement 3: "Not-yet-graded is neither failure nor overdue"
+                # Even past due date, still awaiting a grade
+                return TestStatus.REGISTERED_NOT_GRADED
+        else:
+            # No result record at all but registered
+            # This is still awaiting a grade (registration exists)
             return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
-        return TestStatus.REGISTERED_NOT_GRADED
