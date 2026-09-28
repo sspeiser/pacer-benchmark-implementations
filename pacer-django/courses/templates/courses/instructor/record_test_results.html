@@ -23,28 +23,94 @@
 </div>
 {% endif %}
 
-{% if registrations %}
+{# Add walk-in participant form before main form to avoid HTML nesting issues #}
 {% if ctx.is_instructor %}
+<div style="margin-bottom: 1.5rem; border: 1px solid #ddd; padding: 1rem; background: #fafafa;">
+    <h3>Add Walk-in Participant</h3>
+    <p class="muted">Register a participant who wasn't pre-registered for this test date.</p>
+
+    <form method="post" action="{% url 'courses:add_participant_to_test_date' course.slug test_date.id %}" style="max-width: 600px;">
+        {% csrf_token %}
+        <input type="hidden" name="next_url" value="{{ request.build_absolute_uri }}">
+
+        <div style="display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap;">
+            <div>
+                <label for="new_user_username_add" style="display: block; margin-bottom: 0.25rem; font-weight: bold;">Username:</label>
+                <input type="text" id="new_user_username_add" name="new_user_username" required style="padding: 0.4rem; width: 180px;" placeholder="e.g. john_doe">
+            </div>
+
+            <div>
+                <label for="walkin_test_number_add" style="display: block; margin-bottom: 0.25rem; font-weight: bold;">Test:</label>
+                <select name="new_test_number" id="walkin_test_number_add" style="padding: 0.4rem;">
+                    {% for t in available_tests %}
+                    <option value="{{ t.running_number }}">{{ t.running_number }}: {{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <button type="submit" class="btn-primary">Add Participant</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+{% if registrations %}
 <form method="post">
     {% csrf_token %}
     <table>
         <thead>
             <tr>
                 <th>Student</th>
+                {% if ctx.is_instructor %}
+                <th>Test Assignment</th>
+                {% else %}
                 <th>Test</th>
+                {% endif %}
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
         </thead>
-        <tbody>
+        <tbody id="registrations-tbody">
             {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
+            <tr data-reg-id="{{ reg.id }}" data-current-test="{{ reg.test.running_number }}">
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+
+                {% if ctx.is_instructor %}
+                <td style="min-width: 250px;">
+                    <span class="test-assignment-label" id="test-label-{{ reg.id }}">
+                        {{ reg.test.title }} (Test {{ reg.test.running_number }})
+                    </span>
+                    &nbsp;
+                    <button type="button" class="open-test-change open-test-change-btn"
+                            title="Change assigned test (immediate)"
+                            data-reg-id="{{ reg.id }}"
+                            style="padding: 0.1rem 0.3rem; font-size: 0.85rem;">↻</button>
+
+                    <!-- Hidden form for change-test, activated via JavaScript -->
+                    <form method="post" action="{% url 'courses:change_registration_test' course.slug reg.id %}"
+                          id="change-test-form-{{ reg.id }}"
+                          style="display:none;"
+                          data-target-label="test-label-{{ reg.id }}"
+                          data-available-tests='[{{ available_tests|join:\",{running_number:\"~running_number\",title:\"~title\"}\"|safe}}]'>
+                        {% csrf_token %}
+                        <input type="hidden" name="next_url" value="{{ request.build_absolute_uri }}">
+
+                        <select name="new_test_number">
+                            {% for t in available_tests %}
+                            <option value="{{ t.running_number }}"
+                                {% if t.running_number == reg.test.running_number %}selected{% endif %}>
+                                Test {{ t.running_number }}: {{ t.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn-secondary" style="padding: 0.1rem 0.3rem;">Apply</button>
+                        <button type="button" class="cancel-test-change cancel-test-change-btn" style="padding: 0.1rem 0.3rem;">Cancel</button>
+                    </form>
                 </td>
-                <td>{{ reg.test.title }}</td>
+
+                {# Grade fields (part of the main form, submitted with "Save Results") #}
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -69,18 +135,107 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                {% else %}
+                {# Non-instructor view: show-only data #}
+                <td>{{ reg.test.title }} (Test {{ reg.test.running_number }})</td>
+                <td>{% if reg.result and reg.result.attended %}✓{% else %}-{% endif %}</td>
+                <td>{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% else %}-{% endif %}</td>
+                <td>{% if reg.result and reg.result.passed == True %}Yes{% elif reg.result and reg.result.passed == False %}No{% else %}-{% endif %}</td>
+                <td>{% if reg.result %}{{ reg.result.notes }}{% endif %}</td>
+                {% endif %}
             </tr>
             {% endfor %}
         </tbody>
     </table>
+
+    {% if ctx.is_instructor and registrations %}
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
+    {% endif %}
 </form>
-{% endif %}
+
+{# JavaScript for show/hide and independent submit of change-test forms #}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Show the hidden change-test form when clicking the ↻ button
+    document.querySelectorAll('.open-test-change-btn').forEach(function(btn) {
+        btn.style.cursor = 'pointer';
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var regId = this.dataset.regId;
+            var row = this.closest('tr');
+            var hiddenForm = document.getElementById('change-test-form-' + regId);
+            var label = document.getElementById('test-label-' + regId);
+            if (label) {
+                label.style.display = 'none';
+            }
+            // Hide the button too
+            this.style.display = 'none';
+            // Show the change-test form
+            hiddenForm.style.display = 'inline-flex';
+            hiddenForm.querySelector('select').focus();
+        });
+    });
+
+    // Cancel change-test - restore the original display
+    document.querySelectorAll('.cancel-test-change-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var form = this.closest('form');
+            var regId = form.id.replace('change-test-form-', '');
+            var label = document.getElementById('test-label-' + regId);
+            var openBtn = document.querySelector('.open-test-change-btn[data-reg-id="' + regId + '"]');
+            form.style.display = 'none';
+            if (label) {
+                label.style.display = '';
+            }
+            if (openBtn) {
+                openBtn.style.display = '';
+            }
+        });
+    });
+});
+</script>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
+{% endif %}
+
+{# Walk-in form also when there are no registrations but instructor is present #}
+{% if ctx.is_instructor and not registrations %}
+<div style="margin-top: 1.5rem; border: 1px solid #ddd; padding: 1rem; background: #fafafa;">
+    <h3>Add Walk-in Participant</h3>
+    <p class="muted">Register a participant who wasn't pre-registered for this test date.</p>
+
+    <form method="post" action="{% url 'courses:add_participant_to_test_date' course.slug test_date.id %}" style="max-width: 600px;">
+        {% csrf_token %}
+        <input type="hidden" name="next_url" value="{{ request.build_absolute_uri }}">
+
+        <div style="display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap;">
+            <div>
+                <label for="new_user_username_empty" style="display: block; margin-bottom: 0.25rem; font-weight: bold;">Username:</label>
+                <input type="text" id="new_user_username_empty" name="new_user_username" required style="padding: 0.4rem; width: 180px;" placeholder="e.g. john_doe">
+            </div>
+
+            <div>
+                <label for="walkin_test_number_empty" style="display: block; margin-bottom: 0.25rem; font-weight: bold;">Test:</label>
+                <select name="new_test_number" id="walkin_test_number_empty" style="padding: 0.4rem;">
+                    {% for t in available_tests %}
+                    <option value="{{ t.running_number }}">{{ t.running_number }}: {{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <button type="submit" class="btn-primary">Add Participant</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+{# Back link if not already shown within the form #}
+{% if not ctx.is_instructor or not registrations %}
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 

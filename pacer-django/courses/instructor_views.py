@@ -21,9 +21,11 @@ from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from accounts.utils import get_authenticated_user
 
@@ -1245,6 +1247,84 @@ def record_test_results(
                 slug=slug,
                 test_date_id=test_date_id,
             )
+
+        # Check for quick single-field grade update (new mini-form pattern)
+        quick_reg_id = request.POST.get("quick_grade_reg_id")
+        if quick_reg_id:
+            try:
+                quick_reg = TestRegistration.objects.get(
+                    id=quick_reg_id, test_date=test_date
+                )
+            except (TestRegistration.DoesNotExist, ValueError):
+                messages.error(
+                    request, "Registration not found. Cannot update grade."
+                )
+                return redirect(
+                    "courses:record_test_results",
+                    slug=slug,
+                    test_date_id=test_date_id,
+                )
+
+            prefix = f"reg_{quick_reg.id}"
+            attended = request.POST.get(f"{prefix}_attended") == "on"
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
+            passed_str = request.POST.get(f"{prefix}_passed", "")
+            notes_val = request.POST.get(f"{prefix}_notes", "").strip()
+
+            defaults: dict[str, Any] = {}
+            has_attended_field = f"{prefix}_attended" in request.POST
+            if has_attended_field:
+                defaults["attended"] = attended
+
+            if percentage_str:
+                try:
+                    pct = float(percentage_str.replace(",", "."))
+                    if 0 <= pct <= 100:
+                        defaults["percentage"] = pct
+                    else:
+                        messages.error(
+                            request, f"Percentage must be between 0 and 100."
+                        )
+                        return redirect(
+                            "courses:record_test_results",
+                            slug=slug,
+                            test_date_id=test_date_id,
+                        )
+                except ValueError:
+                    messages.error(
+                        request, f"Invalid percentage value."
+                    )
+                    return redirect(
+                        "courses:record_test_results",
+                        slug=slug,
+                        test_date_id=test_date_id,
+                    )
+
+            if passed_str == "true":
+                defaults["passed"] = True
+            elif passed_str == "false":
+                defaults["passed"] = False
+            elif f"{prefix}_passed" in request.POST and passed_str == "":
+                defaults["passed"] = None
+
+            if notes_val or f"{prefix}_notes" in request.POST:
+                defaults["notes"] = notes_val
+
+            if defaults:
+                defaults["recorded_by"] = request.user
+                TestResult.objects.update_or_create(
+                    test_registration=quick_reg,
+                    defaults=defaults,
+                )
+
+            messages.success(request, "Grade updated.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # Batch grade update (original behavior)
         parsed: list[tuple[TestRegistration, dict[str, Any]]] = []
         errors: list[str] = []
 
@@ -1324,5 +1404,330 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "available_tests": Test.objects.filter(course=course).order_by("running_number"),
         },
     )
+
+
+def _get_next_unpassed_test_number(
+    user: User, course: Course
+) -> int | None:
+    """
+    Calculate the next unpassed test number for a user in a course.
+
+    Iterates through tests in order and returns the first test number
+    where the user has not yet achieved a passing result.
+
+    Returns None if the user has passed all tests or has no relevant history.
+    """
+    # Get all tests for this course, ordered by running_number
+    tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+
+    if not tests:
+        return None
+
+    # Get all registrations with results for this user on their course's tests
+    user_registrations = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("result")
+    )
+
+    # Build a dict of test_number -> whether passed
+    passed_tests: set[int] = set()
+    for reg in user_registrations:
+        if reg.result and reg.result.passed:
+            passed_tests.add(reg.test.running_number)
+
+    # Find first unpassed test
+    for test_obj in tests:
+        if test_obj.running_number not in passed_tests:
+            return test_obj.running_number
+
+    # All tests passed - return None (no next test)
+    return None
+
+
+def _get_test_for_number(course: Course, test_number: int) -> Test | None:
+    """Get a Test object by its running_number within the given course."""
+    try:
+        return Test.objects.get(course=course, running_number=test_number)
+    except (Test.DoesNotExist, Test.MultipleObjectsReturned):
+        return None
+
+
+@login_required
+@with_course_context()
+def change_registration_test(
+    request: HttpRequest,
+    slug: str,
+    registration_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Change the test assignment for an existing registration.
+
+    Allows instructors to correct structural errors by reassigning a
+    registration to a different test while preserving any existing TestResult.
+
+    Bypasses deadline / past-date restrictions as this is an instructor correction.
+    Defaults to the participant's next not-yet-passed test if no specific test is chosen.
+
+    POST parameters:
+        new_test_number: The running_number of the new test (optional, defaults to next unpassed)
+        next_url: Where to redirect after processing
+
+    Returns:
+        Redirect back to referrer or record_test_results page with success/error messages.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Only instructors can perform this action
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can change test assignments.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    if request.method != "POST":
+        messages.error(
+            request, "Invalid request method. Use POST to change test assignment."
+        )
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get the registration and determine where to redirect back to
+    reg = get_object_or_404(TestRegistration, id=registration_id)
+    next_url = request.POST.get(
+        "next_url",
+        reverse(
+            "courses:record_test_results",
+            kwargs={"slug": slug, "test_date_id": reg.test_date.id},
+        ),
+    )
+
+    # Ensure the test date belongs to this course (security check)
+    if reg.test_date.course_run.course != course:
+        messages.error(request, "This registration does not belong to this course.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    participant_name = reg.user.get_full_name() or reg.user.username
+
+    # Determine target test number
+    new_test_number_str = request.POST.get("new_test_number", "").strip()
+    if new_test_number_str:
+        try:
+            new_test_number = int(new_test_number_str)
+        except ValueError:
+            messages.error(
+                request,
+                f"Invalid test number '{new_test_number_str}'. Defaulting to next unpassed test.",
+            )
+            new_test_number = _get_next_unpassed_test_number(reg.user, course)
+    else:
+        # Default to next unpassed test
+        new_test_number = _get_next_unpassed_test_number(reg.user, course)
+
+    if new_test_number is None:
+        messages.error(
+            request,
+            f"Could not determine next test for {participant_name}. "
+            "All tests may already be passed.",
+        )
+        return redirect(next_url)
+
+    # Look up the target test object
+    new_test = _get_test_for_number(course, new_test_number)
+    if not new_test:
+        messages.error(
+            request,
+            f"Test {new_test_number} does not exist in this course.",
+        )
+        return redirect(next_url)
+
+    old_test_title = reg.test.title
+    new_test_title = new_test.title
+
+    # Check if changing to the same test (no-op)
+    if reg.test == new_test:
+        messages.success(
+            request,
+            f"{participant_name} is already assigned to {old_test_title}. No change needed.",
+        )
+        return redirect(next_url)
+
+    # Check for duplicate registration on this test date
+    existing_dup = TestRegistration.objects.filter(
+        user=reg.user, test=new_test, test_date=reg.test_date
+    ).exists()
+
+    if existing_dup:
+        messages.error(
+            request,
+            f"{participant_name} is already registered for {new_test_title} "
+            f"on this test date.",
+        )
+        return redirect(next_url)
+
+    # Perform the reassignment
+    # Important: Do NOT touch the TestResult - it stays linked to the old registration
+    reg.test = new_test
+    reg.save(update_fields=["test"])
+
+    messages.success(
+        request,
+        f"Changed {participant_name}'s assignment from '{old_test_title}' "
+        f"to '{new_test_title}'.",
+    )
+
+    return redirect(next_url)
+
+
+@login_required
+@with_course_context()
+def add_participant_to_test_date(
+    request: HttpRequest,
+    slug: str,
+    test_date_id: int,
+    ctx: CourseContext | None = None,
+) -> HttpResponseRedirect:
+    """
+    Add a new walk-in participant to a test date.
+
+    Allows instructors to register participants who weren't pre-registered,
+    such as walk-ins at the exam room.
+
+    Bypasses deadline / past-date restrictions as this is an instructor correction.
+    Defaults to the participant's next not-yet-passed test.
+
+    POST parameters:
+        new_user_username: Username of the participant to add
+        new_test_number: The running_number of the test (optional, defaults to next unpassed)
+        next_url: Where to redirect after processing
+
+    Returns:
+        Redirect back to referrer or record_test_results page with success/error messages.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Only instructors can perform this action
+    if not ctx.is_instructor:
+        messages.error(request, "Only instructors can add participants.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    if request.method != "POST":
+        messages.error(
+            request, "Invalid request method. Use POST to add a participant."
+        )
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get the test date and verify it belongs to this course
+    test_date = get_object_or_404(TestDate, id=test_date_id)
+    if test_date.course_run.course != course:
+        messages.error(request, "This test date does not belong to this course.")
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    next_url = request.POST.get(
+        "next_url",
+        reverse(
+            "courses:record_test_results",
+            kwargs={"slug": slug, "test_date_id": test_date_id},
+        ),
+    )
+
+    # Get the target user
+    new_user_username = request.POST.get("new_user_username", "").strip()
+    if not new_user_username:
+        messages.error(
+            request, "Please enter a username for the participant to add."
+        )
+        return redirect(next_url)
+
+    try:
+        new_user = User.objects.get(username=new_user_username)
+    except User.DoesNotExist:
+        messages.error(
+            request,
+            f"User '{new_user_username}' does not exist in the system.",
+        )
+        return redirect(next_url)
+
+    # Verify the user is enrolled as a participant in this course
+    try:
+        course_user = CourseUser.objects.get(user=new_user, course=course)
+        if course_user.role != "participant":
+            messages.error(
+                request,
+                f"'{new_user_username}' is not a participant in this course "
+                f"(current role: {course_user.role}).",
+            )
+            return redirect(next_url)
+    except CourseUser.DoesNotExist:
+        messages.error(
+            request,
+            f"'{new_user_username}' is not enrolled in this course.",
+        )
+        return redirect(next_url)
+
+    # Determine target test number
+    new_test_number_str = request.POST.get("new_test_number", "").strip()
+    if new_test_number_str:
+        try:
+            new_test_number = int(new_test_number_str)
+        except ValueError:
+            messages.error(
+                request,
+                f"Invalid test number '{new_test_number_str}'. Defaulting to next unpassed test.",
+            )
+            new_test_number = _get_next_unpassed_test_number(new_user, course)
+    else:
+        # Default to next unpassed test
+        new_test_number = _get_next_unpassed_test_number(new_user, course)
+
+    if new_test_number is None:
+        messages.error(
+            request,
+            f"Could not determine next test for {new_user_username}. "
+            "All tests may already be passed.",
+        )
+        return redirect(next_url)
+
+    # Look up the target test object
+    new_test = _get_test_for_number(course, new_test_number)
+    if not new_test:
+        messages.error(
+            request,
+            f"Test {new_test_number} does not exist in this course.",
+        )
+        return redirect(next_url)
+
+    # Check for duplicate registration on this test date for this specific test
+    existing_dup = TestRegistration.objects.filter(
+        user=new_user, test=new_test, test_date=test_date
+    ).exists()
+
+    if existing_dup:
+        messages.error(
+            request,
+            f"{new_user_username} is already registered for Test {new_test_number} "
+            f"({new_test.title}) on this test date.",
+        )
+        return redirect(next_url)
+
+    # Create the new registration (bypassing deadline checks by creating directly)
+    TestRegistration.objects.create(
+        user=new_user, test=new_test, test_date=test_date
+    )
+
+    participant_name = new_user.get_full_name() or new_user_username
+    messages.success(
+        request,
+        f"Added {participant_name} ({new_user_username}) to Test {new_test_number} "
+        f"({new_test.title}).",
+    )
+
+    return redirect(next_url)
+
+
