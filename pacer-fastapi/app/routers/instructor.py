@@ -1184,6 +1184,143 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/run_overview.html", base_ctx)
 
 
+# ---- Student detail page (read-only) ----
+
+@router.get("/{slug}/instructor/participant-detail/{user_id}", response_class=HTMLResponse)
+def student_detail_page(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only student detail page showing aggregated stats, unit progress, and test history."""
+    from app.services.progress import ParticipantInfo, ParticipantStatus, TestStatus, UnitStatus
+
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Verify participant belongs to this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found in this course")
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Compute progress stats using ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    unit_infos = calc.get_unit_progress_for_user(user.id)
+    test_infos = calc.get_test_progress_for_user(user.id)
+
+    overdue_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND))
+    overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+    completed_units = sum(1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE))
+    passed_tests = sum(1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE))
+
+    total_test_failures = calc._count_total_test_failures(user.id)
+    next_test_obj = calc._get_next_not_yet_passed_test(user.id)
+    open_failures_count: int | None = None
+    if next_test_obj is not None:
+        open_failures_count = calc._count_open_failures(user.id, next_test_obj.id)
+
+    days_since_last = calc._days_since_last_attended(user.id)
+    has_future = calc._has_future_registration(user.id)
+    course_runs_count = calc._count_non_demo_runs(user.id)
+
+    if overdue_units >= 4 or overdue_tests >= 2:
+        status = ParticipantStatus.RED
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        status = ParticipantStatus.YELLOW
+    else:
+        status = ParticipantStatus.GREEN
+
+    participant_info = ParticipantInfo(
+        user_id=user.id,
+        username=user.username,
+        email=user.email,
+        full_name=user.full_name,
+        pace=course_user.pace,
+        overdue_units=overdue_units,
+        overdue_tests=overdue_tests,
+        status=status,
+        completed_units=completed_units,
+        total_units=len(unit_infos),
+        passed_tests=passed_tests,
+        total_tests=len(test_infos),
+        failed_tests=total_test_failures,
+        course_runs_count=course_runs_count,
+        open_failures=open_failures_count,
+        days_since_last_attended=days_since_last,
+        has_future_registration=has_future,
+    )
+
+    # Get enrolled course runs for the student
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Get test history grouped by test (per registration with results)
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .order_by(Test.running_number, TestRegistration.registered_at.desc())
+        .all()
+    )
+
+    test_history_by_test: dict[int, dict] = {}
+    for reg in test_registrations:
+        tid = reg.test_id
+        if tid not in test_history_by_test:
+            test_history_by_test[tid] = {
+                "test": reg.test,
+                "registrations": [],
+            }
+        entry = {
+            "registration": reg,
+            "result": reg.result,
+            "test_date": reg.test_date,
+        }
+        test_history_by_test[tid]["registrations"].append(entry)
+
+    # Determine next test display name
+    next_test_display: str | None = None
+    if next_test_obj is not None:
+        next_test_display = f"{next_test_obj.running_number}. {next_test_obj.title}"
+
+    base.update({
+        "user": user,
+        "course_user": course_user,
+        "participant_info": participant_info,
+        "unit_infos": unit_infos,
+        "enrollments": enrollments,
+        "test_history_by_test": list(test_history_by_test.values()),
+        "next_test_display": next_test_display,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
