@@ -31,6 +31,39 @@ from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
+
+
+def _next_not_yet_passed_test(
+    user_id: int,
+    course_id: int,
+    db: Session,
+) -> Test | None:
+    """Return the lowest-numbered test in the course for which *user* does not
+    yet hold a passing result (attended & passed).  ``None`` if every test is
+    already passed."""
+    tests: list[Test] = (
+        db.query(Test)
+        .filter(Test.course_id == course_id)
+        .order_by(Test.running_number)
+        .all()
+    )
+    for test in tests:
+        has_pass = (
+            db.query(TestResult)
+            .join(TestRegistration, TestResult.test_registration_id == TestRegistration.id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_id == test.id,
+                TestResult.attended == True,  # noqa: E712
+                TestResult.passed == True,    # noqa: E712
+            )
+            .count()
+            > 0
+        )
+        if not has_pass:
+            return test
+    return None
+
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 
 
@@ -1104,8 +1137,40 @@ def test_results_get(
         .all()
     )
 
+    # Course participants already registered for this test date — to compute who's missing
+    registered_user_ids = {reg.user_id for reg in registrations}
+
+    # Participants who are NOT yet registered on this test date (walk-in candidates)
+    walk_in_candidates = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .all()
+    )
+    walk_in_candidates = [
+        cu for cu in walk_in_candidates if cu.user_id not in registered_user_ids
+    ]
+    walk_in_candidates.sort(key=lambda cu: cu.user.username or cu.user.email)
+
+    # All tests in the course (for "change test" dropdown)
+    course_tests: list[Test] = (
+        db.query(Test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(Test.running_number)
+        .all()
+    )
+
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    base.update(
+        {
+            "test_date": test_date,
+            "registrations": registrations,
+            "walk_in_candidates": walk_in_candidates,
+            "course_tests": course_tests,
+        }
+    )
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 
