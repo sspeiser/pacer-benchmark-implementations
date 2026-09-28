@@ -18,6 +18,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from django.contrib import messages
@@ -43,7 +44,40 @@ from .models import (
 from .services import ProgressCalculator
 
 if TYPE_CHECKING:
+    from accounts.models import User
     from .context import CourseContext
+
+
+def _next_not_yet_passed_test(course: Course, user: "User") -> Test | None:
+    """
+    Find the next not-yet-passed test for a user in a course.
+
+    The lowest-numbered test for which the user has no recorded passing result.
+    A passing result requires attendance AND being graded as having passed.
+
+    Returns:
+        The Test object if found, None if all tests are passed or no tests exist.
+    """
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    for test in tests:
+        # Check if user has a passing result for this test
+        registrations = TestRegistration.objects.filter(
+            test=test, user=user
+        ).select_related("result")
+
+        is_passed = False
+        for reg in registrations:
+            if hasattr(reg, "result") and reg.result:
+                # A test is passed only if attended AND graded as passed
+                if reg.result.attended and reg.result.passed is True:
+                    is_passed = True
+                    break
+
+        if not is_passed:
+            return test
+
+    return None
 
 
 @login_required
@@ -933,6 +967,7 @@ def record_test_results(
     GET: Shows form pre-filled with existing results.
     POST: Creates or updates TestResult for each registration.
     Score is entered as percentage (0-100, may be fractional).
+    Also supports adding walk-in participants and changing test assignments.
     """
     assert ctx is not None
     course = ctx.course
@@ -942,68 +977,139 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
-    registrations = (
-        TestRegistration.objects.filter(test_date=test_date)
-        .select_related("user", "test", "result")
-        .order_by("user__last_name", "user__first_name", "user__username")
+    # Get all registrations for this test date
+    def _get_registrations():
+        return (
+            TestRegistration.objects.filter(test_date=test_date)
+            .select_related("user", "test", "result")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
+
+    registrations = _get_registrations()
+
+    # Get all course tests for dropdowns
+    course_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Get all course participants who are not yet registered for this test date
+    def _get_available_participants():
+        registered_user_ids = set(r.user_id for r in registrations)
+        return (
+            CourseUser.objects.filter(course=course, is_participant=True)
+            .exclude(user_id__in=registered_user_ids)
+            .select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
+
+    available_participants = _get_available_participants()
+
+    # Build next-not-yet-passed lookup for all participants
+    def _build_next_test_lookup(user_ids):
+        lookup = {}
+        from accounts.models import User as UserModel
+        for uid in user_ids:
+            try:
+                user = UserModel.objects.get(id=uid)
+                lookup[uid] = _next_not_yet_passed_test(course, user)
+            except UserModel.DoesNotExist:
+                lookup[uid] = None
+        return lookup
+
+    all_participant_ids = list(
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .values_list("user_id", flat=True)
     )
+    next_test_lookup = _build_next_test_lookup(all_participant_ids)
 
     if request.method == "POST":
-        errors: list[str] = []
-        saved_registrations: list[TestRegistration] = []
+        # Handle walk-in addition (from separate form)
+        add_username = request.POST.get("add_participant_username", "")
+        add_test_id = request.POST.get("add_participant_test_id", "")
 
-        for reg in registrations:
-            prefix = f"reg_{reg.id}"
-            attended = request.POST.get(f"{prefix}_attended") == "on"
-            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
-            passed_str = request.POST.get(f"{prefix}_passed", "")
-            notes = request.POST.get(f"{prefix}_notes", "").strip()
+        if add_username and "add_participant" in request.POST:
+            from accounts.models import User as UserModel
+            try:
+                new_user = UserModel.objects.get(username=add_username)
+            except UserModel.DoesNotExist:
+                messages.error(request, f"{add_username} not found.")
+                registrations = _get_registrations()
+                available_participants = _get_available_participants()
+                return render(
+                    request,
+                    "courses/instructor/record_test_results.html",
+                    {
+                        "course": course,
+                        "ctx": ctx,
+                        "active_tab": "manage_course_runs",
+                        "test_date": test_date,
+                        "registrations": registrations,
+                        "course_tests": course_tests,
+                        "available_participants": available_participants,
+                        "next_test_lookup": next_test_lookup,
+                        "instructor_active_runs": kwargs.get(
+                            "instructor_active_runs", []
+                        ),
+                    },
+                )
 
-            percentage: float | None = None
-            if percentage_str:
+            # Determine which test to register for
+            chosen_test: Test | None = None
+            if add_test_id:
                 try:
-                    percentage = float(percentage_str)
-                except ValueError:
-                    errors.append(
-                        f"Invalid percentage for {reg.user.get_full_name() or reg.user.username}: '{percentage_str}'"
+                    chosen_test = get_object_or_404(
+                        Test, id=int(add_test_id), course=course
                     )
-                    continue
+                except (ValueError, TypeError):
+                    pass
 
-                # Validate range 0-100
-                if percentage < 0 or percentage > 100:
-                    errors.append(
-                        f"Percentage must be between 0 and 100 for "
-                        f"{reg.user.get_full_name() or reg.user.username} (got {percentage})."
+            if chosen_test is None:
+                # Default to next not-yet-passed test
+                chosen_test = next_test_lookup.get(new_user.id)
+                if chosen_test is None:
+                    messages.error(
+                        request,
+                        f"{new_user.username} has passed all tests. Please choose a test explicitly.",
                     )
-                    continue
+                    registrations = _get_registrations()
+                    available_participants = _get_available_participants()
+                    return render(
+                        request,
+                        "courses/instructor/record_test_results.html",
+                        {
+                            "course": course,
+                            "ctx": ctx,
+                            "active_tab": "manage_course_runs",
+                            "test_date": test_date,
+                            "registrations": registrations,
+                            "course_tests": course_tests,
+                            "available_participants": available_participants,
+                            "next_test_lookup": next_test_lookup,
+                            "instructor_active_runs": kwargs.get(
+                                "instructor_active_runs", []
+                            ),
+                        },
+                    )
 
-            passed: bool | None = None
-            if passed_str == "true":
-                passed = True
-            elif passed_str == "false":
-                passed = False
+            # Check for duplicate registration (same user + test + date)
+            if TestRegistration.objects.filter(
+                user=new_user, test=chosen_test, test_date=test_date
+            ).exists():
+                messages.error(
+                    request,
+                    f"{new_user.username} is already registered for {chosen_test.title} on this date.",
+                )
+            else:
+                TestRegistration.objects.create(
+                    user=new_user, test=chosen_test, test_date=test_date
+                )
+                messages.success(
+                    request,
+                    f"{new_user.username} registered for {chosen_test.title}.",
+                )
 
-            TestResult.objects.update_or_create(
-                test_registration=reg,
-                defaults={
-                    "attended": attended,
-                    "percentage": percentage,
-                    "passed": passed,
-                    "notes": notes,
-                    "recorded_by": request.user,
-                },
-            )
-            saved_registrations.append(reg)
+            # Re-fetch after potential changes
+            registrations = _get_registrations()
+            available_participants = _get_available_participants()
 
-        if errors:
-            for error in errors:
-                messages.error(request, error)
-            # Re-fetch registrations with results to show the form again with existing data
-            registrations = (
-                TestRegistration.objects.filter(test_date=test_date)
-                .select_related("user", "test", "result")
-                .order_by("user__last_name", "user__first_name", "user__username")
-            )
             return render(
                 request,
                 "courses/instructor/record_test_results.html",
@@ -1013,16 +1119,128 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
-                    "instructor_active_runs": kwargs.get("instructor_active_runs", []),
+                    "course_tests": course_tests,
+                    "available_participants": available_participants,
+                    "next_test_lookup": next_test_lookup,
+                    "instructor_active_runs": kwargs.get(
+                        "instructor_active_runs", []
+                    ),
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
-        return redirect(
-            "courses:record_test_results",
-            slug=slug,
-            test_date_id=test_date_id,
-        )
+        # Handle change test for existing registrations
+        any_changes = False
+        for reg in registrations:
+            if f"change_test{reg.id}" in request.POST:
+                new_test_id = request.POST.get(f"reg_{reg.id}_change_test", "")
+                if new_test_id:
+                    try:
+                        new_test = Test.objects.get(id=int(new_test_id), course=course)
+                    except (Test.DoesNotExist, ValueError):
+                        messages.error(
+                            request,
+                            f"Invalid test selected for {reg.user.username}.",
+                        )
+                        continue
+
+                    # Check for duplicate registration (same user + new test + date)
+                    if TestRegistration.objects.filter(
+                        user=reg.user, test=new_test, test_date=test_date
+                    ).exclude(id=reg.id).exists():
+                        messages.error(
+                            request,
+                            f"{reg.user.username} is already registered for {new_test.title} on this date.",
+                        )
+                    else:
+                        reg.test = new_test
+                        reg.save()
+                        messages.success(
+                            request,
+                            f"{reg.user.username}'s registration moved to {new_test.title}.",
+                        )
+                        any_changes = True
+
+        # Handle grade saving (only when Save button is clicked)
+        if "save_results" in request.POST:
+            errors: list[str] = []
+
+            for reg in registrations:
+                prefix = f"reg_{reg.id}"
+                attended = request.POST.get(f"{prefix}_attended") == "on"
+                percentage_str = request.POST.get(
+                    f"{prefix}_percentage", ""
+                ).strip()
+                passed_str = request.POST.get(f"{prefix}_passed", "")
+                notes = request.POST.get(f"{prefix}_notes", "").strip()
+
+                percentage: Decimal | None = None
+                if percentage_str:
+                    try:
+                        percentage = Decimal(percentage_str)
+                    except InvalidOperation:
+                        errors.append(
+                            f"Invalid percentage for {reg.user.get_full_name() or reg.user.username}: '{percentage_str}'"
+                        )
+                        continue
+
+                    # Validate range 0-100
+                    if percentage < 0 or percentage > 100:
+                        errors.append(
+                            f"Percentage must be between 0 and 100 for "
+                            f"{reg.user.get_full_name() or reg.user.username} (got {percentage})."
+                        )
+                        continue
+
+                passed: bool | None = None
+                if passed_str == "true":
+                    passed = True
+                elif passed_str == "false":
+                    passed = False
+
+                TestResult.objects.update_or_create(
+                    test_registration=reg,
+                    defaults={
+                        "attended": attended,
+                        "percentage": percentage,
+                        "passed": passed,
+                        "notes": notes,
+                        "recorded_by": request.user,
+                    },
+                )
+
+            if errors:
+                for error in errors:
+                    messages.error(request, error)
+                registrations = _get_registrations()
+                available_participants = _get_available_participants()
+                return render(
+                    request,
+                    "courses/instructor/record_test_results.html",
+                    {
+                        "course": course,
+                        "ctx": ctx,
+                        "active_tab": "manage_course_runs",
+                        "test_date": test_date,
+                        "registrations": registrations,
+                        "course_tests": course_tests,
+                        "available_participants": available_participants,
+                        "next_test_lookup": next_test_lookup,
+                        "instructor_active_runs": kwargs.get(
+                            "instructor_active_runs", []
+                        ),
+                    },
+                )
+
+            messages.success(request, "Test results saved successfully.")
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # Re-render after add participant or change test
+        registrations = _get_registrations()
+        available_participants = _get_available_participants()
 
     return render(
         request,
@@ -1033,6 +1251,9 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "course_tests": course_tests,
+            "available_participants": available_participants,
+            "next_test_lookup": next_test_lookup,
             "instructor_active_runs": kwargs.get("instructor_active_runs", []),
         },
     )
