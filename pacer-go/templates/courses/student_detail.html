@@ -1,0 +1,123 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Student Detail – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$student := index .Data "Student"}}
+{{$runs := index .Data "CourseRuns"}}
+{{$unitsDone := index .Data "UnitsDone"}}
+{{$totalUnits := index .Data "TotalUnits"}}
+{{$inProgress := index .Data "InProgressUnits"}}
+{{$testsAttended := index .Data "TestsAttended"}}
+{{$testsPassed := index .Data "TestsPassed"}}
+{{$testFailures := index .Data "TestFailures"}}
+{{$openFailures := index .Data "OpenFailures"}}
+{{$totalTests := index .Data "TotalTests"}}
+{{$pendingTests := index .Data "PendingTests"}}
+{{$daysSince := index .Data "DaysSinceLastAttended"}}
+{{$nxtSA := index .Data "NextTestScheduledAt"}}
+{{$nxtT := index .Data "NextTestTitle"}}
+{{$sbl := index .Data "StatusBadgeLabel"}}
+{{$sbcl := index .Data "StatusBadgeClass"}}
+{{$upm := index .Data "UnitProgMap"}}
+{{$units := index .Data "Units"}}
+{{$trows := index .Data "TestRows"}}
+
+<div class="flex flex-between mb">
+    <h1>{{if $student.FirstName}}{{printf "%s %s" $student.FirstName $student.LastName}}{{else}}{{$student.Username}}{{end}}</h1>
+    <span class="status {{$sbcl}}">{{$sbl}}</span>
+</div>
+
+<p>
+    Email: {{$student.Email}}&nbsp;·&nbsp;
+    Username: {{$student.Username}}&nbsp;·&nbsp;
+    Pace: {{.Pace}}
+</p>
+
+<!-- Stats summary -->
+<div class="mb">
+    <h2>Statistics</h2>
+    <div class="flex" style="gap:1rem; flex-wrap:wrap;">
+        <div><strong>Units done:</strong> {{$unitsDone}} / {{$totalUnits}}</div>
+        <div><strong>In progress:</strong> {{$inProgress}}</div>
+        <div><strong>Tests attended:</strong> {{$testsAttended}}</div>
+        <div><strong>Passed:</strong> {{$testsPassed}} / {{$totalTests}}</div>
+        {{if $daysSince}}<div><strong>Days since last attended:</strong> {{$daysSince}}</div>{{end}}
+    </div>
+</div>
+
+<!-- Course runs -->
+<h2>Course runs</h2>
+{{if $runs}}
+<table>
+    <thead><tr><th>Title</th><th>Dates</th><th>Weeks</th></tr></thead>
+    <tbody>
+    {{range $runs}}
+    <tr>
+        <td>{{$cr := .}}<a href="/courses/{{$slug}}/instructor/courseruns/{{$cr.ID}}/overview">{{$cr.Title}}</a></td>
+        <td>{{$cr.StartDate}} – {{$cr.EndDate}}</td>
+        <td>{{$cr.Weeks}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No enrollments yet.</p>
+{{end}}
+
+<!-- Unit progress -->
+<h2 class="mt">Unit progress</h2>
+<table>
+    <thead><tr><th>#</th><th>Unit</th><th>Status</th></tr></thead>
+    <tbody>
+    {{range $units}}
+    {{$up := index $upm .ID}}
+    <tr>
+        <td>{{.RunningNumber}}</td>
+        <td>{{.Title}}</td>
+        <td class="status-label">
+            {{if $up}}
+                {{if $up.FinishedAt}}<span class="badge-success">finished</span>{{else if $up.StartedAt}}<span class="badge-warning">in-progress</span>{{else}}<span class="badge-danger">not started</span>{{end}}
+            {{else}}
+                <span class="badge-danger">not started</span>
+            {{end}}
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+
+<!-- Test history -->
+<h2 class="mt">Test history</h2>
+{{if $trows}}
+<table>
+    <thead><tr><th>Test</th><th>Date</th><th>Attended</th><th>Score</th><th>Result</th><th>Notes</th></tr></thead>
+    <tbody>
+    {{range $trows}}
+    <tr>
+        <td>{{.TestTitle}}</td>
+        <td>{{.SchedAt.Format "2006-01-02"}}</td>
+        <td>{{if .Attended.Valid}}{{if eq .Attended.Int64 1}}Yes{{else}}No{{end}}{{end}}</td>
+        <td>{{if .Percentage.Valid}}{{printf "%.0f%%" .Percentage.Float64}}{{end}}</td>
+        <td class="status-label">
+            {{if .Passed.Valid}}
+                {{if eq .Passed.Int64 1}}<span class="badge-success">passed</span>{{else}}<span class="badge-danger">failed</span>{{end}}
+            {{else if .Attended.Valid && eq .Attended.Int64 1}}
+                attended, awaiting result
+            {{else if .Attended.Valid}}
+                no-show
+            {{else}}
+                registered
+            {{end}}
+        </td>
+        <td>{{if .Notes.Valid}}{{.Notes.String}}{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No test registrations found.</p>
+{{end}}
+
+<a href="/courses/{{$slug}}/instructor/participants/" class="btn mt">← Participants</a>
+{{end}}

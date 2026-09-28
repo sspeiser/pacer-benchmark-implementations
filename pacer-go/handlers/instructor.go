@@ -2187,3 +2187,326 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+// StudentDetail shows a read-only detail page for a single participant.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		instructor := MustGetUser(r)
+		slug := r.PathValue("slug")
+		studentIDStr := r.PathValue("userID")
+		studentID, err := strconv.ParseInt(studentIDStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		flash := ConsumeFlash(w, r)
+
+		course, cu, err := LoadCourseAndCourseUser(db, slug, instructor.ID)
+		if err != nil || course == nil || !cu.IsInstructor {
+			http.NotFound(w, r)
+			return
+		}
+
+		var student models.User
+		err = db.QueryRow("SELECT id,email,username,first_name,last_name FROM users WHERE id=?",
+			studentID).Scan(&student.ID, &student.Email, &student.Username,
+			&student.FirstName, &student.LastName)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Pace.
+		pace := "normal"
+		{
+			var p string
+			if db.QueryRow("SELECT COALESCE(pace,'normal') FROM course_users WHERE user_id=? AND course_id=?",
+				studentID, course.ID).Scan(&p) == nil {
+				pace = p
+			}
+		}
+
+		// Enrolled runs for this student in this course.
+		runs, err := loadStudentRuns(db, studentID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		nreq := course.NumRunsForPace(pace)
+		_ = buildScheduleMap(runs, nreq) // used for due-date calc if needed
+
+		// Units + progress.
+		units, _ := loadAllUnitsForCourse(db, course.ID)
+		upm, _ := loadStudentUnitProgressMap(db, studentID, course.ID)
+
+		var unitsDone, inProg int
+		for _, u := range units {
+			prg := upm[u.ID]
+			if prg != nil && prg.FinishedAt != nil {
+				unitsDone++
+			} else if prg != nil && prg.StartedAt != nil {
+				inProg++
+			}
+		}
+
+		// Test registrations + results.
+		trows, err := loadStudentTestRows(db, studentID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		var attCount, passCount, failCount int
+		tSet := make(map[int64]bool)
+		for _, tr := range trows {
+			tSet[tr.TestID] = true
+			if tr.Attended.Valid && tr.Attended.Int64 == 1 {
+				attCount++
+				if tr.Passed.Valid && tr.Passed.Int64 == 1 {
+					passCount++
+				} else if tr.Passed.Valid && tr.Passed.Int64 == 0 {
+					failCount++
+				}
+			}
+		}
+
+		totTests := len(tSet)
+		pendT := totTests - passCount
+
+		tFail, _ := loadStudentTestFailCount(db, studentID)
+		openF, err := loadStudentOpenFailCount(db, studentID, course.ID)
+		if err != nil {
+			http.Error(w, "db error", http.StatusInternalServerError)
+			return
+		}
+
+		// Days since last attended.
+		var daysSince *int
+		{
+			var sa sql.NullTime
+			db.QueryRow(
+				`SELECT MAX(td.scheduled_at) FROM test_registrations rg
+				 JOIN test_dates td ON td.id = rg.test_date_id
+				 WHERE rg.user_id = ? AND EXISTS (
+				   SELECT 1 FROM test_results rs WHERE rs.test_registration_id=rg.id AND rs.attended=1)`,
+				studentID).Scan(&sa)
+			if sa.Valid {
+				d := int(time.Since(sa.Time).Hours() / 24)
+				daysSince = &d
+			}
+		}
+
+		// Next test.
+		var nxtSA *time.Time
+		var nxtT string
+		{
+			var sa sql.NullTime
+			var t sql.NullString
+			err := db.QueryRow(
+				`SELECT td.scheduled_at, ts.title FROM test_registrations rg2
+				 JOIN tests ts ON ts.id=rg2.test_id
+				 JOIN test_dates td ON td.id=rg2.test_date_id
+				 WHERE rg2.user_id=? AND ts.course_id=? AND td.scheduled_at>=?
+				 ORDER BY td.scheduled_at ASC LIMIT 1`,
+				studentID, course.ID, time.Now()).Scan(&sa, &t)
+			if err == nil && sa.Valid {
+				tm := sa.Time
+				nxtSA = &tm
+				nxtT = t.String
+			}
+		}
+
+		// Status badge.
+		pc := services.NewProgressCalculator(db, *course)
+		rs, _ := pc.ParticipantStatus(studentID, pace)
+		sbl, sbcl := participantStatusBadge(rs)
+
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User: instructor, Course: course, CourseUser: cu,
+			Flash: flash, ActiveTab: "instructor",
+			Data: map[string]any{
+				"Student":                &student,
+				"Pace":                   pace,
+				"CourseRuns":             runs,
+				"UnitsDone":              unitsDone,
+				"TotalUnits":             len(units),
+				"InProgressUnits":        inProg,
+				"TestsAttended":          attCount,
+				"TestsPassed":            passCount,
+				"TestFailures":           tFail,
+				"OpenFailures":           openF,
+				"TotalTests":             totTests,
+				"PendingTests":           pendT,
+				"DaysSinceLastAttended":  daysSince,
+				"NextTestScheduledAt":    nxtSA,
+				"NextTestTitle":          nxtT,
+				"StatusBadgeLabel":       sbl,
+				"StatusBadgeClass":       sbcl,
+				"UnitProgMap":            upm,
+				"Units":                  units,
+				"TestRows":               trows,
+			},
+		})
+	}
+}
+
+func loadStudentRuns(db *sql.DB, uid, cid int64) ([]models.CourseRun, error) {
+	rows, err := db.Query(
+		`SELECT cr.id,cr.course_id,cr.title,cr.start_date,cr.end_date,
+		        cr.weeks,cr.excluded_weeks,cr.test_date_count,cr.enrollment_open,
+			    cr.semester,cr.study_program,cr.course_level,cr.instructor_id,cr.status,
+			    cre.sequence
+		 FROM course_runs cr
+		 JOIN course_run_enrollments cre ON cre.course_run_id=cr.id
+		 WHERE cre.user_id=? AND cr.course_id=?
+		 ORDER BY cre.sequence ASC`, uid, cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var rs []models.CourseRun
+	for rows.Next() {
+		var c models.CourseRun
+		var ej string
+		var ii sql.NullInt64
+		var s int
+		if err := rows.Scan(&c.ID, &c.CourseID, &c.Title, &c.StartDate, &c.EndDate,
+			&c.Weeks, &ej, &c.TestDateCount, &c.EnrollmentOpen,
+			&c.Semester, &c.StudyProgram, &c.CourseLevel, &ii, &c.Status, &s); err != nil {
+			return nil, err
+		}
+		if ii.Valid {
+			c.InstructorID = &ii.Int64
+		}
+		json.Unmarshal([]byte(ej), &c.ExcludedWeeks)
+		rs = append(rs, c)
+	}
+	return rs, rows.Err()
+}
+
+func buildScheduleMap(runs []models.CourseRun, n int) map[int]time.Time {
+	if len(runs) > n {
+		runs = runs[:n]
+	}
+	bzn, _ := time.LoadLocation("Europe/Berlin")
+	wd := make(map[int]time.Time)
+	ow := 0
+	for _, r := range runs {
+		sd, err := time.ParseInLocation("2006-01-02", r.StartDate, bzn)
+		if err != nil {
+			continue
+		}
+		wwd := int(sd.Weekday())
+		dus := (7 - wwd) % 7
+		fs := sd.AddDate(0, 0, dus)
+		for wk := 1; wk <= r.Weeks; wk++ {
+			if r.ExcludedWeeks.Contains(wk) {
+				continue
+			}
+			ow++
+			su := fs.AddDate(0, 0, (wk-1)*7)
+			due := time.Date(su.Year(), su.Month(), su.Day(), 23, 59, 59, 0, bzn)
+			wd[ow] = due
+		}
+	}
+	return wd
+}
+
+func loadAllUnitsForCourse(db *sql.DB, cid int64) ([]models.Unit, error) {
+	rows, err := db.Query("SELECT id,course_id,running_number,title,created_at,updated_at FROM units WHERE course_id=? ORDER BY running_number ASC",
+		cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var us []models.Unit
+	for rows.Next() {
+		var u models.Unit
+		rows.Scan(&u.ID, &u.CourseID, &u.RunningNumber, &u.Title, &u.CreatedAt, &u.UpdatedAt)
+		us = append(us, u)
+	}
+	return us, rows.Err()
+}
+
+func loadStudentUnitProgressMap(db *sql.DB, uid, cid int64) (map[int64]*models.UnitProgress, error) {
+	rows, err := db.Query("SELECT id,user_id,unit_id,started_at,finished_at FROM unit_progress WHERE user_id=? AND unit_id IN(SELECT id FROM units WHERE course_id=?)",
+		uid, cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	r := make(map[int64]*models.UnitProgress)
+	for rows.Next() {
+		var up models.UnitProgress
+		if err := rows.Scan(&up.ID, &up.UserID, &up.UnitID, &up.StartedAt, &up.FinishedAt); err != nil {
+			return nil, err
+		}
+		cp := up
+		r[up.UnitID] = &cp
+	}
+	return r, rows.Err()
+}
+
+// studentTestRow holds one test registration+result for display.
+type studentTestRow struct {
+	TestTitle  string
+	SeqNum     int
+	RunTitle   string
+	SchedAt    time.Time
+	Attended   sql.NullInt64
+	Percentage sql.NullFloat64
+	Passed     sql.NullInt64
+	Notes      sql.NullString
+	TestID     int64
+}
+
+func loadStudentTestRows(db *sql.DB, uid, cid int64) ([]studentTestRow, error) {
+	rows, err := db.Query(
+		`SELECT t.title, t.running_number,
+		        cr.title,
+		        td.scheduled_at,
+		        res.attended, res.percentage, res.passed, COALESCE(res.notes,''),
+		        t.id
+		 FROM tests t
+		 JOIN test_registrations tr ON tr.test_id=t.id
+		 JOIN test_dates td ON td.id=tr.test_date_id
+		 JOIN course_runs cr ON cr.id=td.course_run_id
+		 LEFT JOIN test_results res ON res.test_registration_id=tr.id
+		 WHERE tr.user_id=? AND cr.course_id=?
+		 ORDER BY td.scheduled_at DESC`, uid, cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var rs []studentTestRow
+	for rows.Next() {
+		var r studentTestRow
+		if err := rows.Scan(&r.TestTitle, &r.SeqNum, &r.RunTitle, &r.SchedAt,
+			&r.Attended, &r.Percentage, &r.Passed, &r.Notes, &r.TestID); err != nil {
+			return nil, err
+		}
+		rs = append(rs, r)
+	}
+	return rs, rows.Err()
+}
+
+func loadStudentTestFailCount(db *sql.DB, uid int64) (int, error) {
+	var cnt int
+	db.QueryRow("SELECT COUNT(*) FROM test_results tr JOIN test_registrations rg ON rg.id=tr.test_registration_id WHERE rg.user_id=? AND tr.attended=1 AND tr.passed=0",
+		uid).Scan(&cnt)
+	return cnt, nil
+}
+
+func loadStudentOpenFailCount(db *sql.DB, uid, cid int64) (int, error) {
+	var cnt int
+	err := db.QueryRow(
+		`SELECT COUNT(DISTINCT t.id) FROM (
+		  SELECT DISTINCT rg2.test_id FROM test_registrations rg2
+		    JOIN test_results rs2 ON rs2.test_registration_id=rg2.id
+		  WHERE rg2.user_id=? AND rs2.attended=1 AND rs2.passed=0) sub
+		JOIN tests t ON t.id=sub.test_id`).Scan(&cnt)
+	return cnt, err
+}
+
+
