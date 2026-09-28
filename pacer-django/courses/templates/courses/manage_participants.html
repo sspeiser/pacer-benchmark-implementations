@@ -7,7 +7,8 @@
 
 <p><a href="{% url 'courses:instructor_dashboard' course.slug %}">&larr; Back to Dashboard</a></p>
 
-{% if participants %}
+{% if ctx.is_instructor or ctx.is_staff %}
+    {% if participants %}
     <table>
         <thead>
             <tr>
@@ -44,8 +45,35 @@
         {% endfor %}
         </tbody>
     </table>
-{% else %}
+    {% else %}
     <p>No participants enrolled yet.</p>
+    {% endif %}
+{% else %}
+<div class="alert alert-warning" style="margin-bottom: 1rem;">Only instructors can change enrollments.</div>
+    {% if participants %}
+    <table>
+        <thead>
+            <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Pace</th>
+                <th>Enrolled At</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for participant in participants %}
+            <tr>
+                <td>{{ participant.user.username }}</td>
+                <td>{{ participant.user.email }}</td>
+                <td>{{ participant.pace_display|default:"—" }}</td>
+                <td>{{ participant.granted_at|date:"d.m.Y H:i" }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>No participants enrolled yet.</p>
+    {% endif %}
 {% endif %}
 
 {% endblock %}

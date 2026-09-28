@@ -215,7 +215,7 @@ def reject_access_request(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def manage_participants(
     request: HttpRequest, slug: str, ctx: CourseContext | None = None
 ) -> HttpResponse:
@@ -224,6 +224,8 @@ def manage_participants(
 
     Shows list of all enrolled participants with their pace levels.
     Allows removing participants or changing their pace.
+
+    Non-instructor participants can view the page read-only but cannot make changes.
     """
     assert ctx is not None
 
@@ -247,7 +249,7 @@ def manage_participants(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def remove_participant(
     request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
 ) -> HttpResponseRedirect:
@@ -256,10 +258,17 @@ def remove_participant(
 
     If user is also an instructor, only removes participant role.
     Otherwise, deletes the CourseUser entirely.
+
+    Non-instructor participants cannot make changes and are redirected with a message.
     """
     assert ctx is not None
 
     if request.method != "POST":
+        return redirect("courses:manage_participants", slug=slug)
+
+    # Only instructors can remove participants
+    if not (ctx.is_instructor or ctx.is_staff):
+        messages.warning(request, "Only instructors can change enrollments.")
         return redirect("courses:manage_participants", slug=slug)
 
     course_user = get_object_or_404(
@@ -285,7 +294,7 @@ def remove_participant(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def change_participant_pace(
     request: HttpRequest, slug: str, course_user_id: int, ctx: CourseContext | None = None
 ) -> HttpResponseRedirect:
@@ -293,10 +302,17 @@ def change_participant_pace(
     Change a participant's pace level.
 
     Validates the new pace and updates the CourseUser record.
+
+    Non-instructor participants cannot make changes and are redirected with a message.
     """
     assert ctx is not None
 
     if request.method != "POST":
+        return redirect("courses:manage_participants", slug=slug)
+
+    # Only instructors can change participant pace
+    if not (ctx.is_instructor or ctx.is_staff):
+        messages.warning(request, "Only instructors can change enrollments.")
         return redirect("courses:manage_participants", slug=slug)
 
     course_user = get_object_or_404(
@@ -705,7 +721,7 @@ def course_run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def course_run_enrollments(
     request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None
 ) -> HttpResponse | HttpResponseRedirect:
@@ -714,6 +730,8 @@ def course_run_enrollments(
 
     GET lists the run's roster and offers a select of the course's
     participants not already in this run. POST enrolls the chosen participant.
+
+    Non-instructor participants can view the page read-only but cannot make changes.
     """
     assert ctx is not None
     course = ctx.course
@@ -722,6 +740,13 @@ def course_run_enrollments(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method == "POST":
+        # Only instructors can make enrollment changes
+        if not (ctx.is_instructor or ctx.is_staff):
+            messages.warning(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         course_user_id = request.POST.get("course_user_id")
         course_user = get_object_or_404(
             CourseUser, id=course_user_id, course=course, is_participant=True
@@ -799,7 +824,7 @@ def course_run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def move_to_run(
     request: HttpRequest,
     slug: str,
@@ -812,6 +837,8 @@ def move_to_run(
     Enrolls the participant in the chosen target run and removes their
     enrollment in the current run. Previously recorded test results are left
     untouched, so cross-run aggregated progress survives the move.
+
+    Non-instructor participants cannot make changes and are redirected with a message.
     """
     assert ctx is not None
     course = ctx.course
@@ -820,6 +847,13 @@ def move_to_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    # Only instructors can move participants between runs
+    if not (ctx.is_instructor or ctx.is_staff):
+        messages.warning(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
@@ -851,7 +885,7 @@ def move_to_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context(require_instructor=False)
 def remove_from_run(
     request: HttpRequest,
     slug: str,
@@ -859,7 +893,10 @@ def remove_from_run(
     course_user_id: int,
     ctx: CourseContext | None = None,
 ) -> HttpResponseRedirect:
-    """Remove a participant from a course run."""
+    """Remove a participant from a course run.
+
+    Non-instructor participants cannot make changes and are redirected with a message.
+    """
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -867,6 +904,13 @@ def remove_from_run(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     if request.method != "POST":
+        return redirect(
+            "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+        )
+
+    # Only instructors can remove from runs
+    if not (ctx.is_instructor or ctx.is_staff):
+        messages.warning(request, "Only instructors can change enrollments.")
         return redirect(
             "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
         )
