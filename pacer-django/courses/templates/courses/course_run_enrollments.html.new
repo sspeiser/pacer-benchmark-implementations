@@ -1,0 +1,55 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / Enrollments{% endblock %}
+
+{% block course_content %}
+
+<section>
+    <h2>Enrollments — {{ course_run.title }}</h2>
+
+    {% if messages %}
+        <div class="messages">
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+{% if not (ctx.is_instructor or request.user.is_staff) %}
+<div style="background: #fff3cd; border-left-width: 4px; border-left-color: var(--warning); padding: 12px 0; font-size: 0.95rem;">
+    <strong>Only instructors can change enrollments.</strong> You do not have permission to modify or view enrollment lists for this course run. Please contact the appropriate instructor if you need assistance with enrollments.
+</div><br/>
+{% endif %}
+
+<div class="flex mb" style="gap: 0.5rem;">
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</div>
+
+<h3>Enroll participant</h3>
+{% if ctx.is_instructor or request.user.is_staff %}
+<form method="post" action="{% url 'courses:course_run_enrollments' course.slug course_run.id %}" class="flex mb" style="gap: 0.5rem;">
+    {% csrf_token %}
+    <select name="course_user_id">
+        {% for cu in available %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary">Enroll</button>
+</form>
+{% endif %}
+
+<table>
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Email</th>
+            <th>{% if ctx.is_instructor or request.user.is_staff %}<strong style="color: var(--muted);">Actions</strong></th><hr/>}}{% endif }
+
+<tbody>"}</br>>ENDWRITEROOTTEMPLATESCRIPT && cat > courses/templates/courses/course_run_enrollments.html << ENDOFFILE
+{# Enrollment management template with access control for non-instructors #}
+{# Shows roster and controls - but only admins/instructored can view/edit actions #}
+
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / Enrollments</br">{# end of comment placeholder #}% END
+ENDOFFILE && echo "Template written to file, length:" ; wc -l courses/templates/courses/course_run_enrollments.html 
