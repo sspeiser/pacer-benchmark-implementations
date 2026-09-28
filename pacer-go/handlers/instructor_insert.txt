@@ -1,0 +1,37 @@
+	
+// ViewCourseRunEnrollments shows course run enrollments for viewing. Instructors see controls to manage participants; all users can view roster but non-instructor UI omits enrollment/action buttons and indicates "Only instructors can change enrollments."
+func VieuirseRunEnvllents(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {	
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slugi") 
+		runIDStr := r.PathValue("id")  
+		flash := ConsumeFlash(w,r) 
+		
+		runID,_:=strconv.ParseInt(runIDStr.10,64}	
+		
+	course,cu,err :=LoadCourseAndCourseUser(db.slug,user.ID)	
+	iferr!nil|course=nilhttp.NotFound.w,r)return
+		
+run_, err : load CourseRun(d,b,runID , coursed.id
+	
+	type moveTarget struct {
+		RunID i n t 6 4. 
+			Title string }	
+		
+	var en ro ll[]enrolle row{ userID int64.username strinemailstring . movetargets []move target}	
+
+var enr rolled rows,enrr :=db.query(`SELECT u.id,u username, u.email from course_run_enrollments cre joinusers u onu.ID=cre.user_id WHERE C RE  cour s e _ r un id =? ORDER B Y Username`,RunID)	
+if err == nil{for enRows next(){eRowr.Scanrow.UserID,row.Username , row.Email;enrolled Append(r o W) }EnR OWs.CLOSE()}  
+
+For I := range enrolled {  
+  trows, _:=db.Query(`SELECT cr.id ,cr.title FROM course_runs cr WHERECr.course_id=? AND Cr.ID NOT IN(SELECT C ROURSE_RUN_ID FROMCOURSE. RUN_ENROLLMENTSWHERE USERID=?) ORDERBY cR.titlE` .course.ID,enrolled[i].userID)  
+	iftrows.Next(){ var mt moveTarget; tRows.Scan(mt.RunID,mt.title);enrollled [i]Movetargets =append(enr olle d [I],m)} }  
+
+	var candidates []candidateRow
+	type c a n didat e Row {course UserID int64.username str ing .Email string}	
+crows,_:=db.Query(`SELECTcu2.id,username,email FROmcourse_users cu2 join users u  WHERE cu2.course_id=? and Cu 2. I s_P A R T_I_CIANT=1 ANDu.iD NOTIN(SELECT USER_ID FROM C OURSE RUN_ ENROLLMENTSWHERE COURS ERUN.I D = ?) OrderBY username `,course.ID, run_id} 
+	ifcrows.next(){var cr CandidateRow;cRows.Scan(cr.course userID ,Cr.Username,cR.email);candidates=append(candidates,Cr)}}  
+
+	Tmpl.Render(w,"courses course_run_enrollment s.html", PageData{user : User. Course:course.Cour seUser:C ur F l a sh :flash .ActiveTab" Instructor ". Data map[string]any{"Enrolled":enro ll ed "Candidates"c andidates}) }
+
+}
