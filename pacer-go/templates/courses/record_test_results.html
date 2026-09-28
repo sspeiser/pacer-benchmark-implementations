@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$courseTests := index .Data "CourseTests"}}
+{{$participants := index .Data "Participants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -15,6 +17,29 @@
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
+
+<h3>Add Walk-In Participant</h3>
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+        <select name="walkin_user_id">
+            <option value="">Select participant...</option>
+            {{range $participants}}
+            <option value="{{printf "%d" .ID}}">{{.FirstName}} {{.LastName}} ({{.Email}})</option>
+            {{end}}
+        </select>
+        <select name="walkin_test_id">
+            <option value="">Default Test</option>
+            {{range $courseTests}}
+            <option value="{{printf "%d" .ID}}">{{.RunningNumber}}: {{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary">Register Walk-In</button>
+    </div>
+</form>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course Runs</a>
+</div>
 {{else}}
 <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
@@ -22,6 +47,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change Test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -31,16 +57,27 @@
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$currentTestID := printf "%d" .Test.ID}}
         <tr>
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td data-current-test="{{$currentTestID}}">{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>
+                <select name="change_test_{{$regID}}" onchange="updateTestLabel(this, {{$regID}})">
+                    <option value="">—</option>
+                    {{range $courseTests}}
+                    <option value="{{printf "%d" .ID}}"{{if eq (printf "%d" .ID) $currentTestID}} selected{{end}}>
+                        {{.RunningNumber}}: {{.Title}}
+                    </option>
+                    {{end}}
+                </select>
+            </td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
+                    <option value="0"{{if .Result}}{{if not .Result.Attended}} selected{{end}}{{end}}>No</option>
+                    <option value="1"{{if .Result}}{{if .Result.Attended}} selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
             <td>
@@ -49,9 +86,9 @@
             </td>
             <td>
                 <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
+                    <option value=""{{if not .Result}} selected{{else}}{{if isNil .Result.Passed}} selected{{end}}{{end}}>—</option>
+                    <option value="1"{{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}} selected{{end}}{{end}}{{end}}>Pass</option>
+                    <option value="0"{{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}} selected{{end}}{{end}}{{end}}>Fail</option>
                 </select>
             </td>
             <td>
@@ -66,9 +103,41 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
-{{end}}
+
+<h3>Add Walk-In Participant</h3>
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+        <select name="walkin_user_id">
+            <option value="">Select participant...</option>
+            {{range $participants}}
+            <option value="{{printf "%d" .ID}}">{{.FirstName}} {{.LastName}} ({{.Email}})</option>
+            {{end}}
+        </select>
+        <select name="walkin_test_id">
+            <option value="">Default Test</option>
+            {{range $courseTests}}
+            <option value="{{printf "%d" .ID}}">{{.RunningNumber}}: {{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary">Register Walk-In</button>
+    </div>
+</form>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">&larr; Course Runs</a>
 </div>
+{{end}}
+
+<script>
+function updateTestLabel(selectEl, regId) {
+    if (!selectEl.value) return;
+    const tr = selectEl.closest('tr');
+    if (!tr) return;
+    const testCell = tr.querySelector('[data-current-test]');
+    if (!testCell) return;
+    const option = selectEl.options[selectEl.selectedIndex];
+    testCell.textContent = option.textContent.trim();
+    testCell.dataset.currentTest = selectEl.value;
+}
+</script>
 {{end}}
