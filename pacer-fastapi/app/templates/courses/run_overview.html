@@ -35,9 +35,10 @@
         <th>Course runs</th>
         <th>Email</th>
         <th>Units</th>
-        <th>Failed</th>
-        <th>Next Unit</th>
-        <th>Next Test</th>
+        <th>Test failures</th>
+        <th>Open failures</th>
+        <th>Days since last attended</th>
+        <th>Registered ahead</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -48,9 +49,14 @@
           <td>{{ p.course_runs_count }}</td>
           <td>{{ p.email }}</td>
           <td>{{ p.completed_units }} / {{ p.total_units }}</td>
-          <td>{{ p.failed_tests }}</td>
-          <td>{{ p.next_unit or "—" }}</td>
-          <td>{{ p.next_test or "—" }}</td>
+          <td>{{ p.total_test_failures }}</td>
+          <td>{{ p.open_failures if p.open_failures is not none else "—" }}</td>
+          <td>{{ p.days_since_last_attended if p.days_since_last_attended is not none else "—" }}</td>
+          <td>
+            {% if p.has_future_registration %}
+              <span aria-label="Has future registration">✓</span>
+            {% endif %}
+          </td>
           <td>
             {% if p.status.value == 'green' %}
               <span class="status status-green">On track</span>
@@ -70,6 +76,27 @@
     <span><span class="status status-yellow">Yellow</span> Behind (&ge;2 overdue units or &ge;1 overdue test)</span>
     <span><span class="status status-red">Red</span> At risk (&ge;4 overdue units or &ge;2 overdue tests)</span>
   </div>
+
+  <!-- Next-test summary table -->
+  <h2 class="mt">Next-test distribution for this run</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Test</th>
+        <th>Up next</th>
+        <th>2nd+ try</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in summary_rows %}
+        <tr>
+          <td>{{ row.test_number }}. {{ row.test_title }}</td>
+          <td>{{ row.up_next }}</td>
+          <td>{{ row.second_plus_try }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
 {% else %}
   <p class="muted">No participants enrolled in this run.</p>
 {% endif %}
