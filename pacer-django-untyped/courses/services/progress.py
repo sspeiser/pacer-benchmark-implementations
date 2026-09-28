@@ -716,8 +716,23 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                                # Count passed tests - requires attendance AND explicit pass marking
+                is_passed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended is True
+                    and reg.result.passed
+                )
+                # Count failed tests - requires attendance AND explicit fail marking
+                # Absence (attended=False) or missing grading does NOT count as failure
+                is_failed = (
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended is True
+                    and reg.result.passed is False
+                )
 
                 # Aggregate pass/fail counts by test number across every run,
                 # independent of the current run's schedule, so they survive a
@@ -732,6 +747,13 @@ class ProgressCalculator:
                     tests_due += 1
                     if not reg:
                         # Not registered and overdue
+                        overdue_tests += 1
+                    elif hasattr(reg, "result") and reg.result is None:
+                        # Registered but no result yet (ungraded)
+                        # Spec says ungraded stays as Pending, never Overdue or Failed
+                        pass
+                    elif hasattr(reg, "result") and reg.result is not None and reg.result.attended is False:
+                        # Explicitly absent - counts as overdue when past due
                         overdue_tests += 1
 
                 # Track next unpassed test
@@ -1116,22 +1138,33 @@ class ProgressCalculator:
                 return TestStatus.NOT_YET_DUE
             return TestStatus.OVERDUE
 
-        # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
-            if result.passed:
+        # Check if result exists and we have attendance info
+        result = (
+            registration.result
+            if hasattr(registration, "result")
+            else None
+        )
+        if result is not None and result.attended is True:
+            # Explicitly marked as attended - only here can pass/fail be determined
+            if result.passed is True:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
-
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
+            elif result.passed is False:
+                # Attended but did not pass -> Failed
+                return TestStatus.FAILED
+            else:
+                # Attended but no explicit grade yet -> ungraded/pending
+                return TestStatus.REGISTERED_NOT_GRADED
+        elif result is not None and result.attended is False:
+            # Explicitly marked as absent - never counts as failure, show based on due date
+            if due_date is None:
+                return TestStatus.NOT_YET_DUE
+            if now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+        else:
+            # Registered but no attendance info or no result yet -> ungraded (awaiting grade)
+            # Always shows pending grade badge regardless of due date
             return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
-        return TestStatus.REGISTERED_NOT_GRADED
