@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$courseTests := index .Data "CourseTests"}}
+{{$availableUsers := index .Data "AvailableUsers"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -36,7 +38,21 @@
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>
+                {{.Test.RunningNumber}}: {{.Test.Title}}
+                <div style="margin-top:0.25rem;">
+                    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/" style="display:inline;">
+                        <input type="hidden" name="reg_id" value="{{$regID}}">
+                        <select name="new_test_id" style="width:auto; font-size:0.85em;" onchange="this.form.submit()">
+                            {{range $courseTests}}
+                            <option value="{{.ID}}" {{if eq .ID $.Test.ID}}selected{{end}}>
+                                {{.RunningNumber}}: {{.Title}}
+                            </option>
+                            {{end}}
+                        </select>
+                    </form>
+                </div>
+            </td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
@@ -67,6 +83,39 @@
     </div>
 </form>
 {{end}}
+
+{{/* Add walk-in section */}}
+<div class="modal" style="margin-top:1.5rem;">
+    <h3>Add Walk-in Participant</h3>
+    {{if $availableUsers}}
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-walkin/">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+            <div>
+                <label for="walkin-user">Participant:</label><br>
+                <select id="walkin-user" name="user_id" style="width:14rem;" required>
+                    <option value="">— select —</option>
+                    {{range $availableUsers}}
+                    <option value="{{.ID}}">{{.FirstName}} {{.LastName}} ({{.Email}})</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="walkin-test">Test:</label><br>
+                <select id="walkin-test" name="test_id" style="width:14rem;" required>
+                    {{range $courseTests}}
+                    <option value="{{.ID}}">{{.RunningNumber}}: {{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div style="align-self:flex-end;">
+                <button type="submit" class="btn-primary">Add Registration</button>
+            </div>
+        </div>
+    </form>
+    {{else}}
+    <p>All course participants are already registered.</p>
+    {{end}}
+</div>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
