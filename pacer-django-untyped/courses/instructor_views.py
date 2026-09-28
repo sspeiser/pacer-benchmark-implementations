@@ -530,6 +530,48 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Next-test summary for each course test (Requirement 5).
+    # Gather all registrations from this run's enrolled participants (excluding staff).
+    enrolled_ids = set(
+        CourseRunEnrollment.objects.filter(course_run=course_run)
+            .exclude(user__is_staff=True)
+        .values_list("user_id", flat=True)
+    )
+    from courses.models import CourseRun, Test, TestRegistration
+
+    tests_for_course = list(Test.objects.filter(course=course).order_by("running_number"))
+    test_summary_rows = []
+    for test in tests_for_course:
+        # Registrations of this run's participants for this test (non-Demo)
+        regs = TestRegistration.objects.filter(
+            test=test, user_id__in=enrolled_ids
+        ).exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+
+        # Count participants who have this test "Up next": they haven't passed it.
+        up_next_count = 0
+        second_plus_try_count = 0
+        for uid in enrolled_ids:
+            user_regs_for_test = regs.filter(user_id=uid)
+            # Determine whether this participant has passed the test (latest result)
+            has_passed = False
+            for r in user_regs_for_test.select_related("result"):
+                if hasattr(r, "result") and r.result is not None:
+                    if r.result.attended and r.result.passed is True:
+                        has_passed = True
+                        break
+            # "Up next" means registered but not yet passed
+            if user_regs_for_test.exists() and not has_passed:
+                up_next_count += 1
+                # "2nd+ try" means more than one registration for this test
+                if user_regs_for_test.count() > 1:
+                    second_plus_try_count += 1
+
+        test_summary_rows.append({
+            "test": test,
+            "up_next": up_next_count,
+            "second_plus_try": second_plus_try_count,
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -546,6 +588,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "test_summary_rows": test_summary_rows,
         },
     )
 
