@@ -692,8 +692,15 @@ class ProgressCalculator:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
-                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed == True
+                # Failed only when attended AND explicitly graded as fail (per spec requirement 1)
+                is_failed = (
+                    reg 
+                    and hasattr(reg, "result") 
+                    and reg.result 
+                    and reg.result.attended == True
+                    and reg.result.passed == False
+                )
 
                 if is_failed:
                     tests_failed += 1
@@ -909,11 +916,14 @@ class ProgressCalculator:
 
                 # Cross-run aggregation: if ANY registration shows passed, count as completed
                 is_passed = any(
-                    r and hasattr(r, "result") and r.result and r.result.passed
+                    r and hasattr(r, "result") and r.result and r.result.passed == True
                     for r in (regs_for_test or [])
                 )
+                # Failed only when attended AND explicitly graded as fail (per spec requirement 1)
                 is_failed = any(
-                    r and hasattr(r, "result") and r.result and not r.result.passed
+                    r and hasattr(r, "result") and r.result 
+                    and r.result.attended == True
+                    and r.result.passed == False
                     for r in (regs_for_test or [])
                 )
 
@@ -1307,6 +1317,13 @@ class ProgressCalculator:
         """
         Calculate the status for a single test.
 
+        Rules per specification:
+        1. Failed only when attended AND graded as fail
+        2. Absence is not failure - treated as test not taken (Not yet due / Overdue)
+        3. Not-yet-graded is neither failure nor overdue - always Pending grade
+        4. Passed unchanged
+        5. Never registered unchanged
+
         Args:
             registration: TestRegistration record (or None if not registered)
             due_date: When the test is due (or None if no schedule)
@@ -1326,19 +1343,30 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+            
+            # Attendance is authoritative - absence means test was not taken
+            # Absent students defer to due date logic (Not yet due / Overdue)
+            if not result.attended:
+                if due_date is None:
+                    return TestStatus.NOT_YET_DUE
+                if now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            
+            # Student attended - check grading status
+            # If no pass/fail has been recorded, show as pending grade (never failed or overdue)
+            if result.passed is None:
+                return TestStatus.REGISTERED_NOT_GRADED
+            
+            # Attended and graded
             if result.passed:
                 # Check if it was on time
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
+            
+            # Attended and explicitly failed
             return TestStatus.FAILED
 
-        # Registered but not graded yet
-        # Check if registration was on time
-        if due_date and registration.test_date.scheduled_at <= due_date:
-            return TestStatus.REGISTERED_NOT_GRADED
-
-        # Registered late and not graded
+        # Registered but no result recorded yet - pending grade (never overdue)
         return TestStatus.REGISTERED_NOT_GRADED
