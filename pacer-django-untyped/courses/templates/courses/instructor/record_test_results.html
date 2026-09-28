@@ -15,14 +15,46 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
+{# Add participant (walk-in) form #}
+<div class="mb mt">
+    <h2>Add participant</h2>
+    <form method="post" class="inline-form add-participant-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_participant">
+        <label for="add_user_id">Participant: </label>
+        <select id="add_user_id" name="add_user_id" onchange="updateAddTestDefault(this)">
+            <option value="">-- Choose participant --</option>
+            {% for entry in add_participants %}
+            <option value="{{ entry.course_user.user_id }}" 
+                    data-default-test="{{ entry.next_test_id|default:'' }}"
+                    data-existing-tests="{{ entry.existing_test_ids|join:',' }}">
+                {{ entry.course_user.user.username }}{% if entry.is_registered_on_date %} (registered){% endif %}
+            </option>
+            {% empty %}
+            <option value="" disabled>No participants.</option>
+            {% endfor %}
+        </select>
+        <label for="add_test_id"> Test: </label>
+        <select id="add_test_id" name="add_test_id">
+            <option value="">-- Choose test --</option>
+            {% for test in course_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary ml">Add participant</button>
+    </form>
+</div>
+
+{% if enriched_registrations %}
 <form method="post">
     {% csrf_token %}
+    <input type="hidden" name="action" value="save_results">
     <table>
         <thead>
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -30,12 +62,27 @@
             </tr>
         </thead>
         <tbody>
-            {% for reg in registrations %}
+            {% for entry in enriched_registrations %}
+            {% with reg=entry.registration next_test_id=entry.next_test_id %}
             <tr>
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="change_test_id_{{ reg.id }}" 
+                            id="change_test_id_{{ reg.id }}"
+                            data-next-test="{{ next_test_id|default:'' }}">
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}"
+                            {% if test.id == reg.test.id %}selected{% endif %}>
+                            {{ test.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-secondary ml change-test-btn" 
+                            data-reg-id="{{ reg.id }}">Change test</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -50,7 +97,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="" {% if not reg.result or reg.result.passed is None %}selected{% endif %}>—</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -61,6 +108,7 @@
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>
@@ -69,6 +117,50 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+{# Hidden form for change-test actions (submits via JS) #}
+<form id="change-test-form" method="post" style="display:none;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="change_test">
+    <input type="hidden" name="change_reg_id" id="change-reg-id-input">
+    <input type="hidden" name="change_test_id" id="change-test-id-input">
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Set default test for each change-test select based on next-not-passed-test
+    document.querySelectorAll('select[name^="change_test_id_"]').forEach(function(select) {
+        var nextTest = select.getAttribute('data-next-test');
+        if (nextTest) {
+            select.value = nextTest;
+        }
+    });
+
+    // Wire up change-test buttons
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var regId = this.getAttribute('data-reg-id');
+            var select = document.getElementById('change_test_id_' + regId);
+            
+            document.getElementById('change-reg-id-input').value = regId;
+            document.getElementById('change-test-id-input').value = select.value;
+            document.getElementById('change-test-form').submit();
+        });
+    });
+});
+
+function updateAddTestDefault(userSelect) {
+    var selectedOption = userSelect.options[userSelect.selectedIndex];
+    var defaultTest = selectedOption.getAttribute('data-default-test');
+    var testSelect = document.getElementById('add_test_id');
+    
+    if (defaultTest && testSelect.querySelector('option[value="' + defaultTest + '"]')) {
+        testSelect.value = defaultTest;
+    } else {
+        testSelect.value = '';
+    }
+}
+</script>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
