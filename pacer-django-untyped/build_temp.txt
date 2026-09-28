@@ -1,0 +1,1 @@
+from pathlib import Path;c=open("courses/instructor_views.py",errors="replace").read()
