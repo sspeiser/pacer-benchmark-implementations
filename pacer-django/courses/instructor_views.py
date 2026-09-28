@@ -1544,3 +1544,129 @@ def record_test_results(
             "reg_next_test_map": reg_next_test_map,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a student showing their full history in the course.
+
+    Shows:
+    - Headline statistics (matching run overview figures)
+    - Course runs the student is enrolled in
+    - Unit progress (finished and in-progress)
+    - Complete test history with results
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the user being viewed
+    from accounts.models import User
+    target_user = get_object_or_404(User, id=user_id)
+
+    # Verify they are a participant in this course
+    course_user = get_object_or_404(
+        CourseUser,
+        user=target_user,
+        course=course,
+        is_participant=True,
+    )
+
+    # Get headline statistics from ProgressCalculator (same as run overview uses)
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    participant_row = next(
+        (p for p in all_participants if p.user_id == target_user.id),
+        None,
+    )
+
+    # Get course runs the student is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=target_user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress - finished units and in-progress units
+    from courses.models import UnitProgress as UP
+
+    finished_units = (
+        UP.objects.filter(
+            user=target_user, unit__course=course, finished_at__isnull=False
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    in_progress_units = (
+        UP.objects.filter(
+            user=target_user,
+            unit__course=course,
+            started_at__isnull=False,
+            finished_at__isnull=True,
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Get complete test history - all registrations with results
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user=target_user, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "test_date__course_run")
+        .order_by("test_date__scheduled_at")
+    )
+
+    # Prefetch results for these registrations
+    reg_ids = [r.id for r in test_registrations]
+    results_by_reg = {
+        r.test_registration_id: r
+        for r in TestResult.objects.filter(test_registration_id__in=reg_ids)
+    }
+
+    # Build test sittings data
+    test_sittings = []
+    for reg in test_registrations:
+        result = results_by_reg.get(reg.id)
+        sitting = {
+            "registration": reg,
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "test_date": reg.test_date.scheduled_at,
+            "has_result": result is not None,
+        }
+        if result:
+            sitting.update(
+                {
+                    "attended": result.attended,
+                    "percentage": result.percentage,
+                    "passed": result.passed,
+                    "notes": result.notes,
+                }
+            )
+        test_sittings.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "target_user": target_user,
+            "course_user": course_user,
+            "participant_row": participant_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+        },
+    )
