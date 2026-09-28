@@ -1329,6 +1329,32 @@ def course_run_overview(
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
 
+    # Build next-test summary: per course test, how many have it up next 
+    # and how many of those have at least one failed sitting already
+    tests_list = Test.objects.filter(course=course).order_by("running_number")
+    next_test_summary = []
+    for test in tests_list:
+        up_next_count = sum(1 for p in participants if p.next_test_number == test.running_number)
+        # Of those with this as next test, how many have a previous failed sitting
+        second_or_later = 0
+        for p in participants:
+            if p.next_test_number != test.running_number:
+                continue
+            user_regs = TestRegistration.objects.filter(
+                user_id=p.user_id, test=test
+            ).select_related("result")
+            for reg in user_regs:
+                result = getattr(reg, "result", None)
+                if result and result.attended == True and result.passed == False:
+                    second_or_later += 1
+                    break  # Count each participant only once
+        next_test_summary.append({
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "up_next": up_next_count,
+            "second_or_later_try": second_or_later,
+        })
+
     return render(
         request,
         "courses/course_run_overview.html",
@@ -1344,6 +1370,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 

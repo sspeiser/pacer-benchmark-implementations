@@ -72,9 +72,10 @@
                 <th>Course runs</th>
                 <th>Units completed</th>
                 <th>Tests completed</th>
-                <th>Failed tests</th>
-                <th>Next unit</th>
-                <th>Next test</th>
+                <th>Test failures</th>
+                <th>Open failures</th>
+                <th>Days since last attended</th>
+                <th>Registered ahead</th>
                 <th>Status</th>
             </tr>
         </thead>
@@ -101,15 +102,22 @@
                 </td>
                 <td>{{ p.tests_failed }}</td>
                 <td>
-                    {% if p.next_unit_number %}
-                        Unit {{ p.next_unit_number }}
+                    {% if p.open_failures is not None %}
+                        {{ p.open_failures }}
                     {% else %}
                         —
                     {% endif %}
                 </td>
                 <td>
-                    {% if p.next_test_number %}
-                        Test {{ p.next_test_number }}
+                    {% if p.days_since_last_attended is not None %}
+                        {{ p.days_since_last_attended }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.has_future_registration %}
+                        &#10003;
                     {% else %}
                         —
                     {% endif %}
@@ -131,6 +139,29 @@
     <div class="flex" style="gap: 0.5rem; margin-top: 1rem;">
         <a href="?format=csv" class="btn-secondary">Export CSV</a>
     </div>
+
+    <!-- Next-test summary table -->
+    {% if next_test_summary %}
+    <h3 style="margin-top: 2rem;">Next-test summary</h3>
+    <table class="summary-table">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ try</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in next_test_summary %}
+            <tr>
+                <td>Test {{ row.test_number }}: {{ row.test_title }}</td>
+                <td>{{ row.up_next }}</td>
+                <td>{{ row.second_or_later_try }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
     {% else %}
     <p class="muted">No participants enrolled in this course run yet.</p>
     {% endif %}
@@ -155,6 +186,20 @@
     border: 1px solid #ddd;
 }
 .participant-table th {
+    background: var(--bg-secondary, #f5f5f5);
+    font-weight: 600;
+}
+.summary-table {
+    width: 100%;
+    max-width: 600px;
+    border-collapse: collapse;
+}
+.summary-table th, .summary-table td {
+    padding: 0.5rem;
+    text-align: left;
+    border: 1px solid #ddd;
+}
+.summary-table th {
     background: var(--bg-secondary, #f5f5f5);
     font-weight: 600;
 }
