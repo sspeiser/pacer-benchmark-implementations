@@ -295,9 +295,21 @@ public class ProgressService {
             int testsRegistered,
             int testsPassed,
             int testsFailed,
-            String nextUnit,
-            String nextTest,
+            // Total failed sittings across all non-demo runs/tests
+            int testFailures,
+            // Failed sittings on the participant's next (unpassed) test; 0 if no unpassed test
+            int openFailures,
+            // Days since most recent attended test result (null = never attended)
+            Integer daysSinceLastAttended,
+            Long nextTestId,
             ParticipantStatus status
+    ) {}
+
+    /** Summary line for the run-wide next-test table beneath the participant list. */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,
+            int secondPlusTry
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
