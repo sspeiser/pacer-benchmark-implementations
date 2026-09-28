@@ -22,14 +22,14 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     @Query("SELECT tr FROM TestRegistration tr WHERE tr.testDate.courseRun.id = :courseRunId AND tr.user = :user")
     List<TestRegistration> findByUserAndCourseRunId(@Param("user") User user, @Param("courseRunId") Long courseRunId);
 
-    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.test WHERE tr.testDate = :testDate ORDER BY tr.user.lastName, tr.user.firstName")
+    @Query("SELECT DISTINCT tr FROM TestRegistration tr JOIN FETCH tr.user LEFT JOIN FETCH tr.test WHERE tr.testDate = :testDate ORDER BY tr.user.lastName, tr.user.firstName")
     List<TestRegistration> findByTestDateWithDetails(@Param("testDate") TestDate testDate);
 
     boolean existsByTestDateCourseRunIdAndUser(Long courseRunId, User user);
 
-    // Eagerly loads user/testDate so callers can check reg.getUser()/reg.getTestDate()
-    // without open-in-view; both are otherwise LAZY and their session closes with findById.
-    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.testDate WHERE tr.id = :id")
+    // Eagerly loads user/test/testDate so callers can check reg.getUser()/reg.getTest()/reg.getTestDate()
+    // without open-in-view; these are otherwise LAZY and their session closes with findById.
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.user JOIN FETCH tr.test JOIN FETCH tr.testDate WHERE tr.id = :id")
     Optional<TestRegistration> findWithTestDateById(@Param("id") Long id);
 
     /**
