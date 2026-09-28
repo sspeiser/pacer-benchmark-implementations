@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$courseTests := index .Data "CourseTests"}}
+{{$participants := index .Data "Participants"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -12,6 +14,31 @@
 <p>
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
+
+{{/* Add Walk-in Participant Form */}}
+<div style="margin-bottom: 1rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-participant/" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end;">
+        <div>
+            <label for="walkin_user">Participant</label><br>
+            <select name="user_id" id="walkin_user" required aria-required="true">
+                <option value="">— Choose —</option>
+                {{range $participants}}
+                <option value="{{.ID}}">{{.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+        <div>
+            <label for="walkin_test">Test</label><br>
+            <select name="test_id" id="walkin_test">
+                <option value="">— Next not-yet-passed (default) —</option>
+                {{range $courseTests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn" name="_walkin_add" value="1">Add participant</button>
+    </form>
+</div>
 
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
@@ -22,6 +49,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Percentage</th>
                 <th>Passed</th>
@@ -30,6 +58,7 @@
         </thead>
         <tbody>
         {{range $registrations}}
+        {{$reg := .}}
         {{$regID := printf "%d" .Reg.ID}}
         <tr>
             <td>
@@ -38,8 +67,22 @@
             </td>
             <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
             <td>
+                <div style="display:flex;gap:0.25rem;align-items:center;">
+                    <select name="change_test_{{$regID}}" id="change_test_{{$regID}}">
+                        {{if $reg.NextNotPassedTitle}}
+                        <option value="{{$reg.NextNotPassedID}}">{{$reg.NextNotPassedTitle}} (next)</option>
+                        {{end}}
+                        {{range $courseTests}}
+                        {{$isSelected := eq .ID $reg.Reg.TestID}}
+                        <option value="{{.ID}}" {{if $isSelected}}selected{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit" class="btn" name="_change_test" value="{{$regID}}" style="white-space:nowrap;font-size:0.85rem;">Change test</button>
+                </div>
+            </td>
+            <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{else}}selected{{end}}>No</option>
                     <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
@@ -63,7 +106,7 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="_save_results" value="1" class="btn-primary">Save Results</button>
     </div>
 </form>
 {{end}}
