@@ -134,6 +134,7 @@ class ParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
+    username: str | None = None
     failed_tests: int = 0
     next_unit: str = "—"
     next_test: str = "—"
@@ -572,6 +573,7 @@ class ProgressCalculator:
 
         return ParticipantInfo(
             user_id=user.id,
+            username=user.username,
             email=user.email,
             full_name=user.full_name,
             pace=pace,
