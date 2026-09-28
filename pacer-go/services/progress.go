@@ -204,21 +204,41 @@ func unitStatus(progress *models.UnitProgress, dueDate *time.Time, now time.Time
 
 // testStatus computes the status of a test given its due date, registration, and result.
 func testStatus(reg *models.TestRegistration, result *models.TestResult, testDate *models.TestDate, dueDate *time.Time, now time.Time) string {
+	// No registration at all → Not yet due or Overdue (based on due date)
 	if reg == nil {
 		if dueDate == nil || now.Before(*dueDate) {
 			return StatusNotYetDue
 		}
 		return StatusOverdue
 	}
+
+	// Has a result recorded
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
-			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
-				return StatusPassedLate
+		// Attendance is authoritative: if not attended, treat as "not taken"
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
 			}
-			return StatusPassedOnTime
+			return StatusOverdue
 		}
-		return StatusFailed
+
+		// Attended: check pass/fail
+		if result.Passed != nil {
+			if *result.Passed {
+				if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
+					return StatusPassedLate
+				}
+				return StatusPassedOnTime
+			}
+			// Attended and recorded as fail → FAILED
+			return StatusFailed
+		}
+
+		// Attended but no pass/fail recorded yet → awaiting a grade
+		return StatusRegisteredNotGraded
 	}
+
+	// Registered but no result yet → awaiting a grade (neither failed nor overdue)
 	return StatusRegisteredNotGraded
 }
 
@@ -416,19 +436,9 @@ func (p *ProgressCalculator) ParticipantStatus(userID int64, pace string) (strin
 
 	overdueTests := 0
 	for _, t := range tests {
-		due := t.DueDate
-		if due == nil {
-			continue
-		}
-		if now.Before(*due) {
-			continue
-		}
-		// Overdue if not registered with a passing result
-		if t.Registration == nil {
-			overdueTests++
-			continue
-		}
-		if t.Result == nil || t.Result.Passed == nil || !*t.Result.Passed {
+		// Only count tests with OVERDUE status toward the overdue count.
+		// Awaiting-grade tests are not counted as overdue per spec requirement 3.
+		if t.Status == StatusOverdue {
 			overdueTests++
 		}
 	}
