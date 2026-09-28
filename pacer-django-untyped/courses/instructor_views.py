@@ -1237,11 +1237,13 @@ def course_run_overview(
                 is_passed = (
                     reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 )
+                # Failed only if attended AND graded as fail (not absent, not ungraded)
                 is_failed = (
                     reg
                     and hasattr(reg, "result")
                     and reg.result
-                    and not reg.result.passed
+                    and reg.result.attended
+                    and reg.result.passed == False
                 )
 
                 if is_failed:
