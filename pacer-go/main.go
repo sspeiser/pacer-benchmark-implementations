@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"reflect"
 	"os"
 	"regexp"
 	"strconv"
@@ -306,7 +307,17 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			rv := reflect.ValueOf(v)
+			switch rv.Kind() {
+			case reflect.Ptr, reflect.Map, reflect.Array, reflect.Chan, reflect.Func:
+				return rv.IsNil()
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
