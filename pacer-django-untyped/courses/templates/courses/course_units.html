@@ -57,12 +57,32 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if reg.result.passed == True %}
+                    {# Use the computed status from ProgressCalculator #}
+                    {# But fall through to inline logic for detailed display #}
+                    {% if reg.result and reg.result.attended and reg.result.passed == True %}
                         <span class="status status-passed">Passed</span>
-                    {% elif reg.result.passed == False %}
+                    {% elif reg.result and reg.result.attended and reg.result.passed == False %}
                         <span class="status status-failed">Failed</span>
-                    {% elif reg %}
+                    {% elif reg.result and not reg.result.attended %}
+                        {# Absent: check if overdue based on due date #}
+                        {% if test_s.due_date %}
+                            {% if now < test_s.due_date %}
+                                <span class="status status-grey">Not yet due</span>
+                            {% else %}
+                                <span class="status status-red">Overdue</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="status status-grey">Not yet due</span>
+                        {% endif %}
+                    {% elif reg.result and reg.result.attended and reg.result.passed is None %}
+                        {# Attended but not graded #}
+                        <span class="status status-pending">Pending grade</span>
+                    {% elif reg.result %}
+                        {# Has result but attendance unknown - treat as pending #}
                         <span class="status status-registered">Registered</span>
+                    {% elif reg and not reg.result %}
+                        {# Registered but no result recorded - awaiting grade #}
+                        <span class="status status-pending">Pending grade</span>
                     {% elif test_s %}
                         <span class="status {{ test_s.status.css_class }}">{{ test_s.status.label }}</span>
                     {% else %}
