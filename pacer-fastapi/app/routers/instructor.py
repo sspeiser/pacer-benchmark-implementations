@@ -33,6 +33,8 @@ from app.models import (
     TestDate,
     TestRegistration,
     TestResult,
+    Unit,
+    UnitProgress,
     User,
 )
 from app.services.activity import log_activity
@@ -691,6 +693,139 @@ def course_run_overview(
         {"course_run": course_run, "participants": participants, "next_test_summary": summary}
     )
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
+
+
+# ---- Participant detail (read-only) ----
+
+@router.get("/{slug}/instructor/users/{user_id}/")
+def participant_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the participant belongs to this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404)
+
+    user = course_user.user
+
+    # Headline statistics: build participant info using the same logic as the overview
+    calc = ProgressCalculator(db, ctx.course)
+    stats = calc._build_participant_info(user, course_user.pace)
+
+    # Enrolled course runs with details
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .filter(CourseRunEnrollment.user_id == user_id)
+        .order_by(CourseRunEnrollment.enrolled_at)
+        .all()
+    )
+    run_details = []
+    for enrollment in enrollments:
+        if enrollment.course_run.course_id == ctx.course.id:
+            run_details.append(
+                {
+                    "run": enrollment.course_run,
+                    "sequence": enrollment.sequence,
+                }
+            )
+
+    # Unit progress
+    units = (
+        db.query(Unit)
+        .filter(Unit.course_id == ctx.course.id)
+        .order_by(Unit.running_number)
+        .all()
+    )
+    unit_progress_map: dict[int, "UnitProgress"] = {}
+    for up in db.query(UnitProgress).filter(UnitProgress.user_id == user_id).all():
+        if up.unit.course_id == ctx.course.id:
+            unit_progress_map[up.unit_id] = up
+
+    unit_list = []
+    for unit in units:
+        up = unit_progress_map.get(unit.id)
+        unit_entry: dict = {
+            "number": unit.running_number,
+            "title": unit.title,
+        }
+        if up and up.finished_at is not None:
+            unit_entry["status"] = "finished"
+            unit_entry["finish_date"] = up.finished_at
+        elif up and up.started_at is not None:
+            unit_entry["status"] = "in progress"
+            unit_entry["finish_date"] = None
+        else:
+            unit_entry["status"] = "not started"
+            unit_entry["finish_date"] = None
+        unit_list.append(unit_entry)
+
+    # Test history (registrations for tests in this course)
+    test_registrations = (
+        db.query(TestRegistration)
+        .filter(
+            TestRegistration.user_id == user_id,
+            TestRegistration.test.has(course_id=ctx.course.id),
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    test_history = []
+    for reg in test_registrations:
+        result = reg.result
+        entry: dict = {
+            "test_title": reg.test.title,
+            "scheduled_at": reg.test_date.scheduled_at,
+        }
+        if result is None:
+            entry["status"] = "awaiting"
+            entry["attended"] = None
+            entry["percentage"] = None
+            entry["passed"] = None
+            entry["notes"] = ""
+        else:
+            if result.passed is True:
+                entry["status"] = "passed"
+            elif result.passed is False:
+                entry["status"] = "failed"
+            else:
+                # Attended but not yet graded as pass/fail
+                if result.percentage is not None or result.attended:
+                    entry["status"] = "awaiting"
+                else:
+                    entry["status"] = "not attended"
+            entry["attended"] = result.attended
+            entry["percentage"] = result.percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes
+        test_history.append(entry)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "participant": user,
+            "course_user": course_user,
+            "stats": stats,
+            "run_details": run_details,
+            "unit_list": unit_list,
+            "test_history": test_history,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/participant_detail.html", base)
 
 
 # ---- Course-run enrollments ----
