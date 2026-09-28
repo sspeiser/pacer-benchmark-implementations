@@ -15,8 +15,29 @@
     {% endfor %}
 {% endif %}
 
+{% if all_tests %}
+<div class="mb">
+    <form method="post" action="{% url 'courses:add_participant_to_test_date' course.slug test_date.id %}" id="add-participant-form">
+        {% csrf_token %}
+        <label for="add_user_id">Add participant</label>
+        <select name="add_user_id" id="add_user_id">
+            {% for p in participants_with_next_tests %}
+            <option value="{{ p.user.id }}">{{ p.user.username }}</option>
+            {% endfor %}
+        </select>
+        <label for="add_test_id" class="sr-only">Test</label>
+        <select name="add_test_id" id="add_test_id">
+            {% for test in all_tests %}
+            <option value="{{ test.id }}">{{ test.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Add participant</button>
+    </form>
+</div>
+{% endif %}
+
 {% if registrations %}
-<form method="post">
+<form method="post" id="results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -27,14 +48,13 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
@@ -51,14 +71,34 @@
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
                         <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        {% if reg.result.passed == True %}
+                        <option value="true" selected>Yes</option>
+                        <option value="false">No</option>
+                        {% elif reg.result.passed == False %}
+                        <option value="true">Yes</option>
+                        <option value="false" selected>No</option>
+                        {% else %}
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                        {% endif %}
                     </select>
                 </td>
                 <td>
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+                <td>
+                    <form method="post" action="{% url 'courses:change_registration_test' course.slug test_date.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="change_registration_id" value="{{ reg.id }}">
+                        <select name="change_test_id" data-next-test-id="{{ reg.next_not_yet_passed_test.id|default:'' }}" data-current-test-id="{{ reg.test.id }}">
+                            {% for t in all_tests %}
+                            <option value="{{ t.id }}"{% if t.id == reg.test.id %} selected{% endif %}>{{ t.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit">Change test</button>
+                    </form>
                 </td>
             </tr>
             {% endfor %}
@@ -73,5 +113,61 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function() {
+    // Data mapping user_id -> next not-yet-passed test id
+    var nextTestsMap = {};
+    {% for p in participants_with_next_tests %}
+    {% if p.next_test_id is not None %}
+    nextTestsMap[{{ p.user.id }}] = {{ p.next_test_id }};
+    {% endif %}
+    {% endfor %}
+
+    // Set default for add participant form when user changes
+    var addUserSelect = document.getElementById('add_user_id');
+    var addTestSelect = document.getElementById('add_test_id');
+    
+    if (addUserSelect && addTestSelect) {
+        function updateAddTestDefault() {
+            var userId = parseInt(addUserSelect.value);
+            if (nextTestsMap[userId]) {
+                addTestSelect.value = nextTestsMap[userId];
+            }
+            // If no default, leave first option selected (user must explicitly choose)
+        }
+
+        addUserSelect.addEventListener('change', updateAddTestDefault);
+        // Initialize on load
+        updateAddTestDefault();
+    }
+
+    // Set default for change-test selects to next not-yet-passed test
+    var changeForms = document.querySelectorAll('[action*="change-registration-test"]');
+    changeForms.forEach(function(form) {
+        var select = form.querySelector('select[name="change_test_id"]');
+        if (select && select.dataset.nextTestId && select.dataset.nextTestId !== '') {
+            // Find the option that matches and select it
+            for (var i = 0; i < select.options.length; i++) {
+                if (select.options[i].value === select.dataset.nextTestId) {
+                    select.selectedIndex = i;
+                    break;
+                }
+            }
+        } else {
+            // Default to current test (already selected in the template)
+            var currentTestId = select.dataset.currentTestId;
+            if (currentTestId) {
+                for (var i = 0; i < select.options.length; i++) {
+                    if (select.options[i].value === currentTestId) {
+                        select.selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+        }
+    });
+})();
+</script>
 
 {% endblock %}
