@@ -1474,3 +1474,57 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a participant showing their entire history in the course.
+
+    Shows: statistics matching run overview figures, all enrolled runs with details,
+    unit progress (finished vs started), and full test registration/sitting history.
+    
+    This is reachable by clicking the student's name link from any run overview where they're enrolled.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    user = get_object_or_404(
+        User, id=user_id, courses__course=Course.objects.slug_to(self.course.slug) or self.course.id  # type: ignore[attr-defined]
+    )
+
+    if user.is_staff and hasattr(user, 'is_superuser') and user.is_superuser:
+        return HttpResponse(f"Must be participant role.", status=403)
+
+    from courses.models import (
+        CourseRun,
+        Unit,
+        TestDate,
+        TestRegistration,  
+        TestResult as ResultModel,  # type ignore for local use within view function 
+        UserAccount = None,
+        GroupMemberRole
+    )
+
+
+from .models import CourseUser
+
+# Get the user's full history in this course - same figures as run overview shows globally
+calc = ProgressCalculator(course)
+overview_data = calc.get_instructor_overview(user=user_id if hasattr(request.user_course_users, 'filter') else None).get(0).__dict__
+
+
+    # Verify they're enrolled anywhere in any active/non-demo runs of course for real access 
+    CourseUser.objects.filter(user=user.id).first()
+
+from django.contrib.auth import get_user_model
+User = get_user_model()
+user_obj = User.get_object_or_404(User, pk=user_id)
+
+if not user.is_staff: raise Http
+
+
