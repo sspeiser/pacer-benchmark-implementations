@@ -19,8 +19,11 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+
+from django.contrib.auth.models import User
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1516,4 +1519,97 @@ def record_test_results(
         request,
         "courses/instructor/record_test_results.html",
         render_context,
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(request, slug, user_id, ctx=None):
+    """
+    Read-only detail page for a specific participant/student.
+    Shows statistics, course runs, unit progress, and test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    user = get_object_or_404(User, id=user_id)
+
+    # Verify the user is a participant of this course
+    if not CourseUser.objects.filter(
+        course=course, user=user, is_participant=True
+    ).exists():
+        raise Http404("The specified user is not a participant of this course.")
+
+    # Calculate statistics using ProgressCalculator (same as run overview)
+    calc = ProgressCalculator(course)
+    participant_rows = calc.get_instructor_overview()
+    stats = None
+    for row in participant_rows:
+        if row.user_id == user_id:
+            stats = row
+            break
+
+    # Gather all course runs the student is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("-course_run__start_date")
+    )
+
+    # Gather unit progress for all runs of this course
+    unit_progress = (
+        UnitProgress.objects.filter(student=user)
+        .select_related("unit")
+        .order_by("unit__running_number", "updated_at")
+    )
+
+    # Gather test registrations and results
+    from django.db.models import Prefetch
+    from .models import TestResult  
+    
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user=user, test__course=course
+        )
+        .select_related("test", "test_date")
+        .prefetch_related(Prefetch('result', queryset=TestResult.objects.all()))
+        .order_by("-test_date__date", "test__running_number")
+    )
+
+    # Get next test information
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    passed_tests = _passed_test_ids_by_user(course, [user.id]).get(user.id, set())
+    next_unpassed = _next_unpassed_test(tests, passed_tests)
+
+    # Determine the earliest run for breadcrumb purposes
+    try:
+        earliest_run = (
+            CourseRunEnrollment.objects.filter(
+                user=user, course_run__course=course
+            )
+            .select_related("course_run")
+            .order_by("course_run__start_date")
+            .first()
+        )
+        run_overview_url = earliest_run.course_run_id if earliest_run else None
+    except Exception:
+        run_overview_url = None
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "user": user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "unit_progress": unit_progress,
+            "test_registrations": list(test_registrations),
+            "next_test": next_unpassed,
+            "run_overview_url": run_overview_url,
+            "now": timezone.now(),
+        },
     )

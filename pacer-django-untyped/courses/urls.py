@@ -32,6 +32,7 @@ urlpatterns = [
     # Instructor views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
     path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),
+    path('<slug:slug>/instructor/overview/<int:user_id>/', instructor_views.student_detail, name='student_detail'),
     path('<slug:slug>/instructor/requests/', instructor_views.manage_access_requests, name='manage_access_requests'),
     path('<slug:slug>/instructor/requests/<int:request_id>/approve/', instructor_views.approve_access_request, name='approve_access_request'),
     path('<slug:slug>/instructor/requests/<int:request_id>/reject/', instructor_views.reject_access_request, name='reject_access_request'),
