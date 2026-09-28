@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
@@ -17,9 +18,36 @@
 </div>
 {% endif %}
 
-{% if registrations %}
-<form method="post">
+<!-- Add participant (walk-in) -->
+<form method="post" id="add-participant-form">
     {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <div class="mb">
+        <label>
+            <span style="font-weight: bold;">Add participant</span>
+        </label>
+        <select name="add_user_id" id="add_user_id" required aria-label="Participant">
+            <option value="">— choose —</option>
+            {% for cu in participants_qs %}
+            <option value="{{ cu.user.id }}" data-next-test-id="{{ next_test_map|get_item:cu.user_id }}">
+                {{ cu.user.username }}
+            </option>
+            {% endfor %}
+        </select>
+        <select name="add_test_id" id="add_test_id" required aria-label="Test">
+            <option value="">— choose —</option>
+            {% for t in all_course_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" aria-label="Add participant">Add participant</button>
+    </div>
+</form>
+
+{% if registrations %}
+<form method="post" id="save-results-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_results">
     <table>
         <thead>
             <tr>
@@ -29,15 +57,16 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
+            <tr data-reg-id="{{ reg.id }}">
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
-                <td>{{ reg.test.title }}</td>
+                <td class="current-test">{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -62,6 +91,16 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    {% with default_test_id=reg_next_test_map|get_item:reg.id %}
+                    <select name="change_test_{{ reg.id }}" class="change-test-select" data-default-id="{{ default_test_id|default_if_none:'' }}">
+                        {% for t in all_course_tests %}
+                        <option value="{{ t.id }}">{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="change-test-btn" data-reg-id="{{ reg.id }}" aria-label="Change test">Change test</button>
+                    {% endwith %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -75,5 +114,66 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<!-- Hidden form for change-test actions -->
+<form method="post" id="hidden-change-form" style="display:none;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="change_test">
+    <input type="hidden" name="reg_id" id="hidden-reg-id">
+    <input type="hidden" name="new_test_id" id="hidden-new-test-id">
+</form>
+
+<!-- JavaScript for dynamic behavior -->
+<script>
+(function() {
+    // Handle add-participant form: default test based on selected participant
+    const userSelect = document.getElementById('add_user_id');
+    const addTestSelect = document.getElementById('add_test_id');
+    if (userSelect && addTestSelect) {
+        const options = userSelect.querySelectorAll('option[data-next-test-id]');
+        const nextTestMap = {};
+        for (const opt of options) {
+            const val = opt.getAttribute('data-next-test-id');
+            if (val && val !== 'null' && val !== 'None') {
+                nextTestMap[opt.value] = val;
+            }
+        }
+
+        userSelect.addEventListener('change', function() {
+            const userId = this.value;
+            if (!userId) return;
+            const defaultTestId = nextTestMap[userId];
+            if (defaultTestId) {
+                addTestSelect.value = defaultTestId;
+            }
+        });
+    }
+
+    // Initialize change-test select defaults and handle buttons
+    const changeForm = document.getElementById('hidden-change-form');
+
+    // Set initial selected values for change-test selects
+    document.querySelectorAll('.change-test-select').forEach(function(select) {
+        const defaultId = select.getAttribute('data-default-id');
+        if (defaultId && defaultId !== '' && defaultId !== 'null' && defaultId !== 'None') {
+            select.value = defaultId;
+        }
+    });
+
+    // Handle change-test buttons
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const regId = this.getAttribute('data-reg-id');
+            const row = this.closest('tr');
+            const select = row.querySelector('.change-test-select');
+            if (regId && select && changeForm) {
+                document.getElementById('hidden-reg-id').value = regId;
+                document.getElementById('hidden-new-test-id').value = select.value;
+                changeForm.submit();
+            }
+        });
+    });
+})();
+</script>
 
 {% endblock %}
