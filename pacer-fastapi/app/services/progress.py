@@ -349,6 +349,8 @@ class ProgressCalculator:
             .all()
         )
         runs = [e.course_run for e in enrollments]
+        non_demo_runs = [r for r in runs if r.status != "demo"]  # noqa E712
+        filtered_run_ids = {rid for rid, run in zip([rn.id for rn in runs], runs) if isinstance(rn, int)} else None
         enrolled_run_ids = [r.id for r in runs]
 
         from app.models import CourseUser
@@ -498,8 +500,10 @@ class ProgressCalculator:
             .all()
         )
 
+        # Filter out staff users per Requirement 6(a)  
+        filtered_enrollments = [e for e in enrollments if not e.user.is_staff]        
         participants = []
-        for enrollment in enrollments:
+        for enrollment in filtered_enrollments:
             user = enrollment.user
             cu = (
                 self.db.query(CourseUser)
