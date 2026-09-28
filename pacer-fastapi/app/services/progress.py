@@ -61,7 +61,7 @@ class UnitStatus(Enum):
 class TestStatus(Enum):
     NOT_YET_DUE = "not_yet_due"
     OVERDUE = "overdue"
-    REGISTERED_NOT_GRADED = "registered_not_graded"
+    PENDING_GRADE = "pending_grade"
     PASSED_ON_TIME = "passed_on_time"
     PASSED_LATE = "passed_late"
     FAILED = "failed"
@@ -71,7 +71,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "pending_grade": "status-grey",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -82,7 +82,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "pending_grade": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -276,14 +276,34 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
+        # Check if there's a result with pass/fail recorded AND attended
+        if result is not None and result.attended and result.passed is not None:
             if result.passed:
+                # Attended, graded as passing
                 if due_date and registration and registration.test_date.scheduled_at > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
-        if registration:
-            return TestStatus.REGISTERED_NOT_GRADED
+            else:
+                # Attended, graded as failing
+                return TestStatus.FAILED
+        
+        # There's a result but either not attended or no pass/fail recorded
+        if result is not None:
+            # If absent (attended=False), treat as "not taken"
+            if not result.attended:
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+            
+            # Attended=True but no pass/fail recorded — awaiting a grade
+            return TestStatus.PENDING_GRADE
+        
+        # No result at all — check if registered
+        if registration is not None:
+            # Registered but no result recorded yet — awaiting a grade
+            return TestStatus.PENDING_GRADE
+        
+        # Never registered for this test
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
