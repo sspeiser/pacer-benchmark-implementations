@@ -650,6 +650,60 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
 
+    # Build next-test summary: for each test, count how many participants have
+    # it as their next test and how many of those have at least one failed sitting.
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    from collections import defaultdict
+    next_test_map: dict[int, int] = defaultdict(int)  # test running_number -> count
+    for p in participants:
+        if p.next_test_number is not None and p.open_failures is not None:
+            next_test_map[p.next_test_number] += 1
+    
+    # Count failures per test for second-or-later try
+    # We need to check all registrations where the user failed that test
+    all_course_tests_set = set(t.id for t in tests)
+    enrolled_user_ids = list(
+        CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
+            "user_id", flat=True
+        )
+    )
+    # Get all registrations (non-Demo) for these users
+    all_regs = (
+        TestRegistration.objects.filter(
+            test__id__in=all_course_tests_set,
+            user_id__in=enrolled_user_ids,
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("result")
+    )
+    # Build {test_id: set(user_ids who failed it)}
+    test_failures_by_test: dict[int, set[int]] = defaultdict(set)
+    for reg in all_regs:
+        result = getattr(reg, "result", None)
+        if result and result.attended and result.passed is False:
+            test_failures_by_test[reg.test_id].add(reg.user_id)
+
+    # Build summary rows: map test running_number to test id for lookup
+    running_number_to_id = {t.running_number: t.id for t in tests}
+    next_test_summary = []
+    for test in tests:
+        up_next = next_test_map.get(test.running_number, 0)
+        # Of those who have this test next, how many have at least one failure?
+        users_with_this_test_next = [
+            p.user_id for p in participants
+            if p.next_test_number == test.running_number and p.open_failures is not None
+        ]
+        second_plus_try = sum(
+            1 for uid in users_with_this_test_next
+            if uid in test_failures_by_test.get(test.id, set())
+        )
+        next_test_summary.append({
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "up_next": up_next,
+            "second_plus_try": second_plus_try,
+        })
+
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         filename = f"{course.slug}_{course_run_id}_overview.csv"
@@ -666,9 +720,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -683,9 +738,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "—",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "—",
+                "✔" if p.has_future_registration else "",
                 p.status.label,
             ])
 
@@ -700,6 +756,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary if participants else [],
         },
     )
 
