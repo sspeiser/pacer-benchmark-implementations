@@ -8,11 +8,42 @@
     <h1>Record Test Results</h1>
     <p class="muted">{{ test_date.scheduled_at | format_datetime }}</p>
     {% if test_date.test %}
-      <p class="muted small">Test: {{ test_date.test.title }}</p>
+      <p class="muted small">Test date default: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
+
+{# Add participant (walk-in) form #}
+{% if participants %}
+<div class="card mb">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div>
+      <label for="add-user-id" class="small muted">Participant</label>
+      <select id="add-user-id" name="user_id" required>
+        {% for p in participants %}
+          <option value="{{ p.id }}">{{ p.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="add-test-id" class="small muted">Test</label>
+      <select id="add-test-id" name="test_id">
+        <option value="">— next not-yet-passed (default) —</option>
+        {% for t in tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+{% endif %}
 
 {% if registrations %}
   <form method="post">
@@ -22,17 +53,20 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
           <tr>
-            <td>{{ reg.user.full_name }}</td>
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else "(Unknown)" }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -52,6 +86,19 @@
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test/" style="display:flex;gap:0.25rem;align-items:center">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                <select name="new_test_id" style="width:auto">
+                  <option value="">— next not-yet-passed (default) —</option>
+                  {% for t in tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem">Change test</button>
+              </form>
             </td>
           </tr>
         {% endfor %}
