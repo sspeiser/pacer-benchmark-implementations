@@ -482,7 +482,13 @@ def course_run_overview(
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview(course_run=course_run)
+    result = calc.get_instructor_overview(course_run=course_run)
+    if isinstance(result, tuple):
+        participants, next_test_summary = result
+    else:
+        # old code path returning just the participant list
+        participants = result
+        next_test_summary = []
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -500,8 +506,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Next Test",
             "Status",
         ])
@@ -517,8 +525,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                p.test_failures,
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                '✓' if p.registered_ahead else '',
                 f"Test {p.next_test_number}" if p.next_test_number else "",
                 p.status.label,
             ])
@@ -540,6 +550,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
@@ -951,7 +962,13 @@ def participant_overview(
     from .services import ProgressCalculator
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview()
+    result = calc.get_instructor_overview()
+    if isinstance(result, tuple):
+        participants, next_test_summary = result
+    else:
+        # old code path returning just the participant list
+        participants = result
+        next_test_summary = []
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -972,8 +989,10 @@ def participant_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Next Test",
             "Overdue Units",
             "Overdue Tests",
@@ -993,8 +1012,10 @@ def participant_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
+                p.test_failures,
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                '✓' if p.registered_ahead else '',
                 f"Test {p.next_test_number}" if p.next_test_number else "",
                 p.overdue_units,
                 p.overdue_tests,
@@ -1017,6 +1038,7 @@ def participant_overview(
             "ctx": ctx,
             "active_tab": "participant_overview",
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,

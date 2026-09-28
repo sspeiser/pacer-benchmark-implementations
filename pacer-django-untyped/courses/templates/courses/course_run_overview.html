@@ -31,17 +31,19 @@
 
     {% if participants %}
     <div style="overflow-x: auto;">
-    <table>
+    <table id="run-overview-table">
         <thead>
             <tr>
-                <th>Name</th>
-                <th>Course runs</th>
-                <th>Units</th>
-                <th>Tests</th>
-                <th>Failed</th>
-                <th>Next Unit</th>
-                <th>Next Test</th>
-                <th>Status</th>
+                <th data-sort="string">Name</th>
+                <th data-sort="number">Course runs</th>
+                <th data-sort="number">Units</th>
+                <th data-sort="number">Tests</th>
+                <th data-sort="number">Test failures</th>
+                <th data-sort="number">Open failures</th>
+                <th data-sort="number">Days since last attended</th>
+                <th data-sort="bool">Registered ahead</th>
+                <th data-sort="string">Next Test</th>
+                <th data-sort="number">Status</th>
             </tr>
         </thead>
         <tbody>
@@ -60,30 +62,45 @@
                     {{ p.tests_completed }}/{{ p.tests_due }}
                     <span class="muted small">({{ p.tests_percentage }}%)</span>
                 </td>
-                <td>
-                    {% if p.tests_failed > 0 %}
-                    <span class="status status-red">{{ p.tests_failed }}</span>
+                <td data-sort-value="{{ p.test_failures }}">
+                    {% if p.test_failures > 0 %}
+                    <span class="status status-red">{{ p.test_failures }}</span>
                     {% else %}
                     <span class="muted">0</span>
                     {% endif %}
                 </td>
-                <td>
-                    {% if p.next_unit_number %}
-                    Unit {{ p.next_unit_number }}
-                    <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                <td data-sort-value="{{ p.open_failures }}">
+                    {% if p.open_failures > 0 %}
+                    <span class="status status-red">{{ p.open_failures }}</span>
+                    {% else %}
+                    <span class="muted">0</span>
+                    {% endif %}
+                </td>
+                <td data-sort-value="{{ p.days_since_last_attended|default:0 }}">
+                    {% if p.days_since_last_attended is not None %}
+                        {{ p.days_since_last_attended }}
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td data-sort-value="{{ p.registered_ahead|yesno:'1,0' }}">
+                    {% if p.registered_ahead %}
+                    <span title="Registered ahead for future tests">✓</span>
                     {% else %}
                     <span class="muted">—</span>
                     {% endif %}
                 </td>
-                <td>
+                <td data-sort-value="{{ p.next_test_number|default:0 }}">
                     {% if p.next_test_number %}
                     Test {{ p.next_test_number }}
+                    {% if p.next_test_title %}
                     <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                    {% endif %}
                     {% else %}
                     <span class="muted">—</span>
                     {% endif %}
                 </td>
-                <td>
+                <td data-sort-value="{{ p.status.name }}">
                     <span class="status {{ p.status.css_class }}">{{ p.status.label }}</span>
                 </td>
             </tr>
@@ -91,9 +108,83 @@
         </tbody>
     </table>
     </div>
+
+    {% if next_test_summary %}
+    <div class="mt-3">
+    <h3 style="font-size: 1.1rem; font-weight: 600;">Next Test Summary</h3>
+    <table id="next-test-summary-table" style="width: auto;">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Up next</th>
+                <th>2nd+ attempts</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for entry in next_test_summary %}
+            {% if entry.up_next_count > 0 %}
+            <tr>
+                <td>{{ entry.test.title }}</td>
+                <td data-sort-value="{{ entry.up_next_count }}">{{ entry.up_next_count }}</td>
+                <td data-sort-value="{{ entry.retry_count }}">{{ entry.retry_count }}</td>
+            </tr>
+            {% endif %}
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+
     {% else %}
     <p class="muted">No participants enrolled in this run.</p>
     {% endif %}
 </section>
+
+<script>
+// Simple table sorting
+document.addEventListener('DOMContentLoaded', function() {
+    const tables = document.querySelectorAll('table[id]');
+
+    tables.forEach(table => {
+        const headers = table.querySelectorAll('th[data-sort]');
+
+        headers.forEach((header, index) => {
+            header.style.cursor = 'pointer';
+            header.addEventListener('click', () => {
+                const tbody = table.querySelector('tbody');
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                const sortType = header.dataset.sort;
+                const isAsc = header.classList.contains('sort-asc');
+
+                // Remove sort classes from all headers
+                headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+
+                rows.sort((a, b) => {
+                    let aVal = a.children[index].dataset.sortValue || a.children[index].textContent.trim();
+                    let bVal = b.children[index].dataset.sortValue || b.children[index].textContent.trim();
+
+                    if (sortType === 'number' || sortType === 'bool') {
+                        aVal = parseFloat(aVal) || 0;
+                        bVal = parseFloat(bVal) || 0;
+                        return isAsc ? bVal - aVal : aVal - bVal;
+                    }
+
+                    return isAsc ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
+                });
+
+                header.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
+                rows.forEach(row => tbody.appendChild(row));
+            });
+        });
+    });
+});
+</script>
+
+<style>
+th[data-sort]:hover { background: var(--border); }
+th.sort-asc::after { content: ' \2191'; }
+th.sort-desc::after { content: ' \2193'; }
+.mt-3 { margin-top: 1.5rem; }
+</style>
 
 {% endblock %}
