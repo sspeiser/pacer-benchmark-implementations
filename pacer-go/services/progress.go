@@ -210,15 +210,32 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		}
 		return StatusOverdue
 	}
+	// A result has been recorded.
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
+		// Attended and passed.
+		if result.Attended && result.Passed != nil && *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
-		return StatusFailed
+		// Attended and failed (explicitly marked as not passed).
+		if result.Attended && result.Passed != nil && !*result.Passed {
+			return StatusFailed
+		}
+		// Not attended — attendance is authoritative, treat as "not taken".
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+		// Attended but no pass/fail decision yet → Pending grade.
+		if result.Attended && result.Passed == nil {
+			return StatusRegisteredNotGraded
+		}
 	}
+	// Registered or attended, no result recorded at all → Pending grade.
 	return StatusRegisteredNotGraded
 }
 
