@@ -12,6 +12,7 @@
 
 <h2>Course runs</h2>
 
+{% if ctx.is_instructor %}
 <div class="flex mb" style="justify-content: space-between;">
     <a href="{% url 'courses:create_course_run' course.slug %}" class="btn-primary">Create course run</a>
     
@@ -29,6 +30,23 @@
         </select>
     </form>
 </div>
+{% else %}
+<div class="flex mb">
+    <form method="get" style="display: inline-flex; gap: 0.5rem; align-items: center;">
+        <select name="status" onchange="this.form.submit()">
+            <option value="all"{% if status_filter == 'all' %} selected{% endif %}>All</option>
+            <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Active</option>
+            <option value="completed"{% if status_filter == 'completed' %} selected{% endif %}>Completed</option>
+            <option value="demo"{% if status_filter == 'demo' %} selected{% endif %}>Demo</option>
+        </select>
+        
+        <select name="scope" onchange="this.form.submit()">
+            <option value="all"{% if scope == 'all' %} selected{% endif %}>All runs</option>
+            <option value="my"{% if scope == 'my' %} selected{% endif %}>My runs</option>
+        </select>
+    </form>
+</div>
+{% endif %}
 
 <table>
     <thead>
@@ -41,7 +59,9 @@
             <th>Status</th>
             <th>Test dates</th>
             <th>Enrolled</th>
+            {% if ctx.is_instructor %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -89,6 +109,7 @@
             </td>
             <td>{{ run.num_test_dates }}</td>
             <td>{{ run.num_enrollments }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <div class="flex">
                     <a href="{% url 'courses:course_run_overview' course.slug run.id %}" 
@@ -99,10 +120,11 @@
                        name="Edit" class="btn-secondary">Edit</a>
                 </div>
             </td>
+            {% endif %}
         </tr>
         {% empty %}
         <tr>
-            <td colspan="9" class="muted">No course runs yet.</td>
+            <td colspan="{% if ctx.is_instructor %}9{% else %}8{% endif %}" class="muted">No course runs yet.</td>
         </tr>
         {% endfor %}
     </tbody>

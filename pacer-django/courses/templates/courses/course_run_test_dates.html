@@ -8,10 +8,12 @@
     <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
 </div>
 
+{% if ctx.is_instructor %}
 <div class="flex mb" style="gap: 0.5rem;">
     <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" 
        name="Create test dates" class="btn-primary">Create test dates</a>
 </div>
+{% endif %}
 
 {% if test_dates %}
 <table>
@@ -20,7 +22,9 @@
             <th>Date & Time</th>
             <th>Registration Deadline</th>
             <th>Registrations</th>
+            {% if ctx.is_instructor %}
             <th>Actions</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -35,6 +39,7 @@
                 {% endif %}
             </td>
             <td>{{ test_date.registrations.all|length }}</td>
+            {% if ctx.is_instructor %}
             <td>
                 <div class="flex" style="gap: 0.5rem;">
                     <a href="{% url 'courses:record_test_results' course.slug test_date.id %}"
@@ -43,6 +48,7 @@
                        name="Export CSV" class="btn-secondary">Export CSV</a>
                 </div>
             </td>
+            {% endif %}
         </tr>
         {% endfor %}
     </tbody>

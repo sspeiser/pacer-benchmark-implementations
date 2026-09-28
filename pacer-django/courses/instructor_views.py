@@ -317,7 +317,7 @@ def change_participant_pace(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def manage_course_runs(request: HttpRequest, slug: str, ctx: CourseContext | None = None, **kwargs) -> HttpResponse:
     """
     View and manage course runs.
@@ -330,6 +330,7 @@ def manage_course_runs(request: HttpRequest, slug: str, ctx: CourseContext | Non
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
 
     # Base queryset: all runs for this course
     # Excludes staff users from enrollment count (Requirement 6)
@@ -499,7 +500,7 @@ def create_test_dates(request: HttpRequest, slug: str, course_run_id: int, ctx: 
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_test_dates(request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None, **kwargs) -> HttpResponse:
     """
     View test dates for a specific course run.
@@ -886,7 +887,7 @@ def _build_schedule_grid(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_schedule(request: HttpRequest, slug: str, course_run_id: int, ctx: CourseContext | None = None, **kwargs) -> HttpResponse:
     """
     Display a schedule overview showing what's due each week for each pace level.
@@ -1039,7 +1040,7 @@ def record_test_results(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_overview(
     request: HttpRequest,
     slug: str,
@@ -1194,7 +1195,7 @@ def _get_run_participants_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_enrollments(
     request: HttpRequest,
     slug: str,
@@ -1208,6 +1209,9 @@ def course_run_enrollments(
     Lists participants enrolled in this run with their email, allows adding
     new participants and removing enrolled ones. Also supports moving
     a participant to another run (Requirement 4).
+
+    Only instructors (or staff) can perform enrollment changes. Non-instructors
+    can view the page but see no controls and are told why.
 
     Excludes staff users from the enrollment list (Requirement 6).
     """
@@ -1257,6 +1261,13 @@ def course_run_enrollments(
         alternative_runs_by_user[uid] = list(target_runs)
 
     if request.method == "POST":
+        # Only instructors or staff can change enrollments
+        if not ctx.is_instructor:
+            messages.error(request, "Only instructors can change enrollments.")
+            return redirect(
+                "courses:course_run_enrollments", slug=slug, course_run_id=course_run_id
+            )
+
         # Move a participant to another run (Requirement 4)
         move_user_id = request.POST.get("move_user_id")
         target_run_id = request.POST.get("target_run_id")

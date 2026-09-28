@@ -95,7 +95,8 @@ def with_course_context(
             request._course_context_course = ctx.course  # type: ignore[attr-defined]
             
             # For instructor views, pass active assigned runs for sidebar
-            if require_instructor and ctx.course is not None:
+            # Always provide this when user has a course relationship and is an instructor
+            if ctx.is_instructor and ctx.course is not None:
                 kwargs["instructor_active_runs"] = CourseRun.objects.filter(
                     course=ctx.course,
                     instructor=request.user,
@@ -106,7 +107,7 @@ def with_course_context(
             
             # If it's a TemplateResponse, also add instructor_active_runs to context
             if isinstance(response, TemplateResponse):
-                if require_instructor and ctx.course is not None:
+                if ctx.is_instructor and ctx.course is not None:
                     response.context_data.setdefault(
                         "instructor_active_runs", 
                         CourseRun.objects.filter(
