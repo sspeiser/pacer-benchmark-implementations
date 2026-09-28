@@ -649,6 +649,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+    test_summary = calc.compute_next_test_summary(participants)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -700,6 +701,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
         },
     )
 
