@@ -1119,14 +1119,20 @@ class ProgressCalculator:
         # Check if result exists
         if hasattr(registration, "result") and registration.result:
             result = registration.result
-            # Test was graded
+            # Requirement 4: Passed tests shown unchanged - on time or late are both green passes
             if result.passed:
-                # Check if it was on time
+                # Check if it was passed on time vs late (unchanged behavior)
                 if due_date and registration.test_date.scheduled_at <= due_date:
                     return TestStatus.PASSED_ON_TIME
                 return TestStatus.PASSED_LATE
-            # Failed
-            return TestStatus.FAILED
+        
+        # Requirement 1 & 2 for FAILED checks - only when student attended and graded as failing
+            if result.attended == True:
+                # Only reported as failed if both: (1) attended AND recorded pass/fail is False
+                pass_result_set = hasattr(registration.result, 'passed') \
+                    and registration.result.passed is not None
+                if pass_result_set:
+                    return TestStatus.FAILED
 
         # Registered but not graded yet
         # Check if registration was on time
