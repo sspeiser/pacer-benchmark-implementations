@@ -14,6 +14,33 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{% if available_participants %}
+{# Add participant form (walk-in) #}
+<div class="card mb">
+  <h3>Add a participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add" class="flex" style="gap:0.5rem;align-items:end;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <label for="add_participant">Participant</label>
+      <select id="add_participant" name="participant_user_id" style="min-width:200px;">
+        {% for cu in available_participants %}
+          <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="add_test">Test</label>
+      <select id="add_test" name="test_choice_id" style="min-width:250px;">
+        {% for t in course_tests %}
+          <option value="{{ t.id }}">{{ t.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+{% endif %}
+
 {% if registrations %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -22,10 +49,12 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +62,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '—' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,6 +83,18 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test" style="display:inline-flex;gap:0.25rem;align-items:end;" class="change-test-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="registration_id" value="{{ reg.id }}">
+                <select name="new_test_id" style="width:160px;">
+                  {% for t in course_tests %}
+                    <option value="{{ t.id }}" {% if registration_next_test.get(reg.id) == t.id %}selected{% endif %}>{{ t.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn" style="padding:0.3rem 0.5rem;font-size:0.8rem;">Change test</button>
+              </form>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
@@ -67,4 +109,44 @@
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function() {
+  // When the participant selection changes, update the test dropdown
+  // to that participant's next not-yet-passed test.
+  
+  var participantTestDefaults = {};
+  {% for cu in available_participants %}
+    {% if cu.user.id in participant_default_test %}
+      participantTestDefaults[{{ cu.user.id }}] = {{ participant_default_test[cu.user.id] }};
+    {% endif %}
+  {% endfor %}
+  
+  var addSel = document.getElementById('add_participant');
+  var testSel = document.getElementById('add_test');
+  
+  if (addSel && testSel) {
+    function setTestDefault() {
+      var uid = addSel.value;
+      var def = participantTestDefaults[uid];
+      if (def !== undefined) {
+        testSel.value = def;
+      }
+    }
+    setTestDefault();
+    addSel.addEventListener('change', setTestDefault);
+  }
+
+  // Update change-test dropdown defaults from server data
+  var regTestDefaults = {};
+  {% for reg in registrations %}
+    {% if reg.id in registration_next_test %}
+      regTestDefaults[{{ reg.id }}] = {{ registration_next_test[reg.id] }};
+    {% endif %}
+  {% endfor %}
+
+})();
+</script>
 {% endblock %}
