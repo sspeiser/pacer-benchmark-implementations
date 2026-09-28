@@ -368,7 +368,7 @@ func (p *ProgressCalculator) ComputeTestsWithStatus(userID int64, pace string) (
 	}
 
 	// Load tests
-	tests, err := p.loadTests()
+	tests, err := p.LoadTests()
 	if err != nil {
 		return nil, err
 	}
@@ -473,8 +473,8 @@ func (p *ProgressCalculator) loadUnits() ([]models.Unit, error) {
 	return units, rows.Err()
 }
 
-// loadTests loads all tests for the course ordered by running_number.
-func (p *ProgressCalculator) loadTests() ([]models.Test, error) {
+// LoadTests loads all tests for the course ordered by running_number.
+func (p *ProgressCalculator) LoadTests() ([]models.Test, error) {
 	rows, err := p.db.Query(`
 		SELECT id, course_id, running_number, title, description, after_unit_id
 		FROM tests WHERE course_id = ? ORDER BY running_number ASC`, p.course.ID)
