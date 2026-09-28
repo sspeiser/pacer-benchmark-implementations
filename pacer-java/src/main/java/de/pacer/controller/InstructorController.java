@@ -39,6 +39,7 @@ public class InstructorController {
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
     private final UserRepository userRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final ProgressService progressService;
 
     public InstructorController(CourseRepository courseRepository,
@@ -52,6 +53,7 @@ public class InstructorController {
                                 TestRegistrationRepository testRegistrationRepository,
                                 TestResultRepository testResultRepository,
                                 UserRepository userRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
         this.courseUserRepository = courseUserRepository;
@@ -64,6 +66,7 @@ public class InstructorController {
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
         this.userRepository = userRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.progressService = progressService;
     }
 
@@ -698,6 +701,127 @@ public class InstructorController {
         model.addAttribute("testSummary", overview.testSummary());
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Student detail (read-only overview for a single participant)
+    // =========================================================================
+
+    @GetMapping("/courseruns/{id}/student/{username}")
+    @Transactional(readOnly = true)
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @PathVariable String username,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User viewer = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(viewer, course);
+        requireInstructor(ctx);
+
+        CourseRun run = resolveRun(id, course);
+        User student = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+
+        List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
+        String pace = courseUserRepository.findByUserAndCourse(student, course)
+                .map(CourseUser::getPace)
+                .orElse("normal");
+
+        // Unit progress for this student (fetches unit eagerly)
+        List<UnitProgress> allUnitProgresses =
+                unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+        Map<Long, UnitProgress> progressByUnit = new LinkedHashMap<>();
+        int unitsStarted = 0;
+        int unitsCompleted = 0;
+        for (UnitProgress up : allUnitProgresses) {
+            progressByUnit.put(up.getUnit().getId(), up);
+            if (up.getStartedAt() != null) unitsStarted++;
+            if (up.getFinishedAt() != null) unitsCompleted++;
+        }
+
+        // Test history (excluding demo runs)
+        List<TestRegistration> registrations =
+                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(student, course.getId());
+        List<Map<String, Object>> testHistoryRows = new ArrayList<>();
+        int testsPassed = 0;
+        int testsFailed = 0;
+        for (TestRegistration reg : registrations) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("testTitle", reg.getTest().getTitle());
+            TestDate td = reg.getTestDate();
+            row.put("date", td != null ? td.getScheduledAt().toLocalDate() : null);
+
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            String resultLabel;
+
+            if (result == null || !result.isAttended()) {
+                // Not yet attended
+                row.put("percentage", null);
+                resultLabel = "awaiting";
+            } else {
+                // Attended
+                row.put("percentage", result.getPercentage());
+                if (Boolean.TRUE.equals(result.getPassed())) {
+                    resultLabel = "passed";
+                    testsPassed++;
+                } else if (Boolean.FALSE.equals(result.getPassed())) {
+                    resultLabel = "failed";
+                    testsFailed++;
+                } else {
+                    resultLabel = "awaiting";
+                }
+            }
+
+            row.put("result", resultLabel);
+            testHistoryRows.add(row);
+        }
+
+        // Course runs enrolled in
+        List<CourseRunEnrollment> enrolledRuns =
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+
+        // Overall status (reuse ProgressService)
+        List<de.pacer.domain.CourseUser> singleParticipant = new ArrayList<>();
+        CourseUser cuStudent = courseUserRepository.findByUserAndCourse(student, course).orElse(null);
+        if (cuStudent != null && cuStudent.isParticipant()) {
+            singleParticipant.add(cuStudent);
+        }
+        ProgressService.ParticipantStatus participantStatus = ProgressService.ParticipantStatus.GREEN;
+        if (!singleParticipant.isEmpty()) {
+            List<ProgressService.ParticipantOverviewRow> rows =
+                    progressService.getInstructorOverview(course, singleParticipant);
+            if (!rows.isEmpty()) {
+                participantStatus = rows.get(0).status();
+            }
+        }
+
+        int openFailures = testRegistrationRepository
+                .findByUserAndCourseIdExcludingDemo(student, course.getId())
+                .stream()
+                .map(reg -> testResultRepository.findByTestRegistration(reg).orElse(null))
+                .filter(res -> res != null && res.isAttended() && Boolean.FALSE.equals(res.getPassed()))
+                .toList().size();
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", pace);
+        model.addAttribute("units", units);
+        model.addAttribute("unitProgress", progressByUnit);
+        model.addAttribute("unitsStarted", unitsStarted);
+        model.addAttribute("unitsCompleted", unitsCompleted);
+        model.addAttribute("totalUnits", units.size());
+        model.addAttribute("testsPassed", testsPassed);
+        model.addAttribute("testsFailed", testsFailed);
+        model.addAttribute("testRegistrations", registrations);
+        model.addAttribute("testHistoryRows", testHistoryRows);
+        model.addAttribute("enrolledRuns", enrolledRuns);
+        model.addAttribute("participantStatus", participantStatus);
+        model.addAttribute("openFailures", openFailures);
+        model.addAttribute("currentUser", viewer);
+        return "courses/student_detail";
     }
 
     // =========================================================================
