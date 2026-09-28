@@ -161,12 +161,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 1`,
 				p.User.ID, course.ID).Scan(&p.TestDone)
 
-			// Count failed tests
+			// Count failed tests (attended AND graded as fail, per spec requirement 1)
 			db.QueryRow(`
 				SELECT COUNT(*) FROM test_registrations tr
 				JOIN tests t ON t.id = tr.test_id
 				JOIN test_results res ON res.test_registration_id = tr.id
-				WHERE tr.user_id = ? AND t.course_id = ? AND res.passed = 0`,
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 0`,
 				p.User.ID, course.ID).Scan(&p.Failed)
 
 			// Next unit (first not-finished unit by running_number)
@@ -660,12 +660,13 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
-			Pace      string
-			GrantedAt time.Time
-			Status    string
-			UnitsDone int
+			User       models.User
+			Pace       string
+			GrantedAt  time.Time
+			Status     string
+			UnitsDone  int
 			TotalUnits int
+			Failed     int
 		}
 
 		// Get total units count
@@ -689,6 +690,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
 				p.User.ID, course.ID).Scan(&p.UnitsDone)
 
+			// Count failed tests (attended AND graded as fail, per spec requirement 1)
+			db.QueryRow(`
+				SELECT COUNT(*) FROM test_registrations tr
+				JOIN tests t ON t.id = tr.test_id
+				JOIN test_results res ON res.test_registration_id = tr.id
+				WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1 AND res.passed = 0`,
+				p.User.ID, course.ID).Scan(&p.Failed)
+
 			// Compute RAG status
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
@@ -701,13 +710,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.Failed),
 					p.Status,
 				})
 			}

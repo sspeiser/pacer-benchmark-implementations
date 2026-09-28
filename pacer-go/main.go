@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -267,7 +268,7 @@ func parseTemplates() (*template.Template, error) {
 				return "status-failed"
 			case "RED":
 				return "status-red"
-			case "REGISTERED_NOT_GRADED":
+			case "REGISTERED_NOT_GRADED", "PENDING_GRADE":
 				return "status-registered"
 			default:
 				return "status-grey"
@@ -285,6 +286,7 @@ func parseTemplates() (*template.Template, error) {
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
+				"PENDING_GRADE":         "Pending grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On track",
 				"YELLOW":                "Behind",
@@ -306,7 +308,18 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// Handle typed nil pointers: a *bool(nil) boxed into interface{} is NOT == nil
+			val := reflect.ValueOf(v)
+			switch val.Kind() {
+			case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func:
+				return val.IsNil()
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
