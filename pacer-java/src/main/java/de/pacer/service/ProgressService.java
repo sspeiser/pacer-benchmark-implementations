@@ -316,11 +316,23 @@ public class ProgressService {
             int totalGoals,
             int testsRegistered,
             int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
+            int testsFailed,          // OLD: distinct tests whose latest attempt is fail (for course-wide overview template compat)
+            int testFailures,        // NEW: total failed sittings across all tests/runs (req 1, for run overview)
+            Integer openFailures,    // NEW: failed sittings of next test; null if no next test (req 2)
+            Integer daysSinceLastAttended,  // NEW: whole days since most recent attended test; null if never attended (req 3)
+            boolean registeredAhead,  // NEW: has future registration? (req 4)
+            String nextUnit,         // kept for CSV backwards compat but NOT shown in HTML table
+            String nextTest,         // kept for internal use (open failures & summary), NOT shown as column
+            Long testIdNext,         // ID of next test (null if all passed), used for summary computation
             ParticipantStatus status,
             int courseRuns
+    ) {}
+
+    /** Summary row for the next-test distribution table below the participant list. */
+    public record NextTestSummaryRow(
+            Test test,
+            int upNext,       // how many of this run's participants have this test as their next test
+            int secondOrLater // of those, how many have at least one failed sitting of it
     ) {}
 
     /**
@@ -408,7 +420,7 @@ public class ProgressService {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(BERLIN);
 
         // Precompute goal counts per unit
         int totalGoals = 0;
@@ -463,12 +475,12 @@ public class ProgressService {
             int registered = distinctTestIdsRegistered.size();
             // Passed count = tests with at least one attended-and-passed result
             int passed = testIdsPassed.size();
-            // Only count as failed if there's an attended fail and no attended pass for that test
+            // OLD behavior (for course-wide overview template compat): only tests where latest attempt is fail
             testIdsFailed.removeAll(testIdsPassed);
-            int failed = testIdsFailed.size();
+            int failedDistinctTests = testIdsFailed.size();
 
-            // Course runs count: distinct non-demo runs user is enrolled in
-            int courseRuns = (int) courseRunEnrollmentRepository.countDistinctNonDemoRunsForUserAndCourse(user, course.getId());
+            // Requirement 1: total failed sittings across all tests and all runs (NEW for run overview)
+            long totalFailedSittings = testResultRepository.countFailedSittingsForUserAndCourse(user, course.getId());
 
             // Next unit: the first (by running number) not yet completed; "—" if all done.
             String nextUnit = "—";
@@ -482,13 +494,35 @@ public class ProgressService {
 
             // Next test: the first (by running number) not yet passed in ANY run; "—" if all passed.
             String nextTest = "—";
+            Long nextTestId = null;
             for (Test test : tests) {
                 boolean anyPassed = hasTestPassResult(user, test);
                 if (!anyPassed) {
                     nextTest = test.getTitle();
+                    nextTestId = test.getId();
                     break;
                 }
             }
+
+            // Requirement 2: open failures = failed sittings of the next test only
+            Integer openFailures = null;
+            if (nextTestId != null) {
+                openFailures = (int) testResultRepository.countFailedSittingsForUserAndTest(user, nextTestId);
+            }
+
+            // Requirement 3: days since last attended test
+            Integer daysSinceLastAttended = null;
+            LocalDateTime lastAttendedAt = testResultRepository.findLatestAttendedTestDateForUser(user);
+            if (lastAttendedAt != null) {
+                long days = java.time.temporal.ChronoUnit.DAYS.between(lastAttendedAt.toLocalDate(), now.toLocalDate());
+                daysSinceLastAttended = (int) Math.max(0, days);
+            }
+
+            // Requirement 4: registered ahead — any registration with a future scheduled date?
+            boolean hasFutureRegistration = testResultRepository.hasFutureRegistration(user, now);
+
+            // Course runs count: distinct non-demo runs user is enrolled in
+            int courseRuns = (int) courseRunEnrollmentRepository.countDistinctNonDemoRunsForUserAndCourse(user, course.getId());
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);
             int unitsOverdue = 0;
@@ -515,8 +549,63 @@ public class ProgressService {
             }
 
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall, courseRuns));
+                    goalsAchieved, totalGoals, registered, passed, failedDistinctTests, (int) totalFailedSittings, openFailures,
+                    daysSinceLastAttended, hasFutureRegistration, nextUnit, nextTest, nextTestId, overall, courseRuns));
         }
         return rows;
+    }
+
+    /**
+     * Requirement 6: Build the next-test summary for this run's participants.
+     * For each test of the course, count how many have it as their next test and
+     * how many of those already have at least one failed sitting of it.
+     */
+    public List<NextTestSummaryRow> computeNextTestSummary(
+            Course course,
+            List<Test> tests,
+            List ParticipantRows) {
+
+        // Count up-next per test
+        Map<Long, Integer> upNextCount = new HashMap<>();
+        for (Test test : tests) {
+            upNextCount.put(test.getId(), 0);
+        }
+
+        // For each participant that has a next test, increment its count
+        for (Object rowObj : ParticipantRows) {
+            ParticipantOverviewRow row = (ParticipantOverviewRow) rowObj;
+            if (row.testIdNext() != null) {
+                upNextCount.merge(row.testIdNext(), 1, Integer::sum);
+            }
+        }
+
+        // Count second-or-later try (has at least one failed sitting of that test)
+        Map<Long, Integer> secondOrLaterCount = new HashMap<>();
+        for (Test test : tests) {
+            int upNext = upNextCount.getOrDefault(test.getId(), 0);
+            int secondOrLater = 0;
+            if (upNext > 0) {
+                // Count how many participants who have this test as next also have failed sittings of it
+                for (Object rowObj : ParticipantRows) {
+                    ParticipantOverviewRow row = (ParticipantOverviewRow) rowObj;
+                    if (row.testIdNext() != null && row.testIdNext().equals(test.getId())) {
+                        // Check if this participant has any failed sitting of this test
+                        long fails = testResultRepository.countFailedSittingsForUserAndTest(row.user(), test.getId());
+                        if (fails > 0) secondOrLater++;
+                    }
+                }
+            }
+            secondOrLaterCount.put(test.getId(), secondOrLater);
+        }
+
+        // Build summary rows in test order
+        List<NextTestSummaryRow> summaryRows = new ArrayList<>();
+        for (Test test : tests) {
+            summaryRows.add(new NextTestSummaryRow(
+                    test,
+                    upNextCount.getOrDefault(test.getId(), 0),
+                    secondOrLaterCount.getOrDefault(test.getId(), 0)));
+        }
+        return summaryRows;
     }
 }

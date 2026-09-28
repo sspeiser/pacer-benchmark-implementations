@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,4 +40,36 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
            "JOIN tr.testRegistration reg " +
            "WHERE reg.user = :user AND tr.attended = true AND tr.passed = true AND reg.test.course.id = :courseId")
     List<Long> findPassedTestIdsByUserAndCourse(@Param("user") de.pacer.domain.User user, @Param("courseId") Long courseId);
+
+    /**
+     * Count the total number of failed sittings (attended and graded as failing) for a user
+     * across all tests in the course and all runs. Multiple failures of the same test count separately.
+     */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration reg " +
+           "WHERE reg.user = :user AND tr.attended = true AND tr.passed = false AND reg.test.course.id = :courseId")
+    long countFailedSittingsForUserAndCourse(@Param("user") de.pacer.domain.User user, @Param("courseId") Long courseId);
+
+    /**
+     * Count failed sittings for a specific test by a user across all runs.
+     */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration reg " +
+           "WHERE reg.user = :user AND reg.test.id = :testId AND tr.attended = true AND tr.passed = false")
+    long countFailedSittingsForUserAndTest(@Param("user") de.pacer.domain.User user, @Param("testId") Long testId);
+
+    /**
+     * Find the most recent scheduledAt of an attended test for a user across all runs.
+     */
+    @Query("SELECT MAX(reg.testDate.scheduledAt) FROM TestResult tr " +
+           "JOIN tr.testRegistration reg " +
+           "WHERE reg.user = :user AND tr.attended = true")
+    LocalDateTime findLatestAttendedTestDateForUser(@Param("user") de.pacer.domain.User user);
+
+    /**
+     * Check if a user has any test registration with a scheduled date in the future.
+     */
+    @Query("SELECT COUNT(tr) > 0 FROM TestRegistration tr " +
+           "WHERE tr.user = :user AND tr.testDate.scheduledAt > :now")
+    boolean hasFutureRegistration(@Param("user") de.pacer.domain.User user, @Param("now") java.time.LocalDateTime now);
 }
