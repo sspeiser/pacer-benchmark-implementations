@@ -243,14 +243,44 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+
+        // No registration — same logic as before: NOT_REGISTERED until deadline passes
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+        // If no result has been recorded at all, the test is "awaiting recording"
+        // Spec: A registered test that hasn't been recorded yet stays as REGISTERED
+        // even past due date — it's not considered overdue until recorded.
+        if (result == null) {
+            return TestStatus.REGISTERED;
         }
+
+        // Passed is unchanged: any explicit pass result wins
+        if (Boolean.TRUE.equals(result.getPassed())) {
+            return TestStatus.PASSED;
+        }
+
+        // FAILED requires BOTH attended AND a failing grade.
+        // Spec: "A test is Failed ONLY when attended AND graded as fail."
+        if (result.isAttended() && Boolean.FALSE.equals(result.getPassed())) {
+            return TestStatus.FAILED;
+        }
+
+        // Attended but no pass/fail recorded → "awaiting a grade", never OVERDUE.
+        // Spec: "Tests with no pass/fail recorded are 'awaiting a grade', not
+        // Failed or Overdue. This applies even past the test date itself."
+        if (result.isAttended()) {
+            return TestStatus.REGISTERED;
+        }
+
+        // Explicit absent (attended=false) past deadline → OVERDUE
+        if (overdue) {
+            return TestStatus.OVERDUE;
+        }
+
+        // Before due date: still registered
         return TestStatus.REGISTERED;
     }
 
@@ -340,7 +370,8 @@ public class ProgressService {
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
                     if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                    // Spec: "a test only counts as Failed when attended AND graded as fail"
+                    else if (Boolean.FALSE.equals(result.get().getPassed()) && result.get().isAttended()) failed++;
                 }
             }
 
