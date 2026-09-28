@@ -83,7 +83,7 @@
             {% for p in participants %}
             <tr class="{% if p.status.name == 'RED' %}row-danger{% elif p.status.name == 'YELLOW' %}row-warning{% endif %}">
                 <td>
-                    {{ p.username }} ({{ p.email }})
+                    <a href="{% url 'courses:student_detail' course.slug p.user_id %}">{{ p.username }}</a> ({{ p.email }})
                 </td>
                 <td>{{ p.num_runs }}</td>
                 <td>

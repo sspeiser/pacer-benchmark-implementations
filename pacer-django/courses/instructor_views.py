@@ -1551,3 +1551,202 @@ def course_run_enrollments(
             "available_participants": available_participants,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant.
+
+    Shows across the student's whole history in the course:
+    - Headline statistics (same as run overview)
+    - Course runs they are enrolled in
+    - Unit progress (finished + in-progress units)
+    - Complete test history with recorded results
+    """
+    from datetime import timezone as dt_timezone
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from accounts.models import User as AccountUser
+    from .models import (
+        CourseRunEnrollment,
+        TestRegistration,
+        UnitProgress,
+    )
+
+    # Get the student's user object
+    student_user = get_object_or_404(
+        AccountUser.objects.select_related(), id=user_id
+    )
+
+    # Verify student is a participant in this course
+    course_user = CourseUser.objects.filter(
+        user=student_user, course=course, is_participant=True
+    ).first()
+    if not course_user:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    pace = course_user.pace or "normal"
+
+    # Get all of the student's course run enrollments
+    student_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+    num_runs = student_enrollments.count()
+
+    # Build runs list with details
+    runs_list = []
+    for enrollment in student_enrollments:
+        run = enrollment.course_run
+        if run.status != "demo":  # Exclude demo runs from count and display
+            runs_list.append({
+                "enrollment": enrollment,
+                "run": run,
+            })
+    num_runs_displayed = len(runs_list)
+
+    # Get unit progress data
+    all_unit_progress = (
+        UnitProgress.objects.filter(
+            user=student_user, unit__course=course
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    finished_units = []
+    in_progress_units = []
+
+    for up in all_unit_progress:
+        if up.finished_at:
+            finished_units.append({
+                "unit_number": up.unit.running_number,
+                "unit_title": up.unit.title,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "unit_number": up.unit.running_number,
+                "unit_title": up.unit.title,
+                "started_at": up.started_at,
+            })
+
+    # Get test history - all registrations with results
+    all_registrations = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("-registered_at")
+    )
+
+    # Build test history sittings
+    test_sittings = []
+    total_test_failures = 0
+    last_attended_dt = None
+    has_future_registration = False
+    now = dt_timezone.now()
+
+    for reg in all_registrations:
+        result = getattr(reg, "result", None)
+        sitting: dict[str, object] = {
+            "test_number": reg.test.running_number,
+            "test_title": reg.test.title,
+            "date": reg.test_date.scheduled_at,
+        }
+
+        if result:
+            sitting["attended"] = result.attended
+            sitting["percentage"] = result.percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+            sitting["has_result"] = True
+
+            # Track total test failures
+            if result.attended and result.passed is False:
+                total_test_failures += 1
+
+            # Track last attended
+            if result.attended:
+                scheduled = reg.test_date.scheduled_at
+                if last_attended_dt is None or scheduled > last_attended_dt:
+                    last_attended_dt = scheduled
+        else:
+            sitting["has_result"] = False
+
+        # Check for future registration
+        if reg.test_date.scheduled_at > now:
+            has_future_registration = True
+
+        test_sittings.append(sitting)
+
+    # Calculate days since last attended
+    days_since_last_attended: int | None = None
+    if last_attended_dt is not None:
+        delta = now - last_attended_dt
+        days_since_last_attended = delta.days
+
+    # Calculate units and tests stats (from the overview data)
+    calc = ProgressCalculator(course)
+    overview_rows = calc.get_instructor_overview()
+    student_overview: dict | None = None
+    for row in overview_rows:
+        if row.user_id == student_user.id:
+            student_overview = {
+                "units_completed": row.units_completed,
+                "units_due": row.units_due,
+                "units_percentage": row.units_percentage,
+                "tests_completed": row.tests_completed,
+                "tests_due": row.tests_due,
+                "tests_percentage": row.tests_percentage,
+                "next_test_number": row.next_test_number,
+                "next_test_title": row.next_test_title,
+                "status_name": row.status.name,
+                "status_label": row.status.label,
+            }
+            break
+
+    # Calculate open failures (for next test only)
+    open_failures: int | None = None
+    if student_overview and student_overview.get("next_test_number") is not None:
+        next_test_num = student_overview["next_test_number"]
+        # Find failed sittings for this specific next test
+        for reg in all_registrations:
+            if reg.test.running_number == next_test_num:
+                result = getattr(reg, "result", None)
+                if result and result.attended and result.passed is False:
+                    open_failures = (open_failures or 0) + 1
+    else:
+        open_failures = None
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student_user,
+            "pace": pace,
+            "num_runs": num_runs_displayed,
+            "runs_list": runs_list,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
+            "total_test_failures": total_test_failures,
+            "open_failures": open_failures,
+            "days_since_last_attended": days_since_last_attended,
+            "has_future_registration": has_future_registration,
+            "student_overview": student_overview,
+        },
+    )
