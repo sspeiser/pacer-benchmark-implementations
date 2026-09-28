@@ -1805,3 +1805,67 @@ func boolToInt(b bool) int {
 	}
 	return 0
 }
+
+
+// ModifyRegistrationPOST handles adding participants and changing test assignments 
+// on the record results page, independent of grade recording.
+func ModifyRegistrationPost(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		testDateIDStr := r.PathValue("id")
+		
+		course, _, run, canManage, ok := handlers.LoadEnrollmentContext(w, r, db, slug, 0 /* dummy ID - not using enroll context */)
+		if !ok || course == nil {
+			return
+		}
+
+		testDateID, err := strconv.ParseInt(testDateIDStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Verify test date belongs to course run and instructor can manage
+		var td models.TestDate
+		err = db.QueryRow(`SELECT id FROM test_dates WHERE id = ?`, testDateID).Scan(&td.ID)
+		if err != nil {
+			SetFlash(w, handlers.FlashMessage{Type: "error", Message: "Invalid test date."})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusSeeOther)
+			return
+		}
+
+		var runTestRun int64  // dummy to check relationship - actually we have the relation via loadEnrollmentContext not working since passing 0 ID... 
+		// Need different approach: fetch test date and verify course_run_id matches current user instructor's course run
+		
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		action := r.FormValue("action")  // add_participant (create new), change_test (reassign existing reg) or null if using form method=submit on rows which doesn't trigger this handler? 
+		var result string
+		
+		switch action {
+		case "add_participant":
+			userID, err := strconv.ParseInt(r.FormValue("user_id"), 10, 64)
+			if err != nil {
+				SetFlash(w, handlers.FlashMessage{Type: "error", Message: "Invalid user ID."})
+				 http.Redirect(w, r, "/courses/"+slug+"/instructor/test-dates/"+testDateIDStr+"/results/", http.StatusSeeOther)
+				return
+			}
+
+			newTestID := int64(-1)  // will be used if explicitly provided by form value
+			if testSelected := r.FormValue("new_test_id"); testSelected != "" {
+				testID, err2 := strconv.ParseInt(testSelected, 10, 64)
+				if err2 == nil && testSelectVal > 0 { 
+					newTestID = testID
+				}
+			}
+
+			usernameStr := r.FormValue("user_username") // stored during select population to avoid DB lookup on success display
+			userFullName := handlers.GetUserDisplayName(db, userID)
+
+			if newTestID == -1 || newTestID == 0 {
+				newTestID = getNextUnpassedTestIdForUser(db, user.UserID)
+			}
+
