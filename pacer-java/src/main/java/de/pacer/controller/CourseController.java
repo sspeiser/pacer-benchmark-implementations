@@ -433,25 +433,39 @@ public class CourseController {
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
         
         // Group registrations by test ID (deduplication by test number)
+        // Per requirement 1 & 2: attendance is authoritative.
+        // Prefer attended results; among attended, prefer passed over not-decided over failed.
         Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
         Map<Long, TestResult> resultByTestId = new HashMap<>();
         
         for (TestRegistration tr : registrations) {
             Long testId = tr.getTest().getId();
-            // Prefer a registration with a passed result
             Optional<TestResult> optResult = testResultRepository.findByTestRegistration(tr);
+            TestResult currentBest = resultByTestId.get(testId);
+            
             if (!resultByTestId.containsKey(testId)) {
+                // First registration for this test
                 registrationByTestId.put(testId, tr);
                 optResult.ifPresent(r -> resultByTestId.put(testId, r));
             } else {
-                // If we already have a passed result, keep it
-                TestResult existing = resultByTestId.get(testId);
-                if (existing == null || !Boolean.TRUE.equals(existing.getPassed())) {
-                    optResult.filter(r -> Boolean.TRUE.equals(r.getPassed())).ifPresent(newResult -> {
+                TestResult existing = currentBest;
+                // Only update if we find a better (more favorable) attended result
+                optResult.filter(r -> r.isAttended()).ifPresent(newResult -> {
+                    // Already have passed-and-attended? Keep it.
+                    if (existing != null && existing.isAttended() && Boolean.TRUE.equals(existing.getPassed())) {
+                        return; // Current best is already as good as it gets
+                    }
+                    // No attended result yet, or current best isn't attended
+                    if (existing == null || !existing.isAttended()) {
                         registrationByTestId.put(testId, tr);
                         resultByTestId.put(testId, newResult);
-                    });
-                }
+                    }
+                    // Current best is attended but not passed → prefer attended-passed
+                    else if (Boolean.TRUE.equals(newResult.getPassed())) {
+                        registrationByTestId.put(testId, tr);
+                        resultByTestId.put(testId, newResult);
+                    }
+                });
             }
         }
 

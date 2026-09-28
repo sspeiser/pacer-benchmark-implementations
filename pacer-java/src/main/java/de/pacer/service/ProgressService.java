@@ -242,15 +242,45 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
-    public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+    /**
+     * Calculate the displayed status for a test from the participant's perspective.
+     *
+     * Rules (authority order):
+     * 1. Never registered → NOT_REGISTERED before due, OVERDUE after.
+     * 2. Absent (attended=false) → treated as not-taken: NOT_REGISTERED before due, OVERDUE after.
+     *    Any pass/fail value on an absent record is ignored per requirement 2.
+     * 3. Attended with pass recorded → PASSED.
+     * 4. Attended with fail recorded → FAILED.
+     * 5. Registered or attended but no pass/fail decided → REGISTERED (never overdue).
+     *    A score alone does not count as a decision.
+     */
+    public TestStatus calculateTestStatus(TestRegistration registration, TestResult result,
+                                          LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
+
+        // Never registered: unchanged behaviour
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+
         if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+            // Attended is authoritative. Absent = never taken.
+            if (!result.isAttended()) {
+                return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+
+            // Student attended — inspect the grading decision.
+            if (Boolean.TRUE.equals(result.getPassed())) {
+                return TestStatus.PASSED;
+            }
+            if (Boolean.FALSE.equals(result.getPassed())) {
+                return TestStatus.FAILED;
+            }
+            // Attended but no pass/fail decided → awaiting a grade
+            return TestStatus.REGISTERED;
         }
+
+        // Registered, no result recorded yet → awaiting a grade
         return TestStatus.REGISTERED;
     }
 
@@ -295,12 +325,13 @@ public class ProgressService {
 
     /**
      * Check if a user has passed a specific test in any of their enrolled runs.
+     * Only attended results count as a pass.
      */
     private boolean hasTestPassResult(User user, Test test) {
         List<TestRegistration> regs = testRegistrationRepository.findByUserAndTestId(user, test.getId());
         for (TestRegistration reg : regs) {
             Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
-            if (resultOpt.map(r -> Boolean.TRUE.equals(r.getPassed())).orElse(false)) {
+            if (resultOpt.map(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).orElse(false)) {
                 return true;
             }
         }
@@ -309,6 +340,8 @@ public class ProgressService {
 
     /**
      * Check if a user has failed a specific test without any pass result across all runs.
+     * Per requirement 1, a test is only failed when the student attended AND
+     * a failing result was recorded. Absence does not count as a failure.
      */
     private boolean hasTestFailWithoutPass(User user, Test test) {
         List<TestRegistration> regs = testRegistrationRepository.findByUserAndTestId(user, test.getId());
@@ -318,11 +351,12 @@ public class ProgressService {
             Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(reg);
             if (resultOpt.isPresent()) {
                 TestResult r = resultOpt.get();
-                if (Boolean.TRUE.equals(r.getPassed())) hasPassed = true;
-                else if (Boolean.FALSE.equals(r.getPassed())) hasFailed = true;
+                // Only attended results count toward pass/fail
+                if (r.isAttended() && Boolean.TRUE.equals(r.getPassed())) hasPassed = true;
+                else if (r.isAttended() && Boolean.FALSE.equals(r.getPassed())) hasFailed = true;
             }
         }
-        // A test is failed only if there's a fail result and no pass result for that test
+        // A test is failed only if there's an attended-and-failed result and no attended-and-passed result
         return hasFailed && !hasPassed;
     }
 
@@ -401,7 +435,9 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            // Aggregate test results by test number across ALL runs
+            // Aggregate test results by test number across ALL runs.
+            // Per requirement 1, only attended-and-graded-as-fail tests count as failed.
+            // Per requirement 2, absent tests never contribute to a failed count.
             List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
             Set<Long> distinctTestIdsRegistered = new HashSet<>();
             Set<Long> testIdsPassed = new HashSet<>();
@@ -414,9 +450,10 @@ public class ProgressService {
                 Optional<TestResult> resultOpt = testResultRepository.findByTestRegistration(tr);
                 if (resultOpt.isPresent()) {
                     TestResult r = resultOpt.get();
-                    if (Boolean.TRUE.equals(r.getPassed())) {
-                        testIdsPassed.add(testId); // Use already-known test ID, no lazy load needed
-                    } else if (Boolean.FALSE.equals(r.getPassed())) {
+                    // Only attended results count toward pass/fail
+                    if (r.isAttended() && Boolean.TRUE.equals(r.getPassed())) {
+                        testIdsPassed.add(testId);
+                    } else if (r.isAttended() && Boolean.FALSE.equals(r.getPassed())) {
                         testIdsFailed.add(testId);
                     }
                 }
@@ -424,8 +461,9 @@ public class ProgressService {
 
             // Deduplicate: registered = distinct tests, passed overrides failed for same test
             int registered = distinctTestIdsRegistered.size();
-            // Passed count = tests with at least one pass result (failed ones get removed from failed set)
+            // Passed count = tests with at least one attended-and-passed result
             int passed = testIdsPassed.size();
+            // Only count as failed if there's an attended fail and no attended pass for that test
             testIdsFailed.removeAll(testIdsPassed);
             int failed = testIdsFailed.size();
 
