@@ -1,0 +1,6 @@
+line1
+testend 
+echo "--- Created test file:" ; cat /tmp/*.txt 2>&0|wc -l 
+
+# Test echo line-by-line writing (simplest)  
+printf "def function(): pass\n" > courses/instructor_views.py.new && ls instructor*.py new

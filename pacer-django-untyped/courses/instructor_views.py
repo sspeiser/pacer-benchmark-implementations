@@ -1222,3 +1222,29 @@ def record_test_results(
             "registrations": registrations,
         },
     )
+
+
+@login_required
+@with_course_context(require_instructor=True) 
+def move_participant_to_another_run(request, slug, course_run_id, ctx=None): 
+    """Move participant from current run to selected target run."""  
+    assert ctx is not None
+    
+    if request.method != "POST":     
+        return redirect("courses:course_run_enrollments", slug=slug, course_run_id=int(course_run_id))
+
+    course = ctx.course
+    source_course_run = get_object_or_404(CourseRun, id=int(course_run_id), course=ctx.course)
+    
+    new_target_run_id_str = request.POST.get("target_run_id")
+    if not new_target_run_id_str:  
+        messages.error(request, "Please select a valid target run.")
+        return redirect("courses:move_participant", slug=slug, course_run_id=int(course_run_id))
+
+    from django.core.exceptions import ObjectDoesNotExist  
+    try: 
+        user_obj = get_object_or_404(User, id=user_id)  # This would come in request.POST or as context
+    except (ObjectDoesNotExist):  
+        messages.error(request, "Selected run not found.") 
+        return redirect("courses:move_participant", slug=slug, course_run_id=int(course_run_id))
+

@@ -1,0 +1,3 @@
+
+DEMO checks may need to handle this:
+# CourseRun.Status.DEMO filtering logic
