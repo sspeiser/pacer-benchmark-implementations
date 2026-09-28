@@ -32,6 +32,7 @@ public class InstructorController {
     private final CourseUserRepository courseUserRepository;
     private final CourseAccessRequestRepository accessRequestRepository;
     private final UnitRepository unitRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final CourseRunRepository courseRunRepository;
     private final CourseRunEnrollmentRepository courseRunEnrollmentRepository;
     private final TestDateRepository testDateRepository;
@@ -45,6 +46,7 @@ public class InstructorController {
                                 CourseUserRepository courseUserRepository,
                                 CourseAccessRequestRepository accessRequestRepository,
                                 UnitRepository unitRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 CourseRunRepository courseRunRepository,
                                 CourseRunEnrollmentRepository courseRunEnrollmentRepository,
                                 TestDateRepository testDateRepository,
@@ -57,6 +59,7 @@ public class InstructorController {
         this.courseUserRepository = courseUserRepository;
         this.accessRequestRepository = accessRequestRepository;
         this.unitRepository = unitRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.courseRunRepository = courseRunRepository;
         this.courseRunEnrollmentRepository = courseRunEnrollmentRepository;
         this.testDateRepository = testDateRepository;
@@ -679,6 +682,70 @@ public class InstructorController {
         model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
+    }
+
+    // =========================================================================
+    // Student detail page
+    // =========================================================================
+
+    @GetMapping("/participant/{userId}")
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User instructorUser = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(instructorUser, course);
+        requireInstructor(ctx);
+
+        // Fetch the student user
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        // Get CourseUser record for this student
+        de.pacer.domain.CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found in course"));
+
+        String pace = cu.getPace();
+
+        // Build overview row for this participant (gives us all statistics)
+        List<ProgressService.ParticipantOverviewRow> rows =
+                progressService.getInstructorOverview(course, List.of(cu));
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found");
+        }
+        ProgressService.ParticipantOverviewRow overview = rows.get(0);
+
+        // Course runs the student is enrolled in (with title, dates, status, sequence)
+        List<CourseRunEnrollment> enrollments =
+                courseRunEnrollmentRepository.findByUserAndCourseId(student, course.getId());
+
+        // Unit progress
+        List<UnitProgress> unitProgresses =
+                unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId());
+
+        // Test history (all registrations excluding demo runs)
+        List<TestRegistration> registrations =
+                testRegistrationRepository.findByUserAndCourseIdExcludingDemo(student, course.getId());
+
+        // Build a map from registration ID to test result for easy lookups in the template
+        Map<Long, TestResult> resultsByRegistrationId = new HashMap<>();
+        for (TestRegistration reg : registrations) {
+            testResultRepository.findByTestRegistration(reg)
+                    .ifPresent(r -> resultsByRegistrationId.put(reg.getId(), r));
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("pace", pace);
+        model.addAttribute("overview", overview);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("unitProgresses", unitProgresses);
+        model.addAttribute("registrations", registrations);
+        model.addAttribute("resultsByRegistrationId", resultsByRegistrationId);
+        model.addAttribute("currentUser", instructorUser);
+        return "courses/student_detail";
     }
 
     // =========================================================================
