@@ -1,4 +1,5 @@
 {% extends 'courses/course_base.html' %}
+{% load course_extras %}
 
 {% block course_content %}
 
@@ -21,12 +22,9 @@
                 <tr>
                     <th>Week</th>
                     <th>Date</th>
-                    <th>Normal 1</th>
-                    <th>Normal 2</th>
-                    <th>Sprint</th>
-                    <th>Marathon 1</th>
-                    <th>Marathon 2</th>
-                    <th>Marathon 3</th>
+                    {% for col in columns %}
+                        <th>{{ col.header }}</th>
+                    {% endfor %}
                 </tr>
             </thead>
             <tbody>
@@ -39,56 +37,24 @@
                     <td>{{ week.sunday_date|date }}</td>
 
                     {% if week.is_excluded %}
-                        <td colspan="6" class="excluded-cell">Week excluded from schedule</td>
+                        <td colspan="{{ columns|length }}" class="excluded-cell">Week excluded from schedule</td>
                     {% else %}
+                        {% for col in columns %}
                         <td>
-                            {% for unit in week.cells.normal_1.units %}
+                            {% with cell=week.cells|get_item:col.key %}
+                            {% if cell.units %}
+                            {% for unit in cell.units %}
                                 <span class="unit-badge">U{{ unit.running_number }}</span>
                             {% endfor %}
-                            {% for test in week.cells.normal_1.tests %}
+                            {% endif %}
+                            {% if cell.tests %}
+                            {% for test in cell.tests %}
                                 <span class="test-badge">T{{ test.running_number }}</span>
                             {% endfor %}
+                            {% endif %}
+                            {% endwith %}
                         </td>
-                        <td>
-                            {% for unit in week.cells.normal_2.units %}
-                                <span class="unit-badge">U{{ unit.running_number }}</span>
-                            {% endfor %}
-                            {% for test in week.cells.normal_2.tests %}
-                                <span class="test-badge">T{{ test.running_number }}</span>
-                            {% endfor %}
-                        </td>
-                        <td>
-                            {% for unit in week.cells.sprint.units %}
-                                <span class="unit-badge">U{{ unit.running_number }}</span>
-                            {% endfor %}
-                            {% for test in week.cells.sprint.tests %}
-                                <span class="test-badge">T{{ test.running_number }}</span>
-                            {% endfor %}
-                        </td>
-                        <td>
-                            {% for unit in week.cells.marathon_1.units %}
-                                <span class="unit-badge">U{{ unit.running_number }}</span>
-                            {% endfor %}
-                            {% for test in week.cells.marathon_1.tests %}
-                                <span class="test-badge">T{{ test.running_number }}</span>
-                            {% endfor %}
-                        </td>
-                        <td>
-                            {% for unit in week.cells.marathon_2.units %}
-                                <span class="unit-badge">U{{ unit.running_number }}</span>
-                            {% endfor %}
-                            {% for test in week.cells.marathon_2.tests %}
-                                <span class="test-badge">T{{ test.running_number }}</span>
-                            {% endfor %}
-                        </td>
-                        <td>
-                            {% for unit in week.cells.marathon_3.units %}
-                                <span class="unit-badge">U{{ unit.running_number }}</span>
-                            {% endfor %}
-                            {% for test in week.cells.marathon_3.tests %}
-                                <span class="test-badge">T{{ test.running_number }}</span>
-                            {% endfor %}
-                        </td>
+                        {% endfor %}
                     {% endif %}
                 </tr>
                 {% endfor %}

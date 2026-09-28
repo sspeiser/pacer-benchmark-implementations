@@ -11,6 +11,10 @@
         </table>
         <button type="submit" class="btn btn-primary">Save Test Dates</button>
     </form>
+
+    <div style="margin-top: 1rem;">
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
+    </div>
 </section>
 
 {% endblock %}

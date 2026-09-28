@@ -1,61 +1,138 @@
 {% extends 'courses/course_base.html' %}
 
 {% block course_content %}
-
-<div>
-    <h2>Course Runs</h2>
-    {% for course_run in course_runs %}
-    <div class="card mb">
-        <h3>{{ course_run.title }}</h3>
-        <p class="muted">{{ course_run.start_date|date }} - {{ course_run.end_date|date }}</p>
-        <p>{{ course_run.num_test_dates }} test date{% if course_run.num_test_dates != 1 %}s{% endif %}</p>
-
-        <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-            <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-primary">View Schedule</a>
-            <a href="{% url 'admin:courses_courserun_change' course_run.id %}" class="btn-secondary">Edit</a>
-            <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-secondary">Create test dates</a>
-        </div>
-
-        {% if course_run.test_dates.all %}
-        <h4>Test Dates</h4>
-        <table>
-            <thead>
-                <tr>
-                    <th>Date & Time</th>
-                    <th>Registration Deadline</th>
-                    <th>Registrations</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for test_date in course_run.test_dates.all %}
-                <tr>
-                    <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
-                    <td>
-                        {% if test_date.registration_deadline %}
-                            {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
-                        {% else %}
-                            <span class="muted">—</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ test_date.registrations.all|length }}</td>
-                    <td>
-                        <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record Results</a>
-                        <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% endif %}
+<section>
+    <div class="flex" style="justify-content: flex-end; margin-bottom: 1rem;">
+        <a href="{% url 'courses:create_course_run' course.slug %}" class="btn btn-primary">New Course Run</a>
     </div>
-    {% empty %}
-    <p class="muted">No course runs yet.</p>
-    {% endfor %}
-    
-    <a href="{% url 'admin:courses_courserun_changelist' %}?course__id__exact={{ course.id }}">
-        View all runs for {{ course.title }}
-    </a>
-</div>
 
+    <!-- Filters -->
+    <form method="get" class="filters" style="margin-bottom: 1rem;">
+        <span class="muted">Status:</span>
+        <label><input type="radio" name="status" value="all" onchange="this.form.submit()" {% if status_filter == 'all' %}checked{% endif %}> All</label>
+        <label><input type="radio" name="status" value="{{ CourseRun.Status.ACTIVE }}" onchange="this.form.submit()" {% if status_filter == 'active' %}checked{% endif %}> Active</label>
+        <label><input type="radio" name="status" value="{{ CourseRun.Status.COMPLETED }}" onchange="this.form.submit()" {% if status_filter == 'completed' %}checked{% endif %}> Completed</label>
+        <label><input type="radio" name="status" value="{{ CourseRun.Status.DEMO }}" onchange="this.form.submit()" {% if status_filter == 'demo' %}checked{% endif %}> Demo</label>
+        <span style="margin: 0 1rem;">|</span>
+        <span class="muted">Scope:</span>
+        <label><input type="radio" name="scope" value="all_runs" onchange="this.form.submit()" {% if scope == 'all_runs' or scope == '' %}checked{% endif %}> All runs</label>
+        <label><input type="radio" name="scope" value="my_runs" onchange="this.form.submit()" {% if scope == 'my_runs' %}checked{% endif %}> My runs only</label>
+
+    </form>
+
+    <!-- Course Runs Table -->
+    <table class="course-runs-table">
+        <thead>
+            <tr>
+                <th>Semester</th>
+                <th>Study program</th>
+                <th>Course level</th>
+                <th>Title</th>
+                <th>Instructor</th>
+                <th>Status</th>
+                <th>Test dates</th>
+                <th>Enrolled</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for run in course_runs %}
+            <tr data-run-id="{{ run.id }}">
+                <!-- Semester -->
+                <td class="{% if not run.semester %}needs-review{% endif %}">
+                    {{ run.semester|default:"—" }}
+                    {% if not run.semester %}<span class="badge badge-warning">Needs review</span>{% endif %}
+                </td>
+
+                <!-- Study Program -->
+                <td class="{% if not run.study_program %}needs-review{% endif %}">
+                    {{ run.get_study_program_display|default:"—" }}
+                    {% if not run.study_program %}<span class="badge badge-warning">Needs review</span>{% endif %}
+                </td>
+
+                <!-- Course Level -->
+                <td class="{% if not run.course_level %}needs-review{% endif %}">
+                    {{ run.get_course_level_display|default:"—" }}
+                    {% if not run.course_level %}<span class="badge badge-warning">Needs review</span>{% endif %}
+                </td>
+
+                <!-- Title -->
+                <td>{{ run.title }}</td>
+
+                <!-- Instructor -->
+                <td class="{% if not run.instructor %}needs-review{% endif %}">
+                    {{ run.instructor.username|default:"—" }}
+                    {% if not run.instructor %}<span class="badge badge-warning">Needs review</span>{% endif %}
+                </td>
+
+                <!-- Status badge -->
+                <td>
+                    {% with status_label=run.get_status_display %}
+                    <span class="badge badge-{{ run.status }}">{{ status_label }}</span>
+                    {% endwith %}
+                </td>
+
+                <!-- Test dates count -->
+                <td>{{ run.num_test_dates }}</td>
+
+                <!-- Enrolled count -->
+                <td>{{ run.num_enrolled }}</td>
+
+                <!-- Actions -->
+                <td class="actions-cell">
+                    <a href="{% url 'courses:create_test_dates' course.slug run.id %}" class="btn-sm btn-secondary" title="Create test dates">
+                        Test dates
+                    </a>
+                    <a href="{% url 'courses:course_run_schedule' course.slug run.id %}" class="btn-sm btn-secondary" title="Schedule overview">
+                        Schedule
+                    </a>
+                    <a href="{% url 'courses:edit_course_run' course.slug run.id %}" class="btn-sm btn-secondary" title="Edit course run">
+                        Edit
+                    </a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="9" style="text-align: center; padding: 2rem;" class="muted">No course runs found. Click "New Course Run" to create one.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</section>
 {% endblock %}
+
+<style>
+.course-runs-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 1rem;
+}
+.course-runs-table th,
+.course-runs-table td {
+    padding: 0.6rem 0.5rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--muted-border, #e4e4e4);
+}
+.course-runs-table th {
+    background: var(--bg-secondary, #fafafa);
+    font-weight: 600;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.course-runs-table td.needs-review {
+    opacity: 0.7;
+}
+.actions-cell {
+    white-space: nowrap;
+}
+.badge-warning {
+    background-color: #fff3cd;
+    color: #856404;
+}
+.filters label {
+    margin-right: 0.5rem;
+}
+</style>
