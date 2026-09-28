@@ -15,6 +15,22 @@
     {% endfor %}
 {% endif %}
 
+{# ---- Add Participant (walk-in) form ---- #}
+<form method="post" class="mb">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <label for="walkin_username"><strong>Add walk-in participant:</strong></label>
+    <input type="text" id="walkin_username"
+           name="walkin_username" placeholder="Username" style="width: 12rem;">
+    <select name="walkin_override_test" id="walkin_override_test">
+        <option value="">(default: next unpassed test)</option>
+        {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.running_number }}. {{ t.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn-primary add-participant-btn">Add</button>
+</form>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -69,6 +85,31 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+{# ---- Per-row Change Test controls (separate forms, not part of grade form) ---- #}
+<div class="change-test-section mt">
+    <p class="muted"><strong>Change assigned test:</strong> Select a different test for any registration below. Grades &amp; attendance are preserved.</p>
+    {% for reg in registrations %}
+    <form method="post" class="change-test-form inline">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="change_test">
+        <input type="hidden" name="change_reg_id" value="{{ reg.id }}">
+        <span class="change-test-label">{{ reg.user.get_full_name|default:reg.user.username }}</span>
+        <select name="change_new_test_id"
+                onchange="this.form.submit()"
+                data-current-test-id="{{ reg.test.id }}">
+            {% for t in tests %}
+            <option value="{{ t.id }}"
+                    {% if t.id == reg.test.id %}selected{% endif %}>
+                {{ t.running_number }}. {{ t.title }}
+                {% if t.id == reg.test.id %}(current){% endif %}
+            </option>
+            {% endfor %}
+        </select>
+    </form>
+    {% endfor %}
+</div>
+
 {% else %}
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>

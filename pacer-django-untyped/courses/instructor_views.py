@@ -18,9 +18,12 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import with_course_context
 from .forms import CourseRunForm, CreateTestDatesForm
@@ -1218,6 +1221,166 @@ def course_run_schedule(
     )
 
 
+# ------------------------------------------------------------------
+# Helper functions for record_test_results structural changes
+# ------------------------------------------------------------------
+
+def _get_next_unpassed_test_for_user(user, course):
+    """
+    Determine the next test a user should take based on their progress.
+    
+    Returns the first Test that the user has not yet passed, using
+    ProgressCalculator to evaluate pass/fail status per registration.
+    
+    Returns None if all tests are passed or no suitable test is found.
+    """
+    calc = ProgressCalculator(course)
+    test_statuses = calc.get_test_statuses_for_user(user)
+
+    for status in test_statuses:
+        if not status.test:
+            continue
+        reg = status.registration
+        passed = False
+        if reg and hasattr(reg, "result") and reg.result:
+            passed = bool(reg.result.passed)
+        if not passed:
+            return status.test
+
+    return None
+
+
+def _handle_add_participant(request, course, test_date):
+    """
+    Handle adding a walk-in participant to the given test date.
+    
+    The user is looked up by username (with fuzzy case-insensitive match),
+    assigned to the next unpassed test for that user on this date, and a
+    TestRegistration is created. Duplicate registrations are prevented.
+    """
+    raw_username = request.POST.get("walkin_username", "").strip()
+    if not raw_username:
+        messages.error(request, "Please enter a username.")
+        return
+
+    try:
+        user = User.objects.get(username__iexact=raw_username)
+    except User.DoesNotExist:
+        messages.error(
+            request,
+            f"User '{raw_username}' not found. Please check the username.",
+        )
+        return
+
+    # Verify user is a participant of the course
+    is_participant = course.course_users.filter(
+        user=user, is_participant=True
+    ).exists()
+    if not is_participant:
+        messages.error(
+            request,
+            f"{user.get_full_name() or user.username} is not an enrolled participant in this course.",
+        )
+        return
+
+    # Check for existing registration on this test_date (unique constraint)
+    existing = TestRegistration.objects.filter(
+        user=user, test_date=test_date
+    ).exists()
+    if existing:
+        messages.error(
+            request,
+            f"{user.get_full_name() or user.username} is already registered "
+            "for this test date.",
+        )
+        return
+
+    # Determine default test (next unpassed)
+    default_test = _get_next_unpassed_test_for_user(user, course)
+    override_test_id = request.POST.get("walkin_override_test")
+    if override_test_id:
+        try:
+            chosen_test = Test.objects.get(pk=override_test_id, course=course)
+            default_test = chosen_test
+        except (Test.DoesNotExist, ValueError):
+            messages.error(
+                request,
+                "Invalid test selected. Using next unpassed test instead.",
+            )
+
+    if not default_test:
+        messages.error(
+            request,
+            f"Could not determine a suitable test for "
+            f"{user.get_full_name() or user.username}. All tests may be passed.",
+        )
+        return
+
+    TestRegistration.objects.create(
+        user=user,
+        test=default_test,
+        test_date=test_date,
+    )
+
+    messages.success(
+        request,
+        f"Added {user.get_full_name() or user.username} as walk-in for \"{default_test.title}\".",
+    )
+
+
+def _handle_change_test(request, course, test_date):
+    """
+    Handle changing the assigned test for an existing registration.
+    
+    Parses reg_id and new test_id from POST data, updates the registration
+    while preserving any existing TestResult (grade/attendance data).
+    """
+    raw_reg_id = request.POST.get("change_reg_id", "").strip()
+    raw_test_id = request.POST.get("change_new_test_id", "").strip()
+
+    if not raw_reg_id or not raw_test_id:
+        messages.error(request, "Missing registration or test ID.")
+        return
+
+    try:
+        reg = TestRegistration.objects.select_related("user", "test", "result").get(
+            pk=raw_reg_id, test_date=test_date
+        )
+    except (TestRegistration.DoesNotExist, ValueError):
+        messages.error(request, "Invalid registration ID.")
+        return
+
+    try:
+        new_test = Test.objects.get(pk=raw_test_id, course=course)
+    except (Test.DoesNotExist, ValueError):
+        messages.error(request, "Invalid test selected.")
+        return
+
+    # Prevent duplicate: check if user already has a different registration
+    # for this new_test on this test_date (would violate unique constraint)
+    dup = TestRegistration.objects.filter(
+        user=reg.user, test=new_test, test_date=test_date
+    ).exclude(pk=reg.pk).exists()
+    if dup:
+        messages.error(
+            request,
+            f"{reg.user.get_full_name() or reg.user.username} is already registered "
+            f"for \"{new_test.title}\" on this date via another registration.",
+        )
+        return
+
+    old_test_title = reg.test.title
+    # Preserve TestResult by just updating the test FK
+    reg.test = new_test
+    reg.save(update_fields=["test"])
+
+    messages.success(
+        request,
+        f"Changed {reg.user.get_full_name() or reg.user.username}'s registration "
+        f"from \"{old_test_title}\" to \"{new_test.title}\".",
+    )
+
+
 @login_required
 @with_course_context(require_instructor=True)
 def record_test_results(
@@ -1229,6 +1392,9 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Supports structural changes via POST actions:
+    - action=add_participant: Add an unregistered participant (walk-in)
+    - action=change_test: Change the assigned test for an existing registration
     """
     assert ctx is not None
     course = ctx.course
@@ -1238,6 +1404,14 @@ def record_test_results(
         TestDate, id=test_date_id, course_run__course=course
     )
 
+    # --- Handle structural change actions before bulk grade processing ---
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add_participant":
+            _handle_add_participant(request, course, test_date)
+        elif action == "change_test":
+            _handle_change_test(request, course, test_date)
+
     registrations = (
         TestRegistration.objects.filter(test_date=test_date)
         .select_related("user", "test", "result")
@@ -1245,6 +1419,22 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        action = request.POST.get("action")
+        # Only process bulk grade submission if not a structural change action
+        if action in ("add_participant", "change_test"):
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "tests": course.tests.all(),
+                },
+            )
+
         parsed = []
         errors = []
 
@@ -1293,6 +1483,7 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "tests": course.tests.all(),
                 },
             )
 
@@ -1324,5 +1515,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "tests": course.tests.all(),
         },
     )
