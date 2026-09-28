@@ -690,6 +690,100 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/student/{user_id}")
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student exists and is a participant in this course
+    stu = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not stu:
+        raise HTTPException(status_code=404)
+
+    student = stu.user
+
+    # Statistics via ProgressCalculator
+    calc = ProgressCalculator(db, ctx.course)
+    participant_info = calc._build_participant_info(student, stu.pace)
+
+    # Course runs the student is enrolled in (all runs of this course)
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress - finished and in-progress units
+    from app.models import UnitProgress as UP
+
+    unit_progress_records = (
+        db.query(UP)
+        .join(UP.unit)
+        .filter(
+            UP.user_id == user_id,
+            UP.unit.course_id == ctx.course.id,
+        )
+        .all()
+    )
+
+    finished_units = [
+        up for up in unit_progress_records if up.finished_at is not None
+    ]
+    in_progress_units = [
+        up for up in unit_progress_records
+        if up.started_at is not None and up.finished_at is None
+    ]
+
+    # Test history - all registrations for this student on this course's tests
+    # (excluding demo runs, consistent with other figures)
+    test_ids = [t.id for t in ctx.course.tests]
+    regs = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test_date)
+        .join(TestDate.course_run)
+        .filter(
+            TestRegistration.user_id == user_id,
+            TestRegistration.test_id.in_(test_ids),
+            CourseRun.status != "demo",
+        )
+        .order_by(TestDate.scheduled_at)
+        .all()
+    )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "participant_info": participant_info,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_registrations": regs,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course-run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
