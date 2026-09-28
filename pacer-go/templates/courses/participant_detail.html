@@ -1,0 +1,176 @@
+{{define "title"}}Participant Detail • {{.Course.Title}} • Pacer{{end}}
+
+{{template "base" .}}
+
+{{define "main"}}
+<main>
+<div class="table-card">
+  <div class="page-header">
+    <div>
+      <h1>{{.Data.Student.User.FirstName}} {{.Data.Student.User.LastName}}</h1>
+      <p class="subtle">{{.Data.Student.User.Username}} — Course summary across all runs</p>
+    </div>
+    <a href="/courses/{{.Course.Slug}}/instructor">← Back to instructor dashboard</a>
+  </div>
+
+  <!-- Statistics row -->
+  <section class="stats-row">
+    <div class="stat-card">
+      <span class="stat-value">{{.Data.Student.Stats.RunCount}}</span>
+      <span class="stat-label">Course runs attended</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value">{{printf "%d/%d" .Data.Student.Stats.UnitsDone .Data.Student.Stats.TotalUnits}}</span>
+      <span class="stat-label">Units progress</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value">{{printf "%d/%d" .Data.Student.Stats.TestsDone .Data.Student.Stats.TotalTests}}</span>
+      <span class="stat-label">Tests progress</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value">{{.Data.Student.Stats.TestFailures}}</span>
+      <span class="stat-label">Test failures</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value" {{if .Data.Student.Stats.OpenFailures}}style="color: var(--error); font-weight:700;"{{end}}>
+        {{- if .Data.Student.Stats.NextTestID}}{{.Data.Student.Stats.OpenFailures}}{{else}}—{{end -}}
+      </span>
+      <span class="stat-label">
+        {{if .Data.Student.Stats.NextTestTitle}}Open failures (next test){{else}}Open failures{{end}}
+      </span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-value">{{if .Data.Student.Stats.HasAttended}}{{.Data.Student.Stats.DaysSinceAttended}}{{else}}—{{end}}</span>
+      <span class="stat-label">Days since last attended</span>
+    </div>
+  </section>
+
+  <!-- Status bar -->
+  <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:var(--spacing);" class="subtle">
+    <span>Pace: <strong>{{.Data.Student.Stats.Pace}}</strong></span>
+    {{if .Data.Student.Stats.RegisteredAhead}}<span style="color: var(--success);">✓ Registered ahead</span>{{end}}
+    {{if .Data.Student.Stats.NextTestTitle}}<span>Next test: <strong>{{.Data.Student.Stats.NextTestTitle}}</strong></span>{{end}}
+    <div style="margin-left:auto;">
+      {{if eq .Data.Student.Stats.OverallStatus "On Track"}}
+        <span class="badge status-1">On Track</span>
+      {{else if eq .Data.Student.Stats.OverallStatus "At Risk"}}
+        <span class="badge status-warn">At Risk</span>
+      {{else}}
+        <span class="badge status-error">Behind</span>
+      {{end}}
+    </div>
+  </div>
+
+  <!-- Course Runs -->
+  <section style="margin-bottom: var(--spacing);">
+    <h2>Course runs</h2>
+    {{if .Data.Student.CourseRuns}}
+    <table class="striped-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Title</th>
+          <th>Dates</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Data.Student.CourseRuns}}
+        <tr>
+          <td>{{.Sequence}}</td>
+          <td>{{.Title}}</td>
+          <td>
+            {{if .StartDate}}{{.StartDate.Format "2 Jan 2006"}} – {{else}}–{{end}}
+            {{if .EndDate}}{{.EndDate.Format "2 Jan 2006"}}{{else}}—{{end}}
+          </td>
+          <td>
+            {{$status := .Status}}
+            {{if eq $status "signup"}}<span class="badge">Sign up</span>{{end}}
+            {{if eq $status "running"}}<span class="badge status-1">Running</span>{{end}}
+            {{if eq $status "done"}}<span class="badge status-done">Completed</span>{{end}}
+            {{if eq $status "postponed"}}<span class="badge status-warn">Postponed</span>{{end}}
+            {{if eq $status "cancelled"}}<span class="badge status-error">Cancelled</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="subtle">No course runs yet.</p>
+    {{end}}
+  </section>
+
+  <!-- Unit progress -->
+  <section style="margin-bottom: var(--spacing);">
+    <h2>Unit progress</h2>
+    {{if .Data.Student.UnitProgress}}
+    <table class="striped-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Unit</th>
+          <th>Status</th>
+          <th>Completed</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Data.Student.UnitProgress}}
+        <tr>
+          <td>{{.RunningNumber}}</td>
+          <td>{{.Title}}</td>
+          <td>
+            {{if eq .Status "Completed"}}<span class="badge status-1">Completed</span>
+            {{else}}<span class="badge status-warn">In Progress</span>{{end}}
+          </td>
+          <td>{{if .FinishedAt}}{{.FinishedAt.Format "2 Jan 2006"}}{{else}}—{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="subtle">No unit progress recorded.</p>
+    {{end}}
+  </section>
+
+  <!-- Test history -->
+  <section>
+    <h2>Test history</h2>
+    {{if .Data.Student.TestHistory}}
+    <table class="striped-table">
+      <thead>
+        <tr>
+          <th>Test</th>
+          <th>Date</th>
+          <th>Attended</th>
+          <th>Score</th>
+          <th>Result</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Data.Student.TestHistory}}
+        <tr {{if .Awaiting}}style="opacity:0.6;"{{end}}>
+          <td>{{printf "Test %d: %s" .TestNumber .Title}}</td>
+          <td>{{.Date.Format "2 Jan 2006"}} 18:30</td>
+          <td>
+            {{if .Awaiting}}<span class="subtle">Awaiting</span>
+            {{else if .Attended}}✓{{else}}✗{{end}}
+          </td>
+          <td>{{if and (not .Awaiting) .ScorePct}}{{.ScorePct}}%{{end}}</td>
+          <td>
+            {{if .Awaiting}}<span class="badge status-warn">Awaiting</span>
+            {{else if .Passed}}<span class="badge status-1">✓ Passed</span>
+            {{else}}<span class="badge status-error">✗ Failed</span>{{end}}
+          </td>
+          <td>{{if .Notes.Valid}}{{.Notes.String}}{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="subtle">No test registrations yet.</p>
+    {{end}}
+  </section>
+</div>
+</main>
+{{end}}

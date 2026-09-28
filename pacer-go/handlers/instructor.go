@@ -1142,6 +1142,64 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	}
 }
 
+// ParticipantDetail shows a read-only summary of a single student's
+// lifetime progress across all course runs (units, tests, course-run list).
+func ParticipantDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := MustGetUser(r)
+		slug := r.PathValue("slug")
+		runID, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		participantID, err := strconv.ParseInt(r.PathValue("participantID"), 10, 64)
+		if err != nil {
+			http.Error(w, "Invalid participant ID", http.StatusBadRequest)
+			return
+		}
+		flash := ConsumeFlash(w, r)
+
+		course, cu := requireInstructor(w, r, db, slug)
+		if course == nil {
+			return
+		}
+
+		// Verify the run belongs to this course (used for permission scoping).
+		run, err := loadCourseRun(db, runID, course.ID)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		_ = run // run context used above for ownership validation
+
+		// Ensure the participant is actually enrolled in this run (or at minimum
+		// affiliated with the course). The detail page shows lifetime data,
+		// not just run-scoped data.
+		var isCourseParticipant int
+		err = db.QueryRow(`SELECT COUNT(*) FROM course_users WHERE user_id = ? AND course_id = ?`,
+			participantID, course.ID).Scan(&isCourseParticipant)
+		if err != nil || isCourseParticipant == 0 {
+			http.NotFound(w, r)
+			return
+		}
+
+		calc := services.NewProgressCalculator(db, *course)
+		detail, err := calc.FetchStudentDetail(participantID)
+		if err != nil {
+			http.Error(w, "Could not load participant detail", http.StatusInternalServerError)
+			return
+		}
+
+		tmpl.Render(w, "courses/participant_detail.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      flash,
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Student":     detail,
+			},
+		})
+	}
+}
+
 // CourseRunEnrollments lists a run's enrolled participants and offers
 // enroll/remove controls.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
