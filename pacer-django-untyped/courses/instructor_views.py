@@ -36,6 +36,34 @@ from .models import (
     Unit,
 )
 from .services import ProgressCalculator
+from .services.activity import log_activity
+
+
+def _get_next_unpassed_test(user, course):
+    """
+    Find the next (lowest-numbered) test in *course* that the user has not yet passed.
+
+    A test is considered passed when there exists at least one TestRegistration for
+    that test whose linked TestResult has attended=True and passed=True.
+
+    Returns the Test instance or None if every test has been passed (or there are no tests).
+    """
+    from courses.models import Test, TestRegistration, TestResult
+
+    tests = Test.objects.filter(course=course).order_by("running_number")
+    for test in tests:
+        # Check if user has already passed this test (attended + passed=True)
+        has_passed = TestRegistration.objects.filter(
+            user=user, test=test
+        ).exclude(
+            result__isnull=True
+        ).filter(
+            result__attended=True, result__passed=True
+        ).exists()
+
+        if not has_passed:
+            return test
+    return None
 
 
 @login_required
@@ -1228,6 +1256,10 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Supports:
+    - Saving grades (attended, score, pass/fail, notes)
+    - Adding walk-in participants who were not pre-registered
+    - Changing a registration's test to another test on the same date
     """
     assert ctx is not None
     course = ctx.course
@@ -1243,7 +1275,164 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # All tests available in this course (for Change-test and Add-participant dropdowns)
+    all_tests = Test.objects.filter(course=course).order_by("running_number")
+
     if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        # ---- Handle: add a walk-in participant ---------------------------------
+        if action == "add_participant":
+            candidate_username = (
+                request.POST.get("candidate_username", "").strip().lower()
+            )
+            chosen_test_id = request.POST.get("chosen_test_id")
+
+            from django.contrib.auth.models import User
+
+            try:
+                candidate = User.objects.get(
+                    username__iexact=candidate_username,
+                    is_active=True,
+                )
+            except User.DoesNotExist:
+                messages.error(
+                    request,
+                    f"No active user found with username '{candidate_username}'.",
+                )
+                return render(
+                    request,
+                    "courses/instructor/record_test_results.html",
+                    {
+                        "course": course,
+                        "ctx": ctx,
+                        "active_tab": "manage_course_runs",
+                        "test_date": test_date,
+                        "registrations": registrations,
+                        "all_tests": all_tests,
+                    },
+                )
+
+            # Determine the target test (explicitly chosen or next unpassed)
+            if chosen_test_id:
+                target_test = get_object_or_404(
+                    Test, pk=chosen_test_id, course=course
+                )
+            else:
+                target_test = _get_next_unpassed_test(candidate, course)
+                if target_test is None:
+                    messages.warning(
+                        request,
+                        "This participant has already passed every test in the course.",
+                    )
+                    return render(
+                        request,
+                        "courses/instructor/record_test_results.html",
+                        {
+                            "course": course,
+                            "ctx": ctx,
+                            "active_tab": "manage_course_runs",
+                            "test_date": test_date,
+                            "registrations": registrations,
+                            "all_tests": all_tests,
+                        },
+                    )
+
+            # Guard against duplicate registration
+            already_registered = TestRegistration.objects.filter(
+                user=candidate, test=target_test, test_date=test_date
+            ).exists()
+
+            if already_registered:
+                messages.error(
+                    request,
+                    f"{candidate.get_full_name() or candidate.username} "
+                    f"is already registered for {target_test.title} on this date.",
+                )
+            else:
+                TestRegistration.objects.create(
+                    user=candidate, test=target_test, test_date=test_date
+                )
+                registrations = (
+                    TestRegistration.objects.filter(test_date=test_date)
+                    .select_related("user", "test", "result")
+                    .order_by(
+                        "user__last_name", "user__first_name", "user__username"
+                    )
+                )
+                messages.success(
+                    request,
+                    f"Added {candidate.get_full_name() or candidate.username} "
+                    f"for {target_test.title}",
+                )
+
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "all_tests": all_tests,
+                },
+            )
+
+        # ---- Handle: change a registration's test ------------------------------
+        if action == "change_test":
+            registration_id = request.POST.get("registration_id")
+            new_test_id = request.POST.get("new_test_id")
+
+            if registration_id and new_test_id:
+                reg = get_object_or_404(
+                    TestRegistration,
+                    pk=registration_id,
+                    test_date=test_date,
+                )
+                new_test = get_object_or_404(
+                    Test, pk=new_test_id, course=course
+                )
+
+                # Guard against duplicate (same user, same test, same date)
+                would_duplicate = TestRegistration.objects.filter(
+                    user=reg.user,
+                    test=new_test,
+                    test_date=test_date,
+                ).exclude(pk=reg.id).exists()
+
+                if would_duplicate:
+                    messages.warning(
+                        request,
+                        f"{reg.user.get_full_name() or reg.user.username} "
+                        f"already has another registration for {new_test.title} on this date.",
+                    )
+                else:
+                    from courses.models import ActivityLog
+
+                    old_test_title = reg.test.title
+                    reg.test = new_test
+                    reg.save()
+                    log_activity(
+                        request.user,
+                        course,
+                        ActivityLog.ActivityType.TEST_REGISTER,
+                        ActivityLog.EntityType.TEST_REGISTRATION,
+                        reg.id,
+                    )
+                    messages.success(
+                        request,
+                        f"Moved {reg.user.get_full_name() or reg.user.username} "
+                        f"from {old_test_title} → {new_test.title}",
+                    )
+
+            return redirect(
+                "courses:record_test_results",
+                slug=slug,
+                test_date_id=test_date_id,
+            )
+
+        # ---- Handle: save grades (default) -------------------------------------
         parsed = []
         errors = []
 
@@ -1292,6 +1481,7 @@ def record_test_results(
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "all_tests": all_tests,
                 },
             )
 
@@ -1323,5 +1513,6 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "all_tests": all_tests,
         },
     )

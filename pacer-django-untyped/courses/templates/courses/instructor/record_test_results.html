@@ -16,8 +16,41 @@
 {% endif %}
 
 {% if registrations %}
+
+{# --------------- Add participant (walk-in) section ---------------------------- #}
+<div style="margin-bottom: 1.5rem; padding: 0.75rem; border: 1px solid #ccc; border-radius: 4px;">
+    <form method="post" style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_participant">
+
+        <div>
+            <label for="candidate_username" style="display:block; font-weight: bold; margin-bottom: 0.25rem;">Add participant</label>
+            <input type="text"
+                   id="candidate_username"
+                   name="candidate_username"
+                   placeholder="Username"
+                   required
+                   style="width: 14rem;">
+        </div>
+
+        <div>
+            <label for="chosen_test_id" style="display:block; font-weight: bold; margin-bottom: 0.25rem;">Test (optional)</label>
+            <select name="chosen_test_id" id="chosen_test_id" style="width: 14rem;">
+                <option value="">— auto (next not-yet-passed) —</option>
+                {% for t in all_tests %}
+                <option value="{{ t.id }}">Test {{ t.running_number }}: {{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button type="submit" class="btn-primary">Add</button>
+    </form>
+</div>
+
+{# --------------- Main grade table -------------------------------------------- #}
 <form method="post">
     {% csrf_token %}
+    <input type="hidden" name="action" value="save_results">
     <table>
         <thead>
             <tr>
@@ -50,7 +83,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="" {% if not reg.result or reg.result.passed is None %}selected{% endif %}>—</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -69,8 +102,58 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+{# --------------- Per-row change-test forms ---------------------------------- #}
+{% for reg in registrations %}
+<form method="post" style="margin: 0.25rem 0 0 3rem; display: inline-block;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="change_test">
+    <input type="hidden" name="registration_id" value="{{ reg.id }}">
+
+    <label for="new_test_{{ reg.id }}" style="font-size: 0.9em;">Change test:</label>
+    <select name="new_test_id" id="new_test_{{ reg.id }}"
+            onchange="this.form.submit()"
+            style="font-size: 0.9em;">
+        {% for t in all_tests %}
+        <option value="{{ t.id }}"{% if t.id == reg.test.id %} selected{% endif %}>
+            Test {{ t.running_number }}: {{ t.title }}
+        </option>
+        {% endfor %}
+    </select>
+</form>
+{% endfor %}
+
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+{# No registrations yet - let instructor add a walk-in ----------------------- #}
+<div style="margin-bottom: 1rem;">
+    <p class="muted">No registrations for this test date yet.</p>
+    <form method="post" style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_participant">
+
+        <div>
+            <label for="candidate_username2" style="display:block; font-weight: bold; margin-bottom: 0.25rem;">Add participant</label>
+            <input type="text"
+                   id="candidate_username2"
+                   name="candidate_username"
+                   placeholder="Username"
+                   required
+                   style="width: 14rem;">
+        </div>
+
+        <div>
+            <label for="chosen_test_id2" style="display:block; font-weight: bold; margin-bottom: 0.25rem;">Test (optional)</label>
+            <select name="chosen_test_id" id="chosen_test_id2" style="width: 14rem;">
+                <option value="">— auto (next not-yet-passed) —</option>
+                {% for t in all_tests %}
+                <option value="{{ t.id }}">Test {{ t.running_number }}: {{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button type="submit" class="btn-primary">Add</button>
+    </form>
+</div>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
