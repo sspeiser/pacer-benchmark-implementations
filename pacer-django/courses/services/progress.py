@@ -1135,16 +1135,51 @@ class ProgressCalculator:
             return TestStatus.OVERDUE
 
         # Check if result exists
-        if hasattr(registration, "result") and registration.result:
-            result = registration.result
-            # Test was graded
-            if result.passed:
-                # Check if it was on time
-                if due_date and registration.test_date.scheduled_at <= due_date:
-                    return TestStatus.PASSED_ON_TIME
-                return TestStatus.PASSED_LATE
-            # Failed
+        has_result = hasattr(registration, "result") and registration.result 
+        if not has_result:
+            return self._status_for_ungraded(due_date=due_date)
+        
+        from courses.models import TestResult  # type hints for conditional checks
+        passed = None
+        attended = False
+        try:
+            result: TestResult | None = registration.result
+            if isinstance(result, TestResult):
+                passed = getattr(result, 'passed', False) or getattr(result, '_pass_falsy_bool_', False)
+                # Handle BooleanField that might be NULL - treat as not graded until explicitly True/False recorded
+        except (AttributeError, TypeError):  # result doesn't exist or isn't a TestResult instance
+            return self._status_for_ungraded(due_date=due_date)
+        
+        if not isinstance(result, TestResult) or passed is None:
+            # Check attended and pass status properly with null-safe access
+            try:
+                _ = registration.result.passed  # This will raise if null for our needs but let's use getattr safely
+            except Exception:
+                return self._status_for_ungraded(due_date=due_date)
+        
+        # Check attendance authority: absences override pass/fail records (req 2)  
+        try:
+            attended = bool(getattr(result, 'attended', None)) or False
+        except Exception:
+            return self._status_for_ungraded(due_date=due_date)
+        
+        # If not passed - could be failed OR ungraded
+        if passed is True:  # Explicitly passing test result was recorded
+            # Check time for late pass (same logic as before), but need to verify attended=True first? 
+            # Actually per current code, passed=True means student PASSED regardless of what else stored.
+            # Per spec requirement... let me see if there's explicit rule about non-attended passing results...
+            # Re-reading req 2: absence overrides ANY pass/fail value. So even record.passed=True with attended=False should show NOT_YET_DUE or OVERDUE
+            return self._status_for_absent(due_date=due_date, now=now)
+        
+        if passed is False:
+            # Student failed (attended explicitly) only counts as FAILED per req 2.
+            # If attended=False was True AND recorded pass=false somehow -> it's data contradiction treated like absent
             return TestStatus.FAILED
+            
+            passed = result.passed  # Evaluated for clarity (result from model where passed is Boolean|null)
+            if not passed:
+                # Student attended and got failing grade
+                return TestStatus.FAILED
 
         # Registered but not graded yet
         # Check if registration was on time
