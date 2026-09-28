@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -267,7 +268,7 @@ func parseTemplates() (*template.Template, error) {
 				return "status-failed"
 			case "RED":
 				return "status-red"
-			case "REGISTERED_NOT_GRADED":
+			case "REGISTERED_NOT_GRADED", "AWAITING_GRADE":
 				return "status-registered"
 			default:
 				return "status-grey"
@@ -275,16 +276,17 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"statusLabel": func(status string) string {
 			labels := map[string]string{
-				"COMPLETED":              "Completed",
+				"COMPLETED":             "Completed",
 				"COMPLETED_LATE":        "Completed (Late)",
 				"IN_PROGRESS":           "In Progress",
 				"BEHIND":                "Behind",
-				"NOT_YET_DUE":           "Not Yet Due",
+				"NOT_YET_DUE":           "Not yet due",
 				"NOT_STARTED":           "Not Started",
 				"PASSED_ON_TIME":        "Passed",
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
+				"AWAITING_GRADE":        "Awaiting grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On Track",
 				"YELLOW":                "At Risk",
@@ -306,7 +308,18 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil": func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// Use reflection to handle typed nil pointers (e.g. *MyType(nil) boxed into interface{})
+			val := reflect.ValueOf(v)
+			switch val.Kind() {
+			case reflect.Ptr, reflect.Interface, reflect.Slice, reflect.Map, reflect.Chan, reflect.Func:
+				return val.IsNil()
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
