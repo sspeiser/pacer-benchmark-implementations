@@ -657,6 +657,10 @@ class ProgressCalculator:
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
             run_ids = tuple(r.id for r in runs)
+            
+            # Count non-demo runs for this user (for num_runs metric)
+            num_non_demo_runs = sum(1 for r in runs if r.status != "demo")
+            
             cache_key = (pace, run_ids)
 
             # Get or build schedules for this configuration
@@ -768,7 +772,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
-                    num_runs=user_non_demo_runs.get(user.id, 0),
+                    num_runs=num_non_demo_runs,
                 )
             )
 

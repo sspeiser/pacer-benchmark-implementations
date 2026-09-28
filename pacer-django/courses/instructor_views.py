@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1549,5 +1550,182 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollment_rows": enrollment_rows,
             "available_participants": available_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a student participant.
+
+    Aggregates the student's entire course history into four sections:
+    - Statistics (matching run overview metrics plus next test, pace, overall status)
+    - Course runs (enrolled runs with title, dates, status, sequence)
+    - Unit progress (table of finished vs. in-progress units, including finish dates)
+    - Test history (all registrations showing test info, date, attendance, score %, pass/fail, notes)
+
+    Reaches by clicking a participant's name on the run overview.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the user - must be a participant in this course
+    from accounts.models import User as AccountUser
+
+    user = get_object_or_404(AccountUser, id=user_id)
+    course_user = get_object_or_404(
+        CourseUser, user=user, course=course, is_participant=True
+    )
+
+    # --- Statistics section ---
+    # Use ProgressCalculator to get the same overview data as the run overview page
+    calc = ProgressCalculator(course)
+    all_rows = calc.get_instructor_overview()
+    participant_row = next((r for r in all_rows if r.user_id == user_id), None)
+
+    # Pace information
+    pace = course_user.pace or "normal"
+    pace_label = dict(CourseUser.PaceLevel.choices).get(pace, pace)
+
+    # Next test info
+    next_test_number = participant_row.next_test_number if participant_row else None
+    next_test_title = participant_row.next_test_title if participant_row else None
+
+    # Overall status from ProgressCalculator
+    overall_status = ""
+    if participant_row:
+        overall_status = participant_row.status.label  # "On track", "Behind", or "At risk"
+
+    # Units completed/due stats
+    units_completed = participant_row.units_completed if participant_row else 0
+    units_due = participant_row.units_due if participant_row else 0
+    tests_completed = participant_row.tests_completed if participant_row else 0
+    tests_due = participant_row.tests_due if participant_row else 0
+    tests_failed = participant_row.tests_failed if participant_row else 0
+
+    # --- Course Runs section ---
+    # Get all course run enrollments for this user in this course, ordered by sequence
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    course_runs_data = [
+        {
+            "title": enrollment.course_run.title,
+            "start_date": enrollment.course_run.start_date,
+            "end_date": enrollment.course_run.end_date,
+            "status": enrollment.course_run.status,
+            "sequence": enrollment.sequence,
+        }
+        for enrollment in enrollments
+    ]
+
+    # --- Unit Progress section ---
+    # Get all unit progress records for this user in this course
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    unit_progress_records = UnitProgress.objects.filter(
+        user=user, unit__course=course
+    ).select_related("unit")
+
+    # Build a lookup by unit id
+    progress_lookup = {up.unit_id: up for up in unit_progress_records}
+
+    units_finished = []
+    units_in_progress = []
+
+    for unit in units:
+        progress = progress_lookup.get(unit.id)
+        if progress and progress.finished_at:
+            units_finished.append(
+                {
+                    "number": unit.running_number,
+                    "title": unit.title,
+                    "finished_at": progress.finished_at,
+                }
+            )
+        elif progress and progress.started_at:
+            units_in_progress.append(
+                {
+                    "number": unit.running_number,
+                    "title": unit.title,
+                    "started_at": progress.started_at,
+                }
+            )
+
+    # --- Test History section ---
+    # Get all test registrations for this user in tests belonging to this course
+    test_registrations = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("-registered_at")
+    )
+
+    test_history = []
+    for reg in test_registrations:
+        result = getattr(reg, "result", None)
+        if result:
+            attended_label = "yes" if result.attended else "no"
+            if result.passed is True:
+                pass_fail = "passed"
+                score_display = f"{result.percentage}%" if result.percentage is not None else ""
+            elif result.passed is False:
+                pass_fail = "failed"
+                score_display = f"{result.percentage}%" if result.percentage is not None else ""
+            else:
+                # attended but no pass/fail yet
+                pass_fail = "awaiting a result"
+                score_display = f"{result.percentage}%" if result.percentage is not None else ""
+            notes = getattr(result, "notes", "")
+        else:
+            # No result object at all - awaiting a result
+            attended_label = "no"
+            pass_fail = "awaiting a result"
+            score_display = ""
+            notes = ""
+        test_history.append(
+            {
+                "test_number": reg.test.running_number,
+                "test_title": reg.test.title,
+                "date": reg.test_date.scheduled_at.strftime("%Y-%m-%d"),
+                "attended": attended_label,
+                "score": score_display,
+                "pass_fail": pass_fail,
+                "notes": notes,
+            }
+        )
+
+    return render(
+        request,
+        "courses/students/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "dashboard",
+            "user": user,
+            "pace": pace,
+            "pace_label": pace_label,
+            # Statistics
+            "units_completed": units_completed,
+            "units_due": units_due,
+            "tests_completed": tests_completed,
+            "tests_due": tests_due,
+            "tests_failed": tests_failed,
+            "next_test_number": next_test_number,
+            "next_test_title": next_test_title,
+            "overall_status": overall_status,
+            # Course runs
+            "course_runs_data": course_runs_data,
+            # Unit progress
+            "units_finished": units_finished,
+            "units_in_progress": units_in_progress,
+            # Test history
+            "test_history": test_history,
         },
     )

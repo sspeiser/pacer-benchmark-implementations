@@ -1,0 +1,235 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:instructor_dashboard' course.slug %}">Dashboard</a> / {{ user.username }}{% endblock %}
+
+{% block course_content %}
+
+<h2>{{ user.username }}</h2>
+
+<div class="meta-info mb" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+    <span>Email: {{ user.email }}</span>
+    <span>Pace: {{ pace_label|default:"Normal" }}</span>
+</div>
+
+<!-- Statistics Section -->
+<section>
+    <h3>Statistics</h3>
+    <table class="detail-table">
+        <tbody>
+            <tr>
+                <th>Pace</th>
+                <td>{{ pace_label|default:"Normal" }}</td>
+            </tr>
+            <tr>
+                <th>Status</th>
+                <td>
+                    {% if overall_status == "On track" %}
+                        <span class="badge badge-green">{{ overall_status }}</span>
+                    {% elif overall_status == "Behind" %}
+                        <span class="badge badge-yellow">{{ overall_status }}</span>
+                    {% elif overall_status == "At risk" %}
+                        <span class="badge badge-red">{{ overall_status }}</span>
+                    {% else %}
+                        <span class="badge badge-grey">N/A</span>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th>Units completed</th>
+                <td>{{ units_completed }} / {{ units_due }}</td>
+            </tr>
+            <tr>
+                <th>Tests completed</th>
+                <td>{{ tests_completed }} / {{ tests_due }}</td>
+            </tr>
+            <tr>
+                <th>Test failures</th>
+                <td>{{ tests_failed }}</td>
+            </tr>
+            <tr>
+                <th>Next test</th>
+                <td>
+                    {% if next_test_number %}
+                        Test {{ next_test_number }}: {{ next_test_title }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</section>
+
+<!-- Course Runs Section -->
+<section>
+    <h3>Course runs</h3>
+    {% if course_runs_data %}
+    <table class="detail-table">
+        <thead>
+            <tr>
+                <th>Sequence</th>
+                <th>Title</th>
+                <th>Start date</th>
+                <th>End date</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for run in course_runs_data %}
+            <tr>
+                <td>{{ run.sequence }}</td>
+                <td>{{ run.title }}</td>
+                <td>{{ run.start_date|date:"Y-m-d" }}</td>
+                <td>{{ run.end_date|date:"Y-m-d" }}</td>
+                <td>
+                    {% if run.status == 'demo' %}
+                        <span class="badge badge-grey">Demo</span>
+                    {% elif run.status == 'active' %}
+                        <span class="badge badge-blue">Active</span>
+                    {% elif run.status == 'completed' %}
+                        <span class="badge badge-purple">Completed</span>
+                    {% else %}
+                        {{ run.status }}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No course runs found.</p>
+    {% endif %}
+</section>
+
+<!-- Unit Progress Section -->
+<section>
+    <h3>Unit progress</h3>
+    {% if units_finished or units_in_progress %}
+    <table class="detail-table">
+        <thead>
+            <tr>
+                <th>Number</th>
+                <th>Title</th>
+                <th>Status</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for unit in units_finished %}
+            <tr>
+                <td>{{ unit.number }}</td>
+                <td>{{ unit.title }}</td>
+                <td><span class="status-finished">finished</span></td>
+                <td>{{ unit.finished_at|date:"Y-m-d" }}</td>
+            </tr>
+            {% endfor %}
+            {% for unit in units_in_progress %}
+            <tr>
+                <td>{{ unit.number }}</td>
+                <td>{{ unit.title }}</td>
+                <td><span class="status-in-progress">in progress</span></td>
+                <td>{{ unit.started_at|date:"Y-m-d" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No unit progress recorded.</p>
+    {% endif %}
+</section>
+
+<!-- Test History Section -->
+<section>
+    <h3>Test history</h3>
+    {% if test_history %}
+    <table class="detail-table">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Date</th>
+                <th>Attended</th>
+                <th>Score</th>
+                <th>Result</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for entry in test_history %}
+            <tr>
+                <td>Test {{ entry.test_number }}: {{ entry.test_title }}</td>
+                <td>{{ entry.date }}</td>
+                <td>{{ entry.attended }}</td>
+                <td>{{ entry.score }}</td>
+                <td>
+                    {% if entry.pass_fail == "passed" %}
+                        <span class="badge badge-green">{{ entry.pass_fail }}</span>
+                    {% elif entry.pass_fail == "failed" %}
+                        <span class="badge badge-red">failed</span>
+                    {% else %}
+                        <span class="badge badge-yellow">awaiting a result</span>
+                    {% endif %}
+                </td>
+                <td>{{ entry.notes|default:"—" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test registrations found.</p>
+    {% endif %}
+</section>
+
+<style>
+.detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1.5rem;
+}
+.detail-table th, .detail-table td {
+    padding: 0.5rem;
+    text-align: left;
+    border: 1px solid #ddd;
+}
+.detail-table thead th {
+    background: var(--bg-secondary, #f5f5f5);
+    font-weight: 600;
+}
+.detail-table tbody th {
+    background: #fafafa;
+    font-weight: 600;
+    width: 40%;
+}
+.badge-grey { background: #f0f0f0; color: #666; }
+.badge-yellow { background: var(--warning-bg, #fff3cd); color: var(--warning-text, #856404); }
+.badge-blue { background: var(--primary-bg, #e3f2fd); color: var(--primary-text, #1565c0); }
+.badge-purple { background: #ede7f6; color: #4527a0; }
+.badge-green { background: var(--success-bg, #e8f5e9); color: var(--success-text, #2e7d32); }
+.badge-red { background: var(--danger-bg, #f8d7da); color: var(--danger-text, #721c24); }
+.status-finished {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.85rem;
+    background: var(--success-bg, #e8f5e9);
+    color: var(--success-text, #2e7d32);
+}
+.status-in-progress {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.85rem;
+    background: var(--primary-bg, #e3f2fd);
+    color: var(--primary-text, #1565c0);
+}
+.meta-info .badge {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.85rem;
+}
+section {
+    margin-bottom: 2rem;
+}
+</style>
+
+{% endblock %}

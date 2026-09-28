@@ -995,3 +995,150 @@ class ScheduleGridTest(TestCase):
 
         # Check Normal 2 has units 13-24
         self.assertEqual(sorted(normal_2_unit_numbers), list(range(13, 25)))
+
+
+
+class StudentDetailTest(TestCase):
+    """Test student detail page for instructors."""
+
+    def setUp(self) -> None:
+        """Set up test data."""
+        from courses.models import Test, TestDate
+        from legal.models import PrivacyConsent
+        from django.conf import settings
+        
+        self.course = Course.objects.create(
+            title="Test Course",
+            slug="test-course",
+        )
+
+        # Create a course run
+        self.course_run = CourseRun.objects.create(
+            course=self.course,
+            title="Spring 2026",
+            start_date=date(2026, 1, 5),
+            end_date=date(2026, 5, 31),
+            weeks=12,
+            excluded_weeks=[],
+            test_date_count=6,
+        )
+
+        # Create some units
+        for i in range(1, 5):
+            Unit.objects.create(
+                course=self.course,
+                running_number=i,
+                title=f"Unit {i}",
+            )
+
+        # Create a test after unit 2
+        unit_after = Unit.objects.filter(course=self.course).order_by("running_number")[1]
+        self.test = Test.objects.create(
+            course=self.course,
+            running_number=1,
+            title="Test 1",
+            after_unit=unit_after,
+        )
+
+        # Create a test date
+        scheduled = timezone.make_aware(datetime(2026, 3, 15, 10, 0))
+        self.test_date = TestDate.objects.create(
+            course_run=self.course_run,
+            scheduled_at=scheduled,
+        )
+
+        # Create student and grant privacy consent
+        self.student = User.objects.create_user(
+            username="student",
+            email="test_student@example.com",
+            password="pass123",
+        )
+        CourseUser.objects.create(
+            user=self.student,
+            course=self.course,
+            is_participant=True,
+            pace=CourseUser.PaceLevel.NORMAL,
+        )
+
+        # Create instructor and grant privacy consent
+        self.instructor = User.objects.create_user(
+            username="instructor",
+            email="test_instructor@example.com",
+            password="instpass123",
+        )
+        CourseUser.objects.create(
+            user=self.instructor,
+            course=self.course,
+            is_instructor=True,
+        )
+
+        # Grant privacy consent to both users (middleware requires this)
+        PrivacyConsent.objects.create(
+            user=self.student,
+            policy_version=settings.PRIVACY_POLICY_VERSION,
+        )
+        PrivacyConsent.objects.create(
+            user=self.instructor,
+            policy_version=settings.PRIVACY_POLICY_VERSION,
+        )
+
+    def test_student_detail_accessible_for_instructor(self) -> None:
+        """Test that instructors can access student detail page."""
+        from django.urls import reverse
+
+        # Log in as instructor (has privacy consent and is instructor)
+        self.client.login(username="instructor", password="instpass123")
+
+        # Access student detail
+        url = reverse(
+            "courses:student_detail",
+            kwargs={"slug": "test-course", "user_id": self.student.id},
+        )
+        response = self.client.get(url)
+
+        # Should return 200
+        self.assertEqual(response.status_code, 200)
+
+        # Page should contain student's username
+        self.assertContains(response, self.student.username)
+
+        # Page should have all four sections with required verbatim labels
+        self.assertContains(response, "Statistics")
+        self.assertContains(response, "Course runs")
+        self.assertContains(response, "Unit progress")
+        self.assertContains(response, "Test history")
+
+    def test_student_detail_requires_instructor(self) -> None:
+        """Test that non-instructors cannot access student detail."""
+        from django.urls import reverse
+
+        # Log in as student (is participant but not instructor)
+        self.client.login(username="student", password="pass123")
+
+        # Access student detail - should fail due to require_instructor=True
+        url = reverse(
+            "courses:student_detail",
+            kwargs={"slug": "test-course", "user_id": self.student.id},
+        )
+        response = self.client.get(url)
+
+        # Should be 403 Forbidden (PermissionDenied in decorator raises this)
+        self.assertEqual(response.status_code, 403)
+
+    def test_student_detail_has_required_verbatim_labels(self) -> None:
+        """Test that required verbatim labels are present in the page."""
+        from django.urls import reverse
+
+        self.client.login(username="instructor", password="instpass123")
+
+        url = reverse(
+            "courses:student_detail",
+            kwargs={"slug": "test-course", "user_id": self.student.id},
+        )
+        response = self.client.get(url)
+
+        # Check section headings match required verbatim labels
+        self.assertContains(response, "Statistics")
+        self.assertContains(response, "Course runs")
+        self.assertContains(response, "Unit progress")
+        self.assertContains(response, "Test history")
