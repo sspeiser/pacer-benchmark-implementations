@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -13,8 +15,33 @@
     <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
 </p>
 
+{{/* Add participant (walk-in) form */}}
+<div class="mt" style="background:var(--surface);padding:1rem;border-radius:4px;">
+    <h3>Add participant</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-walk-in/">
+        <div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap;">
+            <div>
+                <label for="walkin_user">Participant</label><br>
+                <select name="user_id" id="walkin_user" style="width:auto;" onchange="updateAddTestOptions(this.form)">
+                    <option value="">— Select —</option>
+                    {{range $participants}}
+                    <option value="{{.User.ID}}" data-next-test-id="{{if .NextTest}}{{.NextTest.ID}}{{end}}">{{.User.Username}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="walkin_test">Test</label><br>
+                <select name="test_id" id="walkin_test" style="width:auto;">
+                    <!-- Options filled dynamically based on selected participant -->
+                </select>
+            </div>
+            <button type="submit" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</div>
+
 {{if not $registrations}}
-<div class="alert alert-info">No registrations for this test date.</div>
+<div class="alert alert-info mt">No registrations for this test date.</div>
 {{else}}
 <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
@@ -26,11 +53,13 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$userID := printf "%d" .Reg.UserID}}
         <tr>
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
@@ -58,6 +87,17 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="test_id" class="change-test-select" data-user-id="{{$userID}}" style="width:auto;" onchange="this.form.querySelector('button').click()">
+                        {{range $tests}}
+                        <option value="{{.ID}}"{{if eq .ID $.Reg.TestID}} data-current{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <input type="submit" value="Change test">
+                </form>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -71,4 +111,77 @@
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
+
+<script>
+// When a participant is selected for walk-in, populate test dropdown with next-not-yet-passed default
+function updateAddTestOptions(form) {
+    var userSelect = form.querySelector('#walkin_user');
+    var testSelect = form.querySelector('#walkin_test');
+    var allTests = {{index .Data "Tests"}};
+    
+    // Clear existing options except the first placeholder
+    while (testSelect.options.length > 1) {
+        testSelect.remove(1);
+    }
+    
+    if (!userSelect.value) return;
+    
+    // Find selected participant option and get its next-test-id
+    var selectedOption = userSelect.options[userSelect.selectedIndex];
+    var nextTestId = selectedOption.getAttribute('data-next-test-id');
+    
+    // Add all test options, selecting default based on next not-yet-passed
+    for (var i = 0; i < allTests.length; i++) {
+        var opt = document.createElement('option');
+        opt.value = allTests[i].ID;
+        opt.textContent = allTests[i].Title;
+        if (allTests[i].ID == nextTestId) {
+            opt.defaultSelected = true;
+            opt.selected = true;
+        }
+        testSelect.appendChild(opt);
+    }
+}
+
+// For change-test selects on each row, set default to next not-yet-passed if available
+(function() {
+    var allTests = {{index .Data "Tests"}};
+    var participantsData = {{index .Data "Participants"}};
+    
+    // Build lookup for next test by user ID
+    var nextTestByUser = {};
+    if (participantsData) {
+        participantsData.forEach(function(p) {
+            if (p.NextTest) {
+                nextTestByUser[p.User.ID] = p.NextTest.ID;
+            }
+        });
+    }
+    
+    document.querySelectorAll('.change-test-select').forEach(function(select) {
+        var userId = select.getAttribute('data-user-id');
+        var currentTestId = null;
+        
+        // Find current test (marked with data-current)
+        for (var i = 0; i < select.options.length; i++) {
+            if (select.options[i].getAttribute('data-current')) {
+                currentTestId = select.options[i].value;
+                break;
+            }
+        }
+        
+        var nextTestId = nextTestByUser[userId];
+        
+        // Select the next not-yet-passed test, or keep current if no default available
+        for (var j = 0; j < select.options.length; j++) {
+            select.options[j].selected = false;
+            if (nextTestId && select.options[j].value == nextTestId) {
+                select.options[j].selected = true;
+            } else if (!nextTestId && select.options[j].value == currentTestId) {
+                select.options[j].selected = true;
+            }
+        }
+    });
+})();
+</script>
 {{end}}
