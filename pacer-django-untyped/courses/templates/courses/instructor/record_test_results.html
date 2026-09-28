@@ -15,27 +15,75 @@
     {% endfor %}
 {% endif %}
 
+{# Add walk-in form #}
+<div class="mb">
+    <h3>Add participant</h3>
+    <form method="post" style="display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap;">
+        {% csrf_token %}
+        <div>
+            <label for="walk_in_user">Participant</label><br>
+            <select name="walk_in_user" id="walk_in_user" required>
+                <option value="">— select participant —</option>
+                {% for cu in participants %}
+                <option value="{{ cu.user.id }}">
+                    {{ cu.user.username }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="walk_in_test">Test</label><br>
+            <select name="walk_in_test" id="walk_in_test">
+                <option value="">next not-yet-passed test</option>
+                {% for t in course_tests %}
+                <option value="{{ t.id }}">{{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <button type="submit" name="add_participant" value="1">Add participant</button>
+        </div>
+    </form>
+</div>
+
 {% if registrations %}
+
+{# Grade recording form - only contains grade inputs and save button #}
 <form method="post">
     {% csrf_token %}
     <table>
         <thead>
             <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Score (%)</th>
-                <th>Passed</th>
-                <th>Notes</th>
+                <!-- Change-test controls are outside this form to prevent them from interfering -->
+                <th scope="col"></th>  {# Placeholder for change-test column outside form #}
+                <th scope="col">Student</th>
+                <th scope="col">Test</th>
+                <th scope="col">Attended</th>
+                <th scope="col">Score (%)</th>
+                <th scope="col">Passed</th>
+                <th scope="col">Notes</th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
+            <tr data-reg-row="{{ reg.id }}">
+                {# Change test cell - OUTSIDE form, using JS submission #}
+                <td class="change-test-wrapper">
+                    <select name="new_test" class="test-select" data-reg-id="{{ reg.id }}">
+                        {% if reg.id in reg_ids_with_default %}
+                        <option value="">next not-yet-passed test</option>
+                        {% endif %}
+                        {% for t in course_tests %}
+                        <option value="{{ t.id }}" {% if t.id == reg.test.id %}selected{% endif %}>
+                            {{ t.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="change-test-btn" data-reg-id="{{ reg.id }}">Change test</button>
                 </td>
-                <td>{{ reg.test.title }}</td>
+                {# Grade cells - inside form #}
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
+                <td id="current-test-{{ reg.id }}">{{ reg.test.title }}</td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -45,14 +93,14 @@
                     <input type="number"
                            name="reg_{{ reg.id }}_score_percentage"
                            value="{% if reg.result and reg.result.score_percentage is not None %}{{ reg.result.score_percentage }}{% endif %}"
-                           step="any"
+                           step="any" min="0" max="100"
                            style="width: 5rem;">
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
-                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
-                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
+                        <option value="">unset</option>
+                        <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>passed</option>
+                        <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>failed</option>
                     </select>
                 </td>
                 <td>
@@ -65,13 +113,70 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="save_results" value="1" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+<p class="muted">No registrations for this test date yet.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+// Handle Change Test button clicks - submit via JS without affecting grade form
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var regId = this.getAttribute('data-reg-id');
+
+            // Find the select for this row (it's in the same cell)
+            var wrapper = this.closest('.change-test-wrapper');
+            var select = wrapper.querySelector('.test-select[data-reg-id="' + regId + '"]');
+            if (!select) return;
+
+            // Create a temporary form to submit the change test action
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.style.display = 'none';
+
+            // CSRF token - get from the main form
+            var csrfToken = document.querySelector('[name="csrfmiddlewaretoken"]');
+            if (csrfToken) {
+                var csrfInput = document.createElement('input');
+                csrfInput.type = 'hidden';
+                csrfInput.name = 'csrfmiddlewaretoken';
+                csrfInput.value = csrfToken.value;
+                form.appendChild(csrfInput);
+            }
+
+            // reg_id
+            var regIdInput = document.createElement('input');
+            regIdInput.type = 'hidden';
+            regIdInput.name = 'reg_id';
+            regIdInput.value = regId;
+            form.appendChild(regIdInput);
+
+            // new_test (selected test value)
+            var newTestInput = document.createElement('input');
+            newTestInput.type = 'hidden';
+            newTestInput.name = 'new_test';
+            newTestInput.value = select.value;
+            form.appendChild(newTestInput);
+
+            // change_test action marker
+            var actionInput = document.createElement('input');
+            actionInput.type = 'hidden';
+            actionInput.name = 'change_test';
+            actionInput.value = '1';
+            form.appendChild(actionInput);
+
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+});
+</script>
 
 {% endblock %}
