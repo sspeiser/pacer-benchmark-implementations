@@ -39,9 +39,10 @@
             <th data-sort="string">Course Run</th>
             <th data-sort="number">Units</th>
             <th data-sort="number">Tests</th>
-            <th data-sort="number">Failed</th>
-            <th data-sort="string">Next Unit</th>
-            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Test Failures</th>
+            <th data-sort="number">Open Failures</th>
+            <th data-sort="number">Days Since Last Attended</th>
+            <th data-sort="string">Registered Ahead</th>
             <th data-sort="number">Status</th>
         </tr>
     </thead>
@@ -69,26 +70,31 @@
                 {% endif %}
             </td>
             <td>
-                {% if p.tests_failed > 0 %}
-                <span class="status status-red">{{ p.tests_failed }}</span>
+                {% if p.test_failures_total > 0 %}
+                <span class="status status-red">{{ p.test_failures_total }}</span>
                 {% else %}
                 <span class="muted">0</span>
                 {% endif %}
             </td>
             <td>
-                {% if p.next_unit_number %}
-                Unit {{ p.next_unit_number }}
-                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                {% if p.open_failures_next_test > 0 %}
+                <span class="status status-yellow">{{ p.open_failures_next_test }}</span>
+                {% else %}
+                <span class="muted">0</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.days_since_last_attended is not None %}
+                {{ p.days_since_last_attended }}
                 {% else %}
                 <span class="muted">—</span>
                 {% endif %}
             </td>
             <td>
-                {% if p.next_test_number %}
-                Test {{ p.next_test_number }}
-                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                {% if p.registered_ahead %}
+                <span class="status status-green">Yes</span>
                 {% else %}
-                <span class="muted">—</span>
+                <span class="muted">No</span>
                 {% endif %}
             </td>
             <td data-sort-value="{{ p.status.name }}">
@@ -142,6 +148,36 @@ th[data-sort]:hover { background: var(--border); }
 th.sort-asc::after { content: ' \2191'; }
 th.sort-desc::after { content: ' \2193'; }
 </style>
+
+<!-- Next-Test Summary Table -->
+<h2 style="margin-top: 1.5rem;">Tests Overview</h2>
+{% if summary_table %}
+<div style="overflow-x: auto;">
+<table class="muted">
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up Next</th>
+            <th>2nd+ Try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for item in summary_table %}
+        <tr>
+            <td>
+                Test {{ item.test_number }}
+                <span class="muted small">{{ item.test_title|truncatewords:5 }}</span>
+            </td>
+            <td>{{ item.up_next_count }}</td>
+            <td>{{ item.second_plus_try_count }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">No summary data available.</p>
+{% endif %}
 
 {% else %}
 <p class="muted">No participants enrolled in this course.</p>

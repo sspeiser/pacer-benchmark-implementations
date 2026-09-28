@@ -170,10 +170,10 @@ class ParticipantOverviewRow:
         tests_completed,
         tests_due,
         tests_failed,
-        next_unit_number,
-        next_unit_title,
-        next_test_number,
-        next_test_title,
+        test_failures_total,
+        open_failures_next_test,
+        days_since_last_attended,
+        registered_ahead,
         overdue_units,
         overdue_tests,
         status,
@@ -191,10 +191,10 @@ class ParticipantOverviewRow:
         self.tests_completed = tests_completed
         self.tests_due = tests_due
         self.tests_failed = tests_failed
-        self.next_unit_number = next_unit_number
-        self.next_unit_title = next_unit_title
-        self.next_test_number = next_test_number
-        self.next_test_title = next_test_title
+        self.test_failures_total = test_failures_total
+        self.open_failures_next_test = open_failures_next_test
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
@@ -681,8 +681,6 @@ class ProgressCalculator:
             units_completed = 0
             units_due = 0
             overdue_units = 0
-            next_unit_number = None
-            next_unit_title = None
 
             for unit in units:
                 due_date = unit_schedule.get(unit.id)
@@ -697,18 +695,13 @@ class ProgressCalculator:
                     else:
                         overdue_units += 1
 
-                # Track next unfinished unit
-                if not is_finished and next_unit_number is None:
-                    next_unit_number = unit.running_number
-                    next_unit_title = unit.title
-
             # Calculate test stats
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
             overdue_tests = 0
+            next_test_id = None
             next_test_number = None
-            next_test_title = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -739,9 +732,9 @@ class ProgressCalculator:
                         overdue_tests += 1
 
                 # Track next unpassed test
-                if not is_passed and next_test_number is None:
+                if not is_passed and next_test_id is None:
+                    next_test_id = test.id
                     next_test_number = test.running_number
-                    next_test_title = test.title
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -753,6 +746,45 @@ class ProgressCalculator:
                 status = ParticipantStatus.YELLOW
             else:
                 status = ParticipantStatus.GREEN
+
+            # Pre-built lookups: compute new metrics from all_registrations (flat list)
+            user_regs = [r for r in all_registrations if r.user_id == user.id]
+
+            # Total test failures across ALL sittings (each failed attempt counts)
+            test_failures_total = sum(
+                1 for r in user_regs
+                if hasattr(r, 'result') and r.result is not None
+                and r.result.attended and r.result.passed is False
+            )
+
+            # Open failures for next test (if they have a next unpassed test)
+            open_failures_next_test = 0
+            if next_test_id is not None:
+                open_failures_next_test = sum(
+                    1 for r in user_regs
+                    if r.test_id == next_test_id
+                    and hasattr(r, 'result') and r.result is not None
+                    and r.result.attended and r.result.passed is False
+                )
+
+            # Days since last attended test
+            last_attended_at = max(
+                (r.result.recorded_at for r in user_regs
+                 if hasattr(r, 'result') and r.result is not None
+                 and r.result.attended),
+                default=None,
+            )
+            days_since_last_attended = (
+                (now - last_attended_at).days
+                if last_attended_at is not None
+                else None
+            )
+
+            # Registered ahead: has any registration where test_date.scheduled_at > now
+            registered_ahead = any(
+                r.test_date and r.test_date.scheduled_at > now
+                for r in user_regs
+            )
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
@@ -772,17 +804,68 @@ class ProgressCalculator:
                     tests_completed=tests_completed,
                     tests_due=tests_due,
                     tests_failed=tests_failed,
-                    next_unit_number=next_unit_number,
-                    next_unit_title=next_unit_title,
-                    next_test_number=next_test_number,
-                    next_test_title=next_test_title,
+                    test_failures_total=test_failures_total,
+                    open_failures_next_test=open_failures_next_test,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
                 )
             )
 
-        return results
+        # ---- Next-Test Summary: aggregate per-test metrics across all participants ----
+        summary_rows = []
+
+        # Build user_id -> next_test_id from results + re-examine to map to actual test IDs
+        # We need to reconstruct which test is each participant's "next"
+        # We use the fact that during the loop we computed next_test_id for each user
+        # but didn't store it. So let's recompute from all_registrations:
+        user_next_test_map = {}  # user_id -> test_id of their next unpassed test
+        user_ids_from_results = {row.user_id for row in results}
+        for uid in user_ids_from_results:
+            u_regs = {
+                r.test_id: r for r in all_registrations if r.user_id == uid
+            }
+            # Walk tests in order; first unpassed test is "next"
+            candidate_test_id = None
+            for t in tests:
+                reg = u_regs.get(t.id)
+                result_obj = reg.result if reg and hasattr(reg, 'result') and reg.result else None
+                is_passed = bool(result_obj and result_obj.attended and result_obj.passed is True)
+                if not is_passed:
+                    candidate_test_id = t.id
+                    break
+            user_next_test_map[uid] = candidate_test_id
+
+        for test in tests:
+            up_next_count = 0
+            second_plus_try_count = 0
+            for row in results:
+                uid = row.user_id
+                # Is this test the participant's "next" unpassed test?
+                if user_next_test_map.get(uid) == test.id:
+                    up_next_count += 1
+                # Has the participant failed this test at least once (2nd+ try)?
+                regs_for_this_user = [
+                    r for r in all_registrations
+                    if r.user_id == uid and r.test_id == test.id
+                ]
+                failed_this_test = any(
+                    hasattr(r, 'result') and r.result is not None
+                    and r.result.attended and r.result.passed is False
+                    for r in regs_for_this_user
+                )
+                if failed_this_test:
+                    second_plus_try_count += 1
+            summary_rows.append({
+                'test_number': test.running_number,
+                'test_title': test.title,
+                'up_next_count': up_next_count,
+                'second_plus_try_count': second_plus_try_count,
+            })
+
+        return results, summary_rows
 
     def _get_user_pace(self, user):
         """Get the pace level for a user in this course."""
