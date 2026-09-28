@@ -8,20 +8,49 @@
     <h1>Record Test Results</h1>
     <p class="muted">{{ test_date.scheduled_at | format_datetime }}</p>
     {% if test_date.test %}
-      <p class="muted small">Test: {{ test_date.test.title }}</p>
+      <p class="muted small">Scheduled test: {{ test_date.test.title }}</p>
     {% endif %}
   </div>
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Add participant form #}
+<form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/add-participant/" class="mb">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div style="display: flex; gap: 0.5rem; align-items: flex-end;">
+    <div>
+      <label for="add_user_id">Participant</label><br>
+      <select id="add_user_id" name="user_id">
+        {% for cu in participants %}
+          <option value="{{ cu.user.id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="add_test_id">Test</label><br>
+      <select id="add_test_id" name="test_id">
+        {% set first_cu = participants[0] if participants else None %}
+        {% set first_next = next_test_map.get(first_cu.user.id) if first_cu else None %}
+        {% for t in course_tests %}
+          <option value="{{ t.id }}" {% if first_next and t.id == first_next.id %}selected{% endif %}>
+            {{ t.title }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </div>
+</form>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="results-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
@@ -30,9 +59,11 @@
       </thead>
       <tbody>
         {% for reg in registrations %}
-          <tr>
-            <td>{{ reg.user.full_name }}</td>
+          {% set nt_for_reg = next_test_map.get(reg.user.id) %}
+          <tr data-user-id="{{ reg.user.id }}">
+            <td>{{ reg.user.username }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -63,8 +94,63 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  {# Change test forms - separate forms outside the main results form #}
+  <div class="mt">
+    {% for reg in registrations %}
+      {% set nt_for_reg = next_test_map.get(reg.user.id) %}
+      <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/change-test/" class="mb-small change-test-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="registration_id" value="{{ reg.id }}">
+        <span class="muted small">For {{ reg.user.username }}:</span>
+        <select name="test_id" class="change-test-select">
+          {% for t in course_tests %}
+            <option value="{{ t.id }}" {% if nt_for_reg and t.id == nt_for_reg.id %}selected{% endif %}>
+              {{ t.title }}
+            </option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-small">Change test</button>
+      </form>
+    {% endfor %}
+  </div>
+
 {% else %}
-  <div class="alert alert-info">No participants registered for this test date.</div>
+  <div class="alert alert-info">No participants registered for this test date yet.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+{# JavaScript to update add participant test dropdown when participant changes #}
+<script>
+(function() {
+  var nextTestMap = {};
+  {% for cu in participants %}
+    {% set nt = next_test_map.get(cu.user.id) %}
+    {% if nt %}
+      nextTestMap[{{ cu.user.id }}] = {{ nt.id }};
+    {% endif %}
+  {% endfor %}
+
+  var addUserSelect = document.getElementById('add_user_id');
+  var addTestSelect = document.getElementById('add_test_id');
+
+  if (addUserSelect && addTestSelect) {
+    function updateAddTestDefault(userId) {
+      var nextId = nextTestMap[userId];
+      if (nextId) {
+        for (var i = 0; i < addTestSelect.options.length; i++) {
+          if (addTestSelect.options[i].value == nextId) {
+            addTestSelect.selectedIndex = i;
+            return;
+          }
+        }
+      }
+    }
+
+    addUserSelect.addEventListener('change', function() {
+      updateAddTestDefault(parseInt(addUserSelect.value));
+    });
+  }
+})();
+</script>
 {% endblock %}
