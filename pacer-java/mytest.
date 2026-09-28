@@ -1,0 +1,1 @@
+import sys; f=open("src/main/java/de/pacer/service/ProgressService.java"); print(f.read()[:400]) if len(sys.argv)>1 else pass
