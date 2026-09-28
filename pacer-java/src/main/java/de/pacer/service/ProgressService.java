@@ -284,20 +284,20 @@ public class ProgressService {
     }
 
     public record ParticipantOverviewRow(
-            User user,
-            String pace,
-            int courseRunCount,
-            int unitsStarted,
-            int unitsCompleted,
-            int totalUnits,
-            int goalsAchieved,
-            int totalGoals,
-            int testsRegistered,
-            int testsPassed,
-            int testsFailed,
-            String nextUnit,
-            String nextTest,
-            ParticipantStatus status
+        User user,
+        String pace,
+        int courseRunCount,
+        int unitsStarted,
+        int unitsCompleted,
+        int totalUnits,
+        int goalsAchieved,
+        int totalGoals,
+        int testsRegistered,
+        int testsPassed,
+        // Per-run metrics derived from whole-history data
+        String testFailures,      // Total failed sittings across all runs and tests (as string "X" or placeholder)
+        String openFailures,     // Failed attempts on next test only; number if has next_test else placeholder
+        Boolean registeredAhead  // true if have any future registration dates
     ) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
