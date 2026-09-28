@@ -15,6 +15,27 @@
     {% endfor %}
 {% endif %}
 
+{# Add participant form — separate from the main grade-saving form #}
+<form method="post" style="display: inline;">
+    {% csrf_token %}
+    <label for="new_participant_id">Add participant:</label>
+    <select name="new_participant_id" id="new_participant_id">
+        <option value="">— select —</option>
+        {% for cu in participants %}
+        <option value="{{ cu.id }}">{{ cu.user.username }}</option>
+        {% endfor %}
+    </select>
+    <select name="new_test_id" id="new_test_id">
+        <option value="">(next unpassed)</option>
+        {% for test in course_tests %}
+        <option value="{{ test.id }}">{{ test.title }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" name="add_participant" class="btn-primary">Add participant</button>
+</form>
+
+<hr>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -23,6 +44,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (%)</th>
                 <th>Passed</th>
@@ -32,10 +54,20 @@
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
-                    {{ reg.user.get_full_name|default:reg.user.username }}
-                </td>
+                <td>{{ reg.user.get_full_name|default:reg.user.username }}</td>
                 <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="new_test_{{ reg.id }}">
+                        <option value="">(next unpassed)</option>
+                        {% for test in course_tests %}
+                        <option value="{{ test.id }}"
+                            {% if reg.test_id == test.id %}selected{% endif %}>
+                            {{ test.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="change_test_{{ reg.id }}" class="btn-secondary">Change test</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -50,7 +82,7 @@
                 </td>
                 <td>
                     <select name="reg_{{ reg.id }}_passed">
-                        <option value="">—</option>
+                        <option value="" {% if not reg.result or reg.result.passed is None %}selected{% endif %}>—</option>
                         <option value="true" {% if reg.result and reg.result.passed == True %}selected{% endif %}>Yes</option>
                         <option value="false" {% if reg.result and reg.result.passed == False %}selected{% endif %}>No</option>
                     </select>
@@ -65,7 +97,7 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="save_results" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
