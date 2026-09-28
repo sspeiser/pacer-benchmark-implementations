@@ -14,9 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, INSTRUCTOR_ONLY_MSG, get_course_context, get_current_user, require_instructor
+from app.deps import INSTRUCTOR_ONLY_MSG, CourseContext, get_course_context, get_current_user, require_instructor
 from app.models import (
-    Course,
     CourseAccessRequest,
     CourseRun,
     CourseRunEnrollment,
@@ -1139,11 +1138,59 @@ def course_run_overview(
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run_id)
 
+    # --- test summary: up_next counts and retry counts per course test ---
+    from collections import Counter
+
+    up_next_counter: Counter[int] = Counter()   # test_id -> count of first-time attempts (up next)
+    retry_counter: Counter[int] = Counter()     # test_id -> count of 2nd+ tries
+
+    for p in participants:
+        if p.next_test is not None:
+            # Extract the running number from "Test N" string and look up the test id
+            try:
+                running_number = int(p.next_test.split()[-1])
+                target_test = (
+                    db.query(Test)
+                    .filter(
+                        Test.course_id == ctx.course.id,
+                        Test.running_number == running_number,
+                    )
+                    .first()
+                )
+                if target_test:
+                    # Determine whether this is up-next (no prior attempts) or retry
+                    prior_registrations = (
+                        db.query(TestRegistration)
+                        .filter(
+                            TestRegistration.user_id == p.user_id,
+                            TestRegistration.test_id == target_test.id,
+                        )
+                        .count()
+                    )
+                    if prior_registrations > 1:
+                        retry_counter[target_test.id] += 1
+                    else:
+                        up_next_counter[target_test.id] += 1
+            except (ValueError, IndexError):
+                pass
+
+    # Build summary list ordered by test running_number
+    tests_summary = []
+    for test in ctx.course.tests:
+        tests_summary.append({
+            "id": test.id,
+            "running_number": test.running_number,
+            "title": test.title,
+            "up_next": up_next_counter.get(test.id, 0),
+            "retry": retry_counter.get(test.id, 0),
+        })
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Course runs", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Next unit", "Next test", "Status"]
+            ["Name", "Course runs", "Email", "Completed Units", "Total Units",
+             "Passed Tests", "Total Tests", "Test failures", "Registered ahead", "Status"]
         )
         for p in participants:
             writer.writerow(
@@ -1155,9 +1202,8 @@ def course_run_overview(
                     p.total_units,
                     p.passed_tests,
                     p.total_tests,
-                    p.failed_tests,
-                    p.next_unit or "",
-                    p.next_test or "",
+                    p.test_failures,
+                    "Yes" if p.registered_ahead else "",
                     p.display_name,
                 ]
             )
@@ -1173,6 +1219,7 @@ def course_run_overview(
     base_ctx.update({
         "course_run": course_run,
         "participants": participants,
+        "tests_summary": tests_summary,
     })
     return _templates().TemplateResponse(request, "courses/run_overview.html", base_ctx)
 
