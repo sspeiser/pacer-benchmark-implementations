@@ -635,10 +635,11 @@ def course_run_overview(
     """
     Overview of exactly the participants enrolled in one course run.
 
-    Shows the same per-participant figures the course-wide overview shows,
-    scoped to this run's roster, and links onward to the run's schedule, test
-    dates and enrollments. Supports CSV export via ?format=csv.
+    Shows per-participant figures including failure history and attendance,
+    scoped to this run's roster. Supports CSV export via ?format=csv.
     """
+    from django.utils import timezone
+
     assert ctx is not None
     course = ctx.course
     assert course is not None
@@ -650,7 +651,92 @@ def course_run_overview(
     )
 
     calc = ProgressCalculator(course)
-    participants = calc.get_instructor_overview(course_run=course_run)
+    participants_data = calc.get_instructor_overview(course_run=course_run)
+
+    current_now = timezone.now()
+
+    # Get all test dates for this course run to scope metrics
+    run_test_date_ids = list(
+        TestDate.objects.filter(course_run=course_run).values_list("id", flat=True)
+    )
+
+    # --- Run-wide summary metrics ---
+
+    # up_next: Total test registrations scheduled for future dates within this run
+    up_next = TestRegistration.objects.filter(
+        test_date__course_run=course_run,
+        test_date__scheduled_at__gt=current_now,
+    ).count()
+
+    # second_plus_try: Count of (user_id, test_id) pairs with more than 1 registration in this run
+    reg_counts = (
+        TestRegistration.objects
+        .filter(test_date__course_run=course_run)
+        .values("user_id", "test_id")
+        .annotate(cnt=Count("id"))
+        .filter(cnt__gt=1)
+    )
+    second_plus_try = reg_counts.count()
+
+    # --- Per-student metrics scoped to this run ---
+    for p in participants_data:
+        user_id = p.user_id
+
+        # Get all registrations for this user in this run's test dates
+        user_run_regs = TestRegistration.objects.filter(
+            test_date__id__in=run_test_date_ids,
+            user_id=user_id,
+        ).select_related("result", "test_date").order_by("-test_date__scheduled_at")
+
+        # test_failures: Count of TestResult(attended=True, passed=False)
+        test_failures = sum(
+            1
+            for reg in user_run_regs
+            if reg.result and reg.result.attended and reg.result.passed is False
+        )
+
+        # open_failures: Failed tests with no subsequent pass among all course runs
+        user_tests_in_run = {reg.test_id for reg in user_run_regs}
+
+        open_failures = 0
+        if user_tests_in_run:
+            all_test_regs = TestRegistration.objects.filter(
+                user_id=user_id,
+                test_id__in=user_tests_in_run,
+            ).select_related("result", "test_date").order_by("-test_date__scheduled_at")
+
+            seen_tests: dict[int, bool] = {}
+            for reg in all_test_regs:
+                if reg.test_id not in seen_tests and reg.result and reg.result.attended is True:
+                    seen_tests[reg.test_id] = reg.result.passed is True
+
+            for is_passed in seen_tests.values():
+                if not is_passed:
+                    open_failures += 1
+
+        # days_since_last_attended: most recent attended test date
+        attended_dates = [
+            reg.test_date.scheduled_at
+            for reg in user_run_regs
+            if reg.result and reg.result.attended
+        ]
+
+        if attended_dates:
+            last_attended = max(attended_dates)
+            days_since_last_attended = (current_now - last_attended).days
+        else:
+            days_since_last_attended = None
+
+        # registered_ahead: Any future-dated registration
+        registered_ahead_flag = TestRegistration.objects.filter(
+            test_date__scheduled_at__gt=current_now,
+            user_id=user_id,
+        ).exists()
+
+        p.test_failures_run = test_failures  # type: ignore[attr-defined]
+        p.open_failures_run = open_failures  # type: ignore[attr-defined]
+        p.days_since_last_attended = days_since_last_attended  # type: ignore[attr-defined]
+        p.registered_ahead = registered_ahead_flag  # type: ignore[attr-defined]
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -668,13 +754,15 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
-        for p in participants:
+        for p in participants_data:
+            days_val = str(p.days_since_last_attended) if p.days_since_last_attended is not None else ""
             writer.writerow([
                 p.display_name,
                 p.username,
@@ -685,9 +773,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.test_failures_run,
+                p.open_failures_run,
+                days_val,
+                "Yes" if getattr(p, "registered_ahead", False) else "No",
                 p.status.label,
             ])
 
@@ -701,7 +790,9 @@ def course_run_overview(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "course_run": course_run,
-            "participants": participants,
+            "participants": participants_data,
+            "summary_up_next": up_next,
+            "summary_second_plus_try": second_plus_try,
         },
     )
 
