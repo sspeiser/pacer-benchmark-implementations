@@ -1139,11 +1139,16 @@ def course_run_overview(
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_participant_overview(course_run_id)
 
+    # Compute next-test summary for this run
+    next_test_summary = calc._compute_next_test_summary(course_run_id)
+
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Course runs", "Email", "Completed Units", "Total Units", "Passed Tests", "Total Tests", "Failed", "Next unit", "Next test", "Status"]
+            ["Name", "Course runs", "Email", "Completed Units", "Total Units",
+             "Passed Tests", "Total Tests", "Test failures", "Open failures",
+             "Days since last attended", "Registered ahead", "Status"]
         )
         for p in participants:
             writer.writerow(
@@ -1156,8 +1161,9 @@ def course_run_overview(
                     p.passed_tests,
                     p.total_tests,
                     p.failed_tests,
-                    p.next_unit or "",
-                    p.next_test or "",
+                    p.open_failures if p.open_failures is not None else "",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                    "\u2713" if p.has_future_registration else "",
                     p.display_name,
                 ]
             )
@@ -1173,6 +1179,7 @@ def course_run_overview(
     base_ctx.update({
         "course_run": course_run,
         "participants": participants,
+        "next_test_summary": next_test_summary,
     })
     return _templates().TemplateResponse(request, "courses/run_overview.html", base_ctx)
 
