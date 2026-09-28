@@ -32,8 +32,8 @@
     <thead>
         <tr>
             <th>Name</th>
-            <th>Course runs</th>
             <th>Email</th>
+            <th>Course runs</th>
             <th>Units</th>
             <th>Tests</th>
             <th>Test failures</th>
@@ -46,9 +46,9 @@
     <tbody>
     {{range $participants}}
     <tr>
-        <td>{{.User.FirstName}} {{.User.LastName}}</td>
-        <td>{{.RunCount}}</td>
+        <td><a href="/courses/{{$slug}}/instructor/participant/{{.User.ID}}">{{.User.Username}}</a></td>
         <td>{{.User.Email}}</td>
+        <td>{{.RunCount}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
         <td>{{.TestFailures}}</td>
