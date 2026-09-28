@@ -289,16 +289,19 @@ public class ProgressService {
             int testsFailed,
             String nextUnit,
             String nextTest,
-            ParticipantStatus status
+            ParticipantStatus status,
+            int courseRuns
     ) {}
 
-    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
+    public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) throws Exception {
+        if (course == null || !"active".equals(course.getStatus()) && !"completed".equals(course.getStatus())) return new ArrayList<>();
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
         LocalDateTime now = LocalDateTime.now();
 
-        // Precompute goal counts per unit
+        // Requirement #6: Filter out staff-role users and count their course runs (including all enrollments for consistency)
+        participants.removeIf(cu -> cu.getUser() != null && cu.getUser().isStaff());
         int totalGoals = 0;
         Map<Long, Integer> goalCountByUnit = new HashMap<>();
         for (Unit unit : units) {
