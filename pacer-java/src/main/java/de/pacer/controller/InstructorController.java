@@ -662,6 +662,18 @@ public class InstructorController {
         List<CourseUser> participants = runParticipants(run, course);
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
 
+        // Build participant user-id list and index by user-id for summary computation
+        List<Long> participantUserIds = new ArrayList<>();
+        Map<Long, ProgressService.ParticipantOverviewRow> rowsByUserId = new LinkedHashMap<>();
+        for (ProgressService.ParticipantOverviewRow row : rows) {
+            participantUserIds.add(row.user().getId());
+            rowsByUserId.put(row.user().getId(), row);
+        }
+
+        // Compute next-test summary for this run's participants
+        List<ProgressService.NextTestSummaryRow> summary =
+                progressService.getRunOverviewNextTestSummary(course, participantUserIds, rowsByUserId);
+
         if ("csv".equals(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
@@ -682,6 +694,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summary", summary);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
