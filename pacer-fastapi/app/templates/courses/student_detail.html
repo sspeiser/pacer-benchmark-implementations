@@ -1,0 +1,11 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}{{ detail.student_name }} – {{ course.title }} – Pacer{% endblock %}
+
+{% block content %}<div class="mb">  <h1>{{ student_user.username }}</h1>
+<h2>{{ student_user.email }} • Pace: {{ student.pace }}</h2></div><hr/>
+<section>Their progress across the whole course:</section>
+<div style="display:flex;">   <main id="statistics-section"><div class="stat-label">Course runs:</div><span class="{{ "red" if detail.course_run_count > 5 else "green" }}">{{ detail.course_run_count }}</span></div><div class="stat-label">Total failures:</div>
+<div style="display:flex; gap:0.5rem;">   <main id="test-history-section"><table><thead><tr><th>&nbsp;<th>Test&nbsp;<th>Date &nbsp;<th>Status &nbsp;</td</body></table></section></TMPL  
+echo "Created temp tmpl" 
+cat app/templates/courses/student_detail.html | head -25

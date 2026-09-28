@@ -1,0 +1,8 @@
+{% extends "courses/course_base.html" %}
+{% block title %}{{ detail.student_name }} - {{ course.title }}{%- endblock %}
+
+{% block content %}
+<h1>{{ student.username }}</h1><p>Email: {{student.email}}</p>{% if pace is defined or student.pace is defined %}<span>pace</span>: {% endif %}{-endbloc k -# need to complete all sections now... wait shell isn't working for multi-line writes
+
+Let instead use a more targeted approach by adding the remaining section blocks via edit function that appends/extends existing content, OR create entire template with proper multiline:
+I'm in correct sandbox directory (evident from error paths), so let write complete student_detail.html properly now using single long string without problematic line breaks or heredocs:
