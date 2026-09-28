@@ -5,6 +5,10 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$participants := index .Data "Participants"}}
+{{$tests := index .Data "Tests"}}
+{{$nypByParticipantID := index .Data "NYPByParticipantID"}}
+{{$nypByRegUserID := index .Data "NYPByRegUserID"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -16,6 +20,8 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
+
+<!-- Grade grid -->
 <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
     <table>
         <thead>
@@ -39,7 +45,7 @@
             <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{else}}selected{{end}}>No</option>
                     <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
@@ -66,6 +72,59 @@
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
 </form>
+
+{{end}}
+
+<!-- Add participant -->
+<div class="mt">
+    {{$firstParticipant := index $participants 0}}
+    {{$defaultTest := nil}}
+    {{if $firstParticipant}}{{$defaultTest = index $nypByParticipantID $firstParticipant.ID}}{{end}}
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-participant/">
+        <label>Participant: </label>
+        <select name="walkin_user_id">
+            {{range $participants}}
+            <option value="{{.ID}}">{{.Username}}</option>
+            {{end}}
+        </select>
+
+        {{$nypID := 0}}
+        {{if $defaultTest}}{{$nypID = $defaultTest.ID}}{{end}}
+        <label> Test: </label>
+        <select name="walkin_test_id">
+            {{range $tests}}
+                {{$isSelected := false}}
+                {{if ne $nypID 0}}{{if eq .ID $nypID}}{{$isSelected = true}}{{end}}{{end}}
+                <option value="{{printf "%d" .ID}}" {{if $isSelected}}selected{{end}}>{{printf "%d: %s" .RunningNumber .Title}}</option>
+            {{end}}
+        </select>
+
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
+<!-- Change test controls - each in its own form -->
+{{if $registrations}}
+<div class="mt">
+    {{range $registrations}}
+    {{$regID := printf "%d" .Reg.ID}}
+    {{$nextNYP := index $.Data.NYPByRegUserID .User.ID}}
+    {{$nypID := 0}}
+    {{if $nextNYP}}{{$nypID = $nextNYP.ID}}{{end}}
+    <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/change-test/">
+        <input type="hidden" name="change_reg_id" value="{{$regID}}">
+        {{.User.Username}} (now {{.Test.RunningNumber}}: {{.Test.Title}})
+        <select name="change_test_id" style="width:auto;">
+            {{range $.Data.Tests}}
+                {{$isSelected := false}}
+                {{if ne $nypID 0}}{{if eq .ID $nypID}}{{$isSelected = true}}{{end}}{{end}}
+                <option value="{{printf "%d" .ID}}" {{if $isSelected}}selected{{end}}>{{printf "%d: %s" .RunningNumber .Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn">Change test</button>
+    </form><br>
+    {{end}}
+</div>
 {{end}}
 
 <div class="mt">
