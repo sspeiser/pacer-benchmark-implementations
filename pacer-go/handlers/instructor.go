@@ -927,17 +927,18 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	RunCount    int
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+	User                models.User
+	RunCount            int
+	UnitsDone           int
+	TotalUnits          int
+	TestsDone           int
+	TotalTests          int
+	TestFailures        int
+	OpenFailures        int
+	DaysSinceLastAttended int
+	RegisteredAhead     int
+	StatusLabel         string
+	StatusClass         string
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
@@ -1001,8 +1002,6 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			for _, u := range units {
 				if u.Status == services.StatusCompleted || u.Status == services.StatusCompletedLate {
 					p.UnitsDone++
-				} else if p.NextUnit == "" {
-					p.NextUnit = u.Unit.Title
 				}
 			}
 
@@ -1012,13 +1011,51 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				passed := t.Status == services.StatusPassedOnTime || t.Status == services.StatusPassedLate
 				if passed {
 					p.TestsDone++
-				} else if p.NextTest == "" {
-					p.NextTest = t.Test.Title
-				}
-				if t.Status == services.StatusFailed {
-					p.Failed++
 				}
 			}
+
+			// Test failures: count of ALL failed test results across all registrations,
+			// including historical failures even if later passed on another attempt.
+			db.QueryRow(`
+				SELECT COUNT(*) FROM test_results res
+				JOIN test_registrations tr ON tr.id = res.test_registration_id
+				WHERE tr.user_id = ? AND res.attended = 1 AND res.passed = 0`, p.User.ID).Scan(&p.TestFailures)
+
+			// Open failures: attended attempts that are UNRESOLVED.
+			// Count per-attendance attendances where passed!=1, EXcluding those superseded
+			// by a later-passing registration for the same test.
+			db.QueryRow(`
+				SELECT COUNT(*) FROM test_results res
+				JOIN test_registrations tr ON tr.id = res.test_registration_id
+				WHERE tr.user_id = ? AND res.attended = 1 AND (res.passed IS NULL OR res.passed = 0)
+				AND NOT EXISTS (
+					SELECT 1 FROM test_registrations later_tr
+					JOIN test_results later_res ON later_res.test_registration_id = later_tr.id
+					WHERE later_tr.user_id = ?
+					AND later_tr.test_id = tr.test_id
+					AND later_tr.registered_at >= tr.registered_at
+					AND later_res.attended = 1 AND later_res.passed = 1
+				)`, p.User.ID, p.User.ID).Scan(&p.OpenFailures)
+
+			// Days since last attended: find most recent test result where attended=true
+			var lastAttendedAt sql.NullTime
+			db.QueryRow(`
+				SELECT MAX(res.recorded_at) FROM test_results res
+				JOIN test_registrations tr ON tr.id = res.test_registration_id
+				WHERE tr.user_id = ? AND res.attended = 1`, p.User.ID).Scan(&lastAttendedAt)
+			if lastAttendedAt.Valid {
+				p.DaysSinceLastAttended = int(time.Since(lastAttendedAt.Time).Hours() / 24)
+			}
+
+			// Registered ahead: count of test registrations made before the deadline
+			db.QueryRow(`
+				SELECT COUNT(*) FROM test_registrations tr
+				JOIN tests t ON t.id = tr.test_id
+				JOIN test_dates td ON td.id = tr.test_date_id
+				WHERE tr.user_id = ? AND t.course_id = ?
+				AND td.registration_deadline IS NOT NULL
+				AND tr.registered_at < td.registration_deadline`,
+				p.User.ID, course.ID).Scan(&p.RegisteredAhead)
 
 			status, _ := pc.ParticipantStatus(p.User.ID, pace)
 			p.StatusLabel, p.StatusClass = participantStatusBadge(status)
@@ -1030,13 +1067,14 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+			cw.Write([]string{"Username", "Email", "Units Done", "Total Units", "Tests Done", "Total Tests", "Test failures", "Open failures", "Days since last attended", "Registered ahead", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Username, p.User.Email,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.Failed), p.NextUnit, p.NextTest, p.StatusLabel,
+					strconv.Itoa(p.TestFailures), strconv.Itoa(p.OpenFailures),
+					strconv.Itoa(p.DaysSinceLastAttended), strconv.Itoa(p.RegisteredAhead), p.StatusLabel,
 				})
 			}
 			cw.Flush()
@@ -1044,6 +1082,90 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		statusLabel := run.StatusLabel()
+
+		// Build participant ID set for filtering summary statistics
+		participantIDs := make([]int64, 0, len(participants))
+		for _, p := range participants {
+			participantIDs = append(participantIDs, p.User.ID)
+		}
+
+		// Build test summary table: "Up next" count and "2nd+ try" count per course test
+		var testSummary []struct {
+			Title         string
+			Running       int
+			UpNext        int
+			SecondPlusTry int
+		}
+		testsRows, err := db.Query(`
+			SELECT id, running_number, title FROM tests WHERE course_id = ? ORDER BY running_number`, course.ID)
+		if err == nil {
+			defer testsRows.Close()
+			for testsRows.Next() {
+				var ts struct {
+					ID      int64
+					Running int
+					Title   string
+				}
+				if err := testsRows.Scan(&ts.ID, &ts.Running, &ts.Title); err != nil {
+					continue
+				}
+				placeholders := make([]string, len(participantIDs))
+				for i := range participantIDs {
+					placeholders[i] = "?"
+				}
+				qmarks := strings.Join(placeholders, ",")
+
+// Up next: among this run's participants, count those whose
+				// MOST RECENT registration for this test is currently awaiting passage.
+				// This includes: ungraded attendances, failed attempts, or registrations with no result yet.
+				var upNextCount int
+				upQ := fmt.Sprintf(`
+				SELECT COUNT(*) FROM (
+					SELECT tr.user_id, MAX(tr.registered_at) as last_reg
+					FROM test_registrations tr
+					WHERE tr.test_id = ? AND tr.user_id IN (%s)
+					GROUP BY tr.user_id
+				) latest
+				INNER JOIN test_registrations cur_tr ON cur_tr.user_id = latest.user_id
+					AND cur_tr.test_id = ? AND cur_tr.registered_at = latest.last_reg
+				LEFT JOIN test_results res ON res.test_registration_id = cur_tr.id
+				WHERE (res.passed IS NULL OR res.passed = 0)
+			`, qmarks)
+				placeholder := make([]any, len(participantIDs)+2)
+				placeholder[0] = ts.ID
+				for i, pid := range participantIDs {
+					placeholder[i+1] = pid
+				}
+				placeholder[len(participantIDs)+1] = ts.ID
+				db.QueryRow(upQ, placeholder...).Scan(&upNextCount)
+
+				// 2nd+ try: participants who have MORE THAN ONE registration
+				// for this test overall.
+				var secondPlusCount int
+				secondQ := fmt.Sprintf(`
+				SELECT COUNT(*) FROM (
+					SELECT tr.user_id, COUNT(*) as attempt_count
+					FROM test_registrations tr
+					WHERE tr.test_id = ? AND tr.user_id IN (%s)
+					GROUP BY tr.user_id
+					HAVING COUNT(*) > 1
+				)`, qmarks)
+				placeholder = make([]any, len(participantIDs)+1)
+				placeholder[0] = ts.ID
+				for i, pid := range participantIDs {
+					placeholder[i+1] = pid
+				}
+				db.QueryRow(secondQ, placeholder...).Scan(&secondPlusCount)
+
+				testSummary = append(testSummary, struct {
+					Title         string
+					Running       int
+					UpNext        int
+					SecondPlusTry int
+				}{ts.Title, ts.Running, upNextCount, secondPlusCount})
+			}
+		}
+
 		tmpl.Render(w, "courses/course_run_overview.html", PageData{
 			User:       user,
 			Course:     course,
@@ -1056,6 +1178,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"StatusLabel":    statusLabel,
 				"StatusClass":    "status-" + run.Status,
 				"Participants":   participants,
+				"TestSummary":    testSummary,
 			},
 		})
 	}
