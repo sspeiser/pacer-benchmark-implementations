@@ -56,4 +56,7 @@ urlpatterns = [
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/add-participant/', instructor_views.add_participant_to_test_date, name='add_participant_to_test_date'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/change-registration-test/', instructor_views.change_registration_test, name='change_registration_test'),
 
+    # Student detail page (read-only)
+    path('<slug:slug>/instructor/participant/<int:user_id>/', instructor_views.student_detail, name='student_detail'),
+
 ]
