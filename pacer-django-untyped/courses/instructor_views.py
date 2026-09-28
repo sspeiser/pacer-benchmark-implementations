@@ -1323,31 +1323,41 @@ def course_run_overview(
         writer.writerow([
             "Name",
             "Email",
+            "Course Runs",
             "Units Completed",
             "Units Due",
             "Units %",
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            # Open failures: show number or N/A if no next test
+            open_failures_val = str(p.open_failures) if p.open_failures is not None else ""
+            # Days since last attended: show number or N/A if never attended
+            days_since_val = str(p.days_since_last_attended) if p.days_since_last_attended is not None else ""
+            # Registered ahead: show checkmark or empty
+            reg_ahead_val = "\u2713" if p.has_future_registration else ""
             writer.writerow([
                 p.display_name,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                open_failures_val,
+                days_since_val,
+                reg_ahead_val,
                 p.status.label,
             ])
 
@@ -1358,6 +1368,9 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Build next-test summary for this run
+    next_test_summary = calc.get_next_test_summary(participants)
 
     return render(
         request,
@@ -1375,6 +1388,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
