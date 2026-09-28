@@ -16,7 +16,7 @@ import csv
 import json
 import math
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
@@ -40,6 +40,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1542,5 +1543,219 @@ def record_test_results(
             "participants_qs": participants_qs,
             "next_test_map": next_test_map,
             "reg_next_test_map": reg_next_test_map,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's whole history in the course:
+    - Headline statistics (matching run overview figures)
+    - Course runs they are enrolled in
+    - Unit progress (finished and in-progress units)
+    - Complete test history with results
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from accounts.models import User as AccountUser
+
+    # Get the student being viewed
+    target_user = get_object_or_404(AccountUser, id=user_id)
+
+    # Verify they are actually a participant of this course
+    course_user = CourseUser.objects.filter(
+        user=target_user, course=course, is_participant=True
+    ).first()
+    if course_user is None:
+        from django.http import Http404
+
+        raise Http404(f"User {target_user.username} is not a participant of this course.")
+
+    # Get statistics for this participant using ProgressCalculator
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    participant_stats = None
+    for p in all_participants:
+        if p.user_id == target_user.id:
+            participant_stats = p
+            break
+
+    if participant_stats is None:
+        from django.http import Http404
+
+        raise Http404(f"No data found for user {target_user.username}.")
+
+    # Get course runs the student is enrolled in (excluding Demo runs)
+    class StudentRunInfo:
+        """Information about a course run for display."""
+
+        def __init__(
+            self,
+            title: str,
+            start_date: date,
+            end_date: date,
+            status: str,
+            sequence: int,
+        ):
+            self.title = title
+            self.start_date = start_date
+            self.end_date = end_date
+            self.status = status
+            self.sequence = sequence
+
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=target_user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    course_runs = [
+        StudentRunInfo(
+            title=e.course_run.title,
+            start_date=e.course_run.start_date,
+            end_date=e.course_run.end_date,
+            status=e.course_run.status,
+            sequence=e.sequence,
+        )
+        for e in enrollments
+    ]
+
+    # Get unit progress - finished and in-progress units
+    from courses.models import Unit as CourseUnit
+
+    class UnitInfo:
+        """Information about a unit's progress."""
+
+        def __init__(
+            self,
+            unit_number: int,
+            title: str,
+            finished_at: datetime | None = None,
+        ):
+            self.unit_number = unit_number
+            self.title = title
+            self.finished_at = finished_at  # None means in-progress
+
+    units = CourseUnit.objects.filter(course=course).order_by("running_number")
+
+    all_unit_progress = UnitProgress.objects.filter(
+        user=target_user, unit__course=course
+    ).select_related("unit")
+    progress_lookup: dict[int, UnitProgress] = {
+        up.unit_id: up for up in all_unit_progress
+    }
+
+    finished_units: list[UnitInfo] = []
+    in_progress_units: list[UnitInfo] = []
+
+    for unit in units:
+        progress = progress_lookup.get(unit.id)
+        if progress is None:
+            # No progress record at all - skip (not started)
+            continue
+        if progress.finished_at is not None:
+            finished_units.append(
+                UnitInfo(
+                    unit_number=unit.running_number,
+                    title=unit.title,
+                    finished_at=progress.finished_at,
+                )
+            )
+        elif progress.started_at is not None:
+            # Started but not finished
+            in_progress_units.append(
+                UnitInfo(
+                    unit_number=unit.running_number,
+                    title=unit.title,
+                    finished_at=None,
+                )
+            )
+        # else: not started, skip
+
+    # Get test history - all registrations with results
+    class TestSitting:
+        """One test sitting (registration) for display."""
+
+        def __init__(
+            self,
+            test_number: int,
+            test_title: str,
+            test_date: datetime,
+            attended: bool | None = None,  # None means no result yet
+            percentage: float | None = None,
+            passed: bool | None = None,  # None means no result or not graded
+            note: str = "",
+        ):
+            self.test_number = test_number
+            self.test_title = test_title
+            self.test_date = test_date
+            self.attended = attended
+            self.percentage = percentage
+            self.passed = passed
+            self.note = note
+
+    # Get all registrations for this user (excluding Demo runs)
+    all_regs = (
+        TestRegistration.objects.filter(
+            user=target_user, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("-registered_at")
+    )
+
+    test_sittings: list[TestSitting] = []
+    for reg in all_regs:
+        result = getattr(reg, "result", None)
+        if result is None:
+            # No result recorded yet
+            test_sittings.append(
+                TestSitting(
+                    test_number=reg.test.running_number,
+                    test_title=reg.test.title,
+                    test_date=reg.test_date.scheduled_at,
+                    attended=None,
+                    percentage=None,
+                    passed=None,
+                    note="",
+                )
+            )
+        else:
+            test_sittings.append(
+                TestSitting(
+                    test_number=reg.test.running_number,
+                    test_title=reg.test.title,
+                    test_date=reg.test_date.scheduled_at,
+                    attended=result.attended,
+                    percentage=result.percentage,
+                    passed=result.passed,
+                    note=result.notes,
+                )
+            )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "target_user": target_user,
+            "participant_stats": participant_stats,
+            "course_runs": course_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
         },
     )
