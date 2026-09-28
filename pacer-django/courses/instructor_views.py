@@ -1260,6 +1260,7 @@ def record_test_results(
 
             percentage: float | None = None
             percentage_valid = True
+            percentage_updated = False  # Track whether we have a new value to save
             if percentage_str:
                 with contextlib.suppress(ValueError):
                     pct_value = float(percentage_str)
@@ -1273,9 +1274,9 @@ def record_test_results(
                         percentage_valid = False
                     else:
                         percentage = pct_value
-            elif not percentage_str:
-                # Empty string means no value was entered - preserve existing or set None
-                pass  # percentage stays None which is correct for clearing the field
+                        percentage_updated = True
+            # If percentage_str is empty, percentage_updated stays False
+            # and we don't include it in defaults (preserving existing value)
 
             passed: bool | None = None
             if passed_str == "true":
@@ -1283,7 +1284,7 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            # Build defaults dict, skipping percentage if it's invalid
+            # Build defaults dict, skipping percentage if it's invalid or unchanged
             defaults = {
                 "attended": attended,
                 "passed": passed,
@@ -1294,7 +1295,7 @@ def record_test_results(
             if not percentage_valid:
                 # Score is invalid - don't update the percentage at all
                 pass
-            else:
+            elif percentage_updated:
                 defaults["percentage"] = percentage
 
             TestResult.objects.update_or_create(
