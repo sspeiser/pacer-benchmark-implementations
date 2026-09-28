@@ -17,6 +17,7 @@ import math
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -1228,6 +1229,12 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Features:
+    - Add walk-in participants directly on this page
+    - Change the test number per registration (defaults to next not-yet-passed test)
+    - Attendance and notes are independent of pass/fail decisions
+    - No deadline enforcement – past test dates remain editable
+
     """
     assert ctx is not None
     course = ctx.course
@@ -1243,18 +1250,145 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # All tests in this course (for the test-change dropdowns)
+    all_tests = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Compute "next not-yet-passed test" for every user currently registered.
+    # A test is considered passed when any registration for that test has
+    # attended=True and passed=True (excluding demo-run results).
+    _passed_test_numbers = {}
+    reg_ids = [r.user_id for r in registrations]
+    if reg_ids:
+        passing_regs = (
+            TestRegistration.objects.filter(
+                user_id__in=reg_ids, test__course=course
+            )
+            .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+            .select_related("result")
+            .distinct("user_id", "test_id")
+        )
+        for pr in passing_regs:
+            if hasattr(pr, "result") and pr.result is not None \
+                    and pr.result.attended and pr.result.passed is True:
+                _passed_test_numbers.setdefault(pr.user_id, set()).add(
+                    pr.test.running_number
+                )
+
+    def get_next_unpassed_test(user_id):
+        """Return the Test object of the first test the user has not passed."""
+        passed = _passed_test_numbers.get(user_id, set())
+        for t in all_tests:
+            if t.running_number not in passed:
+                return t
+        return None  # all tests passed
+
     if request.method == "POST":
+        # --- Walk-in submission -------------------------------------------------
+        walkin_action = request.POST.get("walkin_action")
+        if walkin_action == "add_walkin":
+            username = request.POST.get("walkin_username", "").strip()
+            test_id = request.POST.get("walkin_test_id", "")
+
+            # Look up by username only
+            users = get_user_model().objects.filter(username=username)
+
+            if not users.exists():
+                messages.error(
+                    request,
+                    f"No user found with the identifier '{username}'. "
+                    "Enter a valid username.",
+                )
+            elif users.count() > 1:
+                messages.error(
+                    request,
+                    "Ambiguous identifier – multiple matching users. "
+                    "Please enter the exact username.",
+                )
+            else:
+                found_user = users.first()
+
+                # Participant check (must have participant role in this course);
+                # staff / instructors without it may not be added as walk-ins.
+                is_participant = CourseUser.objects.filter(
+                    user=found_user,
+                    course=course,
+                    is_participant=True,
+                ).exists()
+
+                if not is_participant:
+                    messages.error(
+                        request,
+                        f"'{username}' is not a participant in this course. "
+                        "Only enrolled participants can be added as walk-ins.",
+                    )
+
+                # Duplicate registration guard (user already registered for this
+                # test_date – even if for a different test, we still block to
+                # avoid confusing duplicate rows).
+                existing = TestRegistration.objects.filter(
+                    user=found_user,
+                    test_date=test_date,
+                ).exists()
+
+                try:
+                    target_test = Test.objects.get(id=test_id)
+                except (Test.DoesNotExist, ValueError):
+                    messages.error(request, "Invalid test selected.")
+                    target_test = None
+
+                if not existing and target_test is not None:
+                    TestRegistration.objects.create(
+                        user=found_user,
+                        test=target_test,
+                        test_date=test_date,
+                    )
+                    messages.success(
+                        request,
+                        f"{found_user.get_full_name() or found_user.username} "
+                        f"added as walk-in for {target_test.title}.",
+                    )
+
+                # Refresh querysets after a possible new registration
+                registrations = (
+                    TestRegistration.objects.filter(test_date=test_date)
+                    .select_related("user", "test", "result")
+                    .order_by(
+                        "user__last_name",
+                        "user__first_name",
+                        "user__username",
+                    )
+                )
+
+            # Re-render with updated registrations (including any new walk-in)
+            return render(
+                request,
+                "courses/instructor/record_test_results.html",
+                {
+                    "course": course,
+                    "ctx": ctx,
+                    "active_tab": "manage_course_runs",
+                    "test_date": test_date,
+                    "registrations": registrations,
+                    "all_tests": [t for t in all_tests],
+                    "get_next_unpassed_test": get_next_unpassed_test,
+                },
+            )
+
+        # --- Save results (original logic) + handle test-change dropdowns --------
         parsed = []
         errors = []
 
-        for reg in registrations:
+        for reg in list(registrations):  
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
             score_str = request.POST.get(f"{prefix}_score_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
+            new_test_str = request.POST.get(f"{prefix}_test_id", "").strip()
 
             name = reg.user.get_full_name() or reg.user.username
+
+            # --- Score validation (unchanged) ------------------------------------
             score = None
             if score_str:
                 try:
@@ -1278,22 +1412,46 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
+            # --- Test-change handling --------------------------------------------
+            original_test_id = reg.test_id
+            changed_test = False
+            if new_test_str and str(new_test_str) != str(original_test_id):
+                try:
+                    target_test = Test.objects.get(
+                        id=new_test_str,
+                        course=course,
+                    )
+
+                    # Prevent duplicate registration for the same user/test/date
+                    dup_exists = TestRegistration.objects.filter(
+                        user__id=reg.user_id,
+                        test__id=target_test.id,
+                        test_date__id=test_date.id,
+                    ).exclude(id=reg.id).exists()
+
+                    if not dup_exists:
+                        reg.test = target_test
+                        # Save the TestRegistration with its new test FK
+                        reg.save(update_fields=["test"])
+                        changed_test = True
+                    else:
+                        messages.warning(
+                            request,
+                            f"{name}: Could not change to {target_test.title} "
+                            "– a registration for that test already exists on this "
+                            "date.",
+                        )
+                except (Test.DoesNotExist, ValueError):
+                    messages.warning(
+                        request,
+                        f"{name}: Selected test is invalid – keeping original test.",
+                    )
+
             parsed.append((reg, attended, score, passed, notes))
 
         if errors:
             for error in errors:
                 messages.error(request, error)
-            return render(
-                request,
-                "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                },
-            )
 
         for reg, attended, score, passed, notes in parsed:
             TestResult.objects.update_or_create(
@@ -1323,5 +1481,7 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "all_tests": [t for t in all_tests],
+            "get_next_unpassed_test": get_next_unpassed_test,
         },
     )

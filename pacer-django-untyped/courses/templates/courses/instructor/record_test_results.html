@@ -35,7 +35,16 @@
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
-                <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="reg_{{ reg.id }}_test_id">
+                        {% for t in all_tests %}
+                            <option value="{{ t.id }}"
+                                    {% if t.id == reg.test.id %}selected{% endif %}>
+                                Test {{ t.running_number }}: {{ t.title }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -65,12 +74,44 @@
         </tbody>
     </table>
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" name="save_results" value="1" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<hr class="my-4">
+
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+<p class="muted">No registrations for this test date yet.</p>
+{% endif %}
+
+<h2>Add Walk-in Participant</h2>
+<form method="post" class="mb-3">
+    {% csrf_token %}
+    <div class="row g-2 align-items-end">
+        <div class="col-auto">
+            <label for="walkin_username" class="form-label fw-bold">Username</label>
+            <input type="text" name="walkin_username" id="walkin_username"
+                   class="form-control" placeholder="Enter username…" required>
+        </div>
+        <div class="col-auto">
+            <label for="walkin_test_id" class="form-label fw-bold">Test</label>
+            <select name="walkin_test_id" id="walkin_test_id" class="form-select" required>
+                {% for t in all_tests %}
+                    <option value="{{ t.id }}">Test {{ t.running_number }}: {{ t.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" name="walkin_action" value="add_walkin" class="btn-primary">Add</button>
+        </div>
+    </div>
+    <p class="muted mt-1 small">
+        Only enrolled participants of this course can be added. The registration is created instantly – results can then be recorded in the table above.
+    </p>
+</form>
+
+{% if not registrations %}
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
