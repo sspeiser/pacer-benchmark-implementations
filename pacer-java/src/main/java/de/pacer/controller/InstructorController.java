@@ -85,7 +85,7 @@ public class InstructorController {
 
     private void requireInstructor(CourseContext ctx) {
         if (!ctx.canInstruct()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Instructor access required");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only instructors can change enrollments.");
         }
     }
 

@@ -50,6 +50,9 @@
         <!-- Course Run Enrollment -->
         <h2 class="mt">Course Runs</h2>
         <div th:if="${runs.isEmpty()}" class="muted">No course runs available.</div>
+
+        <div th:if="${!ctx.canInstruct() && !runs.isEmpty()}" class="alert alert-warning mb">
+
         <div th:each="run : ${runs}" class="card mb">
             <div class="flex flex-between mb">
                 <strong th:text="${run.title}">Run</strong>
@@ -59,9 +62,11 @@
                 </span>
             </div>
 
+            <!-- Enrollment status and enroll/unenroll controls -->
             <div th:if="${userEnrollments.containsKey(run.id)}" class="flex" style="gap:0.5rem;align-items:center;">
                 <span class="status status-green">Enrolled</span>
-                <form th:action="@{/courses/{slug}/tests/unenroll/{id}/(slug=${course.slug},id=${userEnrollments[run.id].id})}"
+                <form
+                      th:action="@{/courses/{slug}/tests/unenroll/{id}/(slug=${course.slug},id=${userEnrollments[run.id].id})}"
                       method="post" style="display:inline;">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                     <button type="submit" class="btn" style="font-size:0.8rem;">Unenroll</button>

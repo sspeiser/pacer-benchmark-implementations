@@ -421,6 +421,7 @@ public class CourseController {
         CourseContext ctx = buildContext(user, course);
         { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
+
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         List<CourseRun> runs = courseRunRepository.findByCourseOrderByStartDate(course);
         List<CourseRunEnrollment> userEnrollments = courseRunEnrollmentRepository.findByUserAndCourseId(user, course.getId());
@@ -491,6 +492,7 @@ public class CourseController {
         CourseContext ctx = buildContext(user, course);
         { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
+
         CourseRun run = courseRunRepository.findWithCourseById(courseRunId)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
@@ -527,6 +529,9 @@ public class CourseController {
                            RedirectAttributes redirectAttributes) {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
+
 
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
                 .filter(e -> e.getUser().getId().equals(user.getId()))
