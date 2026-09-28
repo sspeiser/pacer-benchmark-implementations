@@ -1296,9 +1296,11 @@ def course_run_overview(
 
     Shows participants enrolled in this run with their progress data:
     - Unit and test completion with percentages
-    - Failed tests count
-    - Next unit and test
+    - Failed tests count (total test failures)
+    - Open failures, days since last attended, registered ahead
     - Overall status (green/yellow/red / On track/Behind/At risk)
+
+    Also shows a next-test summary for each test in the course.
 
     Supports CSV export via ?format=csv query parameter.
     """
@@ -1329,9 +1331,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
@@ -1345,9 +1348,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_test_failures,
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "",
                 p.status.label,
             ])
 
@@ -1358,6 +1362,31 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Build next-test summary: for each test, count how many participants have it up next
+    # and how many of those are on 2nd+ try (have at least one failed sitting)
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    
+    # Track failed sittings per user per test (already computed in open_failures data)
+    # We need to know: for each participant with next_test = test_N, do they have any failures on test_N?
+    next_test_summary = []
+    for test in tests:
+        up_next_count = 0
+        second_try_count = 0
+        
+        for p in participants:
+            if p.next_test_number == test.running_number:
+                up_next_count += 1
+                # Second try means they have at least one failed sitting of this test
+                if p.open_failures is not None and p.open_failures > 0:
+                    second_try_count += 1
+        
+        next_test_summary.append({
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "up_next_count": up_next_count,
+            "second_try_count": second_try_count,
+        })
 
     return render(
         request,
@@ -1375,6 +1404,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
