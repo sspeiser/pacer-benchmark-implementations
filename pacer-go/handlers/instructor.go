@@ -150,19 +150,19 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		defer rows.Close()
 
 		type ParticipantRow struct {
-			User      models.User
+			User       models.User
 			Pace      string
 			GrantedAt time.Time
 			Status    string
 			UnitsDone int
 			TotalUnits int
+			FailedTests int
 		}
 
 		// Get total units count
 		var totalUnits int
 		db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
 
-		pc := services.NewProgressCalculator(db, *course)
 		var participants []ParticipantRow
 		for rows.Next() {
 			var p ParticipantRow
@@ -179,6 +179,15 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
 				p.User.ID, course.ID).Scan(&p.UnitsDone)
 
+			// Count failed tests: attended AND graded as fail (requirement 1)
+			pc := services.NewProgressCalculator(db, *course)
+			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
+			for _, t := range tests {
+				if t.Result != nil && t.Result.Attended && t.Result.Passed != nil && !*t.Result.Passed {
+					p.FailedTests++
+				}
+			}
+
 			// Compute RAG status
 			status, _ := pc.ParticipantStatus(p.User.ID, p.Pace)
 			p.Status = status
@@ -191,13 +200,14 @@ func InstructorOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/csv")
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="participants_%s.csv"`, slug))
 			cw := csv.NewWriter(w)
-			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Status"})
+			cw.Write([]string{"Email", "First Name", "Last Name", "Pace", "Units Done", "Total Units", "Failed", "Status"})
 			for _, p := range participants {
 				cw.Write([]string{
 					p.User.Email, p.User.FirstName, p.User.LastName,
 					p.Pace,
 					strconv.Itoa(p.UnitsDone),
 					strconv.Itoa(p.TotalUnits),
+					strconv.Itoa(p.FailedTests),
 					p.Status,
 				})
 			}
@@ -1516,9 +1526,10 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
 			if tests != nil {
 				for _, t := range tests {
-					if t.Result != nil && *t.Result.Percentage > 0 {
+					if t.Result != nil && t.Result.Percentage != nil && *t.Result.Percentage > 0 {
 						p.TestsDone++
-						if t.Result.Passed == nil || !*t.Result.Passed {
+						// Only count as Failed when attended AND graded as fail (requirement 1)
+						if t.Result.Attended && t.Result.Passed != nil && !*t.Result.Passed {
 							p.FailedTests++
 						}
 					}
