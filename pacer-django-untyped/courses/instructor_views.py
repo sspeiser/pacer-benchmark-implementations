@@ -500,9 +500,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test Failures",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -518,8 +519,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures if p.open_failures is not None else "",
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.has_future_registration else "",
                 p.status.label,
             ])
 
@@ -529,6 +531,42 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Build next-test summary: for each test, how many run participants have
+    # it up-next and how many are on a 2nd+ attempt at that test.
+    tests_list = list(Test.objects.filter(course=course).order_by("running_number"))
+
+    # Participants in this run - gather their registrations in THIS specific run
+    participant_ids_for_run = set(p.user_id for p in participants)
+    regs_for_this_run = TestRegistration.objects.filter(
+        test__course=course,
+        user_id__in=participant_ids_for_run,
+        test_date__course_run__id=course_run.id,
+    )
+
+    # Count per-user per-test registrations within THIS run only
+    user_test_reg_counts = {}  # {user_id: {test_id: count}}
+    for reg in regs_for_this_run:
+        if reg.user_id not in user_test_reg_counts:
+            user_test_reg_counts[reg.user_id] = {}
+        test_id = reg.test_id
+        current = user_test_reg_counts[reg.user_id].get(test_id, 0)
+        user_test_reg_counts[reg.user_id][test_id] = current + 1
+
+    next_test_summary = []
+    for test in tests_list:
+        up_next_count = sum(
+            1 for p in participants if p.next_test_number == test.running_number
+        )
+        second_plus_try_count = sum(
+            1 for uid, test_counts in user_test_reg_counts.items()
+            if test_counts.get(test.id, 0) >= 2
+        )
+        next_test_summary.append({
+            "test": test,
+            "up_next": up_next_count,
+            "second_plus_try": second_plus_try_count,
+        })
 
     return render(
         request,
@@ -546,6 +584,7 @@ def course_run_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+            "next_test_summary": next_test_summary,
         },
     )
 
