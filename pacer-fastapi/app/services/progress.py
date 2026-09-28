@@ -70,7 +70,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "status-grey",
             "overdue": "status-red",
-            "registered_not_graded": "status-registered",
+            "registered_not_graded": "status-grey",
             "passed_on_time": "status-passed",
             "passed_late": "status-passed",
             "failed": "status-failed",
@@ -81,7 +81,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -265,14 +265,40 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
+        # Requirement 1: Failed means attended AND graded as fail.
+        # Requirement 2: Absence is not failure — attendance is authoritative.
+        # Requirement 3: Ungraded (no pass/fail) is not failed and not overdue.
         if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
-            return TestStatus.FAILED
+            # Attendance is authoritative (Requirement 2).
+            # If attended=False, treat as "not taken" regardless of any stray pass/fail value.
+            if result.attended is False:
+                # Absence = test was not taken → Not yet due / Overdue based on due date
+                if due_date is None or now < due_date:
+                    return TestStatus.NOT_YET_DUE
+                return TestStatus.OVERDUE
+
+            else:
+                # Attended = True: evaluate the recorded result
+
+                # Explicitly passed → Passed badge
+                if result.passed is True:
+                    if due_date and registration and registration.test_date.scheduled_at > due_date:
+                        return TestStatus.PASSED_LATE
+                    return TestStatus.PASSED_ON_TIME
+
+                # Attended + explicitly failed → Failed badge (Requirement 1)
+                if result.passed is False:
+                    return TestStatus.FAILED
+
+                # Attended but no pass/fail recorded (even with a score) → Pending grade
+                # (Requirement 3: "A recorded score is not, on its own, a pass-or-fail decision")
+                return TestStatus.REGISTERED_NOT_GRADED
+
+        # No result and student registered → pending a grade (Requirement 3)
         if registration:
             return TestStatus.REGISTERED_NOT_GRADED
+
+        # Never registered: Not yet due or Overdue based on current time vs due date
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE
         return TestStatus.OVERDUE
@@ -550,7 +576,7 @@ class ProgressCalculator:
             )
 
             # Aggregate by test (running_number): if passed in ANY run, it's passed;
-            # if failed in ALL runs where graded, it's failed.
+            # Requirement 1: failed only if attended AND graded as fail.
             passed_test_ids: set[int] = set()
             failed_test_ids: set[int] = set()
 
@@ -558,9 +584,11 @@ class ProgressCalculator:
                 result = reg.result
                 test_id = reg.test_id
                 if result:
-                    if result.passed:
+                    # A test is passed only if the student attended and was graded as passing
+                    if result.passed is True:
                         passed_test_ids.add(test_id)
-                    elif result.passed is False:  # explicitly failed, not None
+                    # Requirement 1: Failed means attended AND graded-as-fail (not just pass=False)
+                    elif result.attended is True and result.passed is False:
                         if test_id not in passed_test_ids:
                             failed_test_ids.add(test_id)
 
