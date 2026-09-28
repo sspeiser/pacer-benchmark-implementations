@@ -1369,6 +1369,152 @@ def record_test_results(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, participant_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Detailed read-only view of a single participant's progress and test history.
+
+    Shows statistics, course run enrollments, unit progress with timestamps,
+    and test registration history with pass/fail results.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the participant (CourseUser for this course only)
+    participant = get_object_or_404(
+        CourseUser,
+        pk=participant_id,
+        course=course,
+        is_participant=True,
+    )
+    user = participant.user
+
+    # Course runs this participant is enrolled in (count and list)
+    course_runs = (
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+    )
+    total_course_runs = course_runs.count()
+
+    # Unit progress – all units of the course with this participant's status
+    units = Unit.objects.filter(course=course).order_by("running_number")
+    unit_progress_qs = (
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+    )
+    # Build a lookup {unit_id: progress}
+    _up_map = {up.unit_id: up for up in unit_progress_qs}
+
+    units_completed = 0
+    units_not_started = 0
+    unit_rows = []
+    for u in units:
+        up = _up_map.get(u.pk)
+        if up is not None:
+            if up.is_finished:
+                status_label = "finished"
+                units_completed += 1
+            elif up.is_started:
+                status_label = "in progress"
+            else:
+                status_label = "not started"
+                units_not_started += 1
+            unit_rows.append({
+                "number": u.running_number,
+                "title": u.title,
+                "status": status_label,
+                "started_at": getattr(up, "started_at", None),
+                "finished_at": getattr(up, "finished_at", None),
+            })
+        else:
+            units_not_started += 1
+            unit_rows.append({
+                "number": u.running_number,
+                "title": u.title,
+                "status": "not started",
+                "started_at": None,
+                "finished_at": None,
+            })
+    units_in_progress = len(units) - units_completed - units_not_started
+
+    # Test registrations and results for this user in the course
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    test_history_qs = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("-test_date__scheduled_at")
+    )
+
+    # Count failed test attempts and build lookup by test pk -> best result
+    _failed_count = 0
+    _passed_tests: set[int] = set()
+    _best_result_map: dict[int, TestResult | None] = {}
+    for reg in test_history_qs:
+        result_obj = getattr(reg, "result", None)
+        if result_obj is not None:
+            if result_obj.passed:
+                _passed_tests.add(reg.test.running_number)
+            elif result_obj.attended:
+                _failed_count += 1
+            # Keep the latest result per test by recorded_at
+            existing = _best_result_map.get(reg.test_id)
+            if existing is None or (result_obj.recorded_at and existing.recorded_at and result_obj.recorded_at > existing.recorded_at):
+                _best_result_map[reg.test_id] = result_obj
+
+    tests_completed = len(_passed_tests)
+
+    test_rows = []
+    for t in tests:
+        best_res = _best_result_map.get(t.pk)
+        regs_for_test = [r for r in test_history_qs if hasattr(r, "test") and r.test_id == t.pk]
+
+        # Determine display state
+        if best_res is not None:
+            if best_res.passed:
+                state = "passed"
+            elif best_res.attended:
+                state = "awaiting"  # attended but not passed (failed/retake)
+            else:
+                state = "awaiting"
+        else:
+            state = "awaiting"  # no result yet
+
+        test_rows.append({
+            "number": t.running_number,
+            "title": t.title,
+            "state": state,
+            "results": regs_for_test,
+        })
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": False,  # standalone instructor view
+            "participant": participant,
+            "user": user,
+            "stats": {
+                "units_completed": units_completed,
+                "units_in_progress": units_in_progress,
+                "units_not_started": units_not_started,
+                "total_units": len(units),
+                "tests_passed": tests_completed,
+                "test_failures_count": _failed_count,
+                "course_runs_enrolled": total_course_runs,
+            },
+            "course_runs": course_runs,
+            "unit_rows": unit_rows,
+            "test_rows": test_rows,
+        },
+    )
+
+
 def _resolve_test(
     course: Course, user: User, test_id: str | None
 ) -> tuple[Test | None, str | None]:
