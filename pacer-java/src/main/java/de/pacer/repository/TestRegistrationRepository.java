@@ -38,4 +38,11 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
            " WHERE tr.user = :user AND tr.test.course.id = :courseId " +
            "AND tr.testDate.courseRun.status != 'demo'")
     List<TestRegistration> findByUserAndCourseIdExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /** Check if there's an existing registration for the same user, test, and test date (using IDs). */
+    Optional<TestRegistration> findByUserIdAndTestIdAndTestDateId(Long userId, Long testId, Long testDateId);
+
+    /** Duplicate check using a JPQL query to avoid any proxy/reference resolution issues. */
+    @Query("SELECT tr FROM TestRegistration tr WHERE tr.user.id = :userId AND tr.test.id = :testId AND tr.testDate.id = :testDateId")
+    Optional<TestRegistration> findDuplicateByUserAndTest(@Param("userId") Long userId, @Param("testId") Long testId, @Param("testDateId") Long testDateId);
 }
