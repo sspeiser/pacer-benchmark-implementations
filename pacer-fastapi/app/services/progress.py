@@ -135,8 +135,10 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int = 0
-    next_unit: str = "—"
-    next_test: str = "—"
+    test_failures: int = 0           # All failed sittings across entire course history
+    open_failures: int | None = None # Failed sittings of next test (None → passed every test)
+    days_since_last_attended: int | None = None  # Days since most recent attendance
+    registered_ahead: bool = False   # Has any future registration
     course_run_count: int = 0
 
 
@@ -467,22 +469,93 @@ class ProgressCalculator:
         )
         failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
 
-        next_unit = next(
-            (
-                ui.unit.title
-                for ui in unit_infos
-                if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-            ),
-            "—",
+        # --- NEW METRICS --------------------------------------------------
+
+        # 1. test_failures: count ALL individual TestResult rows with attended=True + passed=False
+        #    across every test registration the user ever made (non-demo runs only).
+        test_failures = (
+            self.db.query(TestResult)
+            .join(TestRegistration)
+            .join(TestDate)
+            .join(CourseRun)
+            .filter(
+                TestRegistration.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+                TestResult.attended.is_(True),
+                TestResult.passed.is_(False),
+            )
+            .count()
         )
-        next_test = next(
+
+        # 2. open_failures: count failed sittings for the participant's next test.
+        #    If they've passed every test, this is None (placeholder in template).
+        next_test_obj = next(
             (
-                ti.test.title
+                ti.test
                 for ti in test_infos
                 if ti.status not in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             ),
-            "—",
+            None,
         )
+        if next_test_obj is not None:
+            open_failures = (
+                self.db.query(TestResult)
+                .join(TestRegistration)
+                .join(TestDate)
+                .join(CourseRun)
+                .filter(
+                    TestRegistration.user_id == user.id,
+                    TestRegistration.test_id == next_test_obj.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                    TestResult.attended.is_(True),
+                    TestResult.passed.is_(False),
+                )
+                .count()
+            )
+        else:
+            open_failures = None
+
+        # 3. days_since_last_attended: whole days between now and the most recent
+        #    attended test. None if they've never attended any test.
+        last_attended_dt = (
+            self.db.query(TestResult.recorded_at)
+            .join(TestRegistration)
+            .join(TestDate)
+            .join(CourseRun)
+            .filter(
+                TestRegistration.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+                TestResult.attended.is_(True),
+            )
+            .order_by(TestResult.recorded_at.desc())
+            .first()
+        )
+        if last_attended_dt is not None:
+            recorded = last_attended_dt[0]
+            if recorded.tzinfo is None:
+                recorded = recorded.replace(tzinfo=BERLIN_TZ)
+            now = datetime.now(tz=BERLIN_TZ)
+            days_since_last_attended = (now - recorded).days
+        else:
+            days_since_last_attended = None
+
+        # 4. registered_ahead: True if any registration on a TestDate scheduled in the future
+        now = datetime.now(tz=BERLIN_TZ)
+        has_future_reg = (
+            self.db.query(TestRegistration.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(
+                TestRegistration.user_id == user.id,
+                CourseRun.course_id == self.course.id,
+                TestDate.scheduled_at > now,
+            )
+            .count()
+        )
+        registered_ahead = has_future_reg > 0
 
         if overdue_units >= 4 or overdue_tests >= 2:
             status = ParticipantStatus.RED
@@ -504,8 +577,10 @@ class ProgressCalculator:
             passed_tests=passed_tests,
             total_tests=len(test_infos),
             failed_tests=failed_tests,
-            next_unit=next_unit,
-            next_test=next_test,
+            test_failures=test_failures,
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
             course_run_count=course_run_count,
         )
 
@@ -555,3 +630,83 @@ class ProgressCalculator:
             participants.append(self._build_participant_info(user, pace))
 
         return participants
+
+    def get_test_summary_for_run(self, course_run: CourseRun) -> list[dict]:
+        """
+        Return a summary table listing every course test with:
+          - up_next: how many of this run's participants have that test as their
+            next not-yet-passed test.
+          - second_try: of those, how many already have at least one failed sitting
+            of it.
+        """
+        from app.models import CourseUser
+
+        # Participants enrolled in this run (non-staff)
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .all()
+        )
+        user_ids = [
+            e.user_id
+            for e in enrollments
+            if not e.user.is_staff
+        ]
+        if not user_ids:
+            return []
+
+        result = []
+        now = datetime.now(tz=BERLIN_TZ)
+
+        for test in self.course.tests:
+            up_next_count = 0
+            second_try_count = 0
+
+            for uid in user_ids:
+                # Determine if this test is the user's "next test"
+                test_infos = self.get_test_progress_for_user(uid)
+                # Find this test's info
+                ti_for_this_test = next(
+                    (ti for ti in test_infos if ti.test.id == test.id),
+                    None,
+                )
+                # "next test" = first test that is not PASSED_ON_TIME or PASSED_LATE
+                has_unpassed_before = False
+                is_next = False
+                for ti in test_infos:
+                    if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE):
+                        continue
+                    # This is the next not-yet-passed test
+                    if ti.test.id == test.id:
+                        is_next = True
+                    break  # only care about first non-passed
+
+                if is_next:
+                    up_next_count += 1
+                    # Check if they have ANY failed sitting of this test
+                    has_failed_sitting = (
+                        self.db.query(TestResult)
+                        .join(TestRegistration)
+                        .join(TestDate)
+                        .join(CourseRun)
+                        .filter(
+                            TestRegistration.user_id == uid,
+                            TestRegistration.test_id == test.id,
+                            CourseRun.course_id == self.course.id,
+                            CourseRun.status != "demo",
+                            TestResult.attended.is_(True),
+                            TestResult.passed.is_(False),
+                        )
+                        .count()
+                    )
+                    if has_failed_sitting > 0:
+                        second_try_count += 1
+
+            result.append({
+                "test": test,
+                "up_next": up_next_count,
+                "second_try": second_try_count,
+            })
+
+        return result
+
