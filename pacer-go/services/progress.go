@@ -211,12 +211,26 @@ func testStatus(reg *models.TestRegistration, result *models.TestResult, testDat
 		return StatusOverdue
 	}
 	if result != nil {
-		if result.Passed != nil && *result.Passed {
+		// If student did not attend (absent), treat like unregistered: Not yet due / Overdue based on date
+		if !result.Attended {
+			if dueDate == nil || now.Before(*dueDate) {
+				return StatusNotYetDue
+			}
+			return StatusOverdue
+		}
+		// Student attended: check for recorded pass/fail grade
+		if result.Passed == nil {
+			// Attended but no pass/fail recorded — neutral pending state, never counts as Failed or Overdue
+			return StatusRegisteredNotGraded
+		}
+		// Has a recorded pass/fail
+		if *result.Passed {
 			if dueDate != nil && testDate != nil && testDate.ScheduledAt.After(*dueDate) {
 				return StatusPassedLate
 			}
 			return StatusPassedOnTime
 		}
+		// Attended AND recorded as failing
 		return StatusFailed
 	}
 	return StatusRegisteredNotGraded
