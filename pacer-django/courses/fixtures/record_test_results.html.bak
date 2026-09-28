@@ -1,0 +1,74 @@
+{% extends "courses/course_base.html" %}
+
+{% block title %}Record Results – {{ course.title }}{% endblock %}
+
+{% block content %}
+
+{# ==================================================================== #}
+{# SECTION 1   Walk-in / add-brand-new-registration card                #}
+{# ==================================================================== #}
+
+<div class="card mb-3">
+
+  <form method="post">
+    {% csrf_token %}
+
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h5><i class="fa-solid fa-user-plus me-2"></i>Add Walk-in Participant</h5>
+    </div>   {# /header -- #}
+
+    <div class="card-body py-3">
+
+{##############################################################################}
+{### NON-INSTRUCTOR (participant) path: read-only notice only              ###}
+{###############################################################################}
+
+      {% if not ctx.is_instructor %}<small class="text-muted fst-italic w-100">Only instructors may add walk-ins here.        </small>{% endif -%}
+
+{###############################################################################}{### INSTRUCTOR path: actual form fields                                  ###}{##############################################################################}
+      {%- else -%}
+
+{#--- participant selector -------------------------------------------------- #}
+
+          {% if   walk_in_candidates %}<label class="form-label mb-1 small fw-semibold text-secondary">Participant</label><select id="walk_in_user_id"name="walk_in_user_id"class="form-select form-select-sm"><option value="">— pick a participant … — </option>
+            {%-for c in walk_in_candidates |dictsort:"display_name"%}<option value="{{c.id}}">{{c.username}}</option>{ %-endfor -%}</select>
+
+          {# -- (optional) explicit-test picker.  Blank/missing --> auto-compute #-%}
+{% if  all_tests %}<label class="form-label mb-1 small fw-semibold text-secondary fst-italic">Assign Test <span class="fst-normal">(leave blank for auto)</span></label><select id="walk_in_test_id"name="walk_in_test_id"class="form-select form-select-sm"><option value=""> -- default (next not-yet-passed) – </option>
+            {%-for test in all_tests %}<option value="{{test.id}}">{{test.running_number}} – {{test.title }}</option>{%endfor-%}</select>{%endif -%}
+
+{# submit ------------------------------------------------------------------ #}
+
+          <button type="submit" class="btn btn-sm btn-outline-success my-1">+ Add Registration</button>
+
+
+        {%- else %}{#### no walk-in candidates (empty list) ---------------------------------------------------- ####}<small class="text-muted fst-italic w-100">All enrolled participants are already registered.</small>{%endif -%}
+
+{%if ctx.is_instructor-%}
+    </div>                        {{-- /card-body --#}
+  </form>                          {!-- /walk-in form --- #}
+</div>{-- /.card (walk-ins) ------------------------------------- }
+
+
+{# ====================================================================
+SECTION 2   Results grading table                                  -#}
+=====================================================================#}
+
+<div class="card mb-1">
+
+<form method="post" action="">
+{% csrf_token %}
+
+    <div class="card-header d-flex justify-content-between align-items-center"><h5><span class="me-3">Grades & Results</span></h6>
+
+{%-ifequal  not ctx.is_instructor -%}<span class="badge text-bg-info rounded-pill">View Only. Instructors can edit these results.</span>{%endif-%}</div>{!-- card-header --- }{# -- table (only when there is data) ------------------------------------------------------------------- #}{%-if   registrations %}{%else-%}{##-- empty-state message ----}%}
+      <div class="card-body text-center py-5">{%-ifequal  ctx.is_instructor -%}<i class="fa-solid fa-clipboard-list me-2 text-muted"></i>{%endif -%}<small class=text-muted>No participants have registered for this test date yet.</small></div>
+
+    {%- else %}
+<table class="table table-sm align-middle mb-0"><thead class="table-light position-sticky-top top-0"><th>Name</th><th style="width:20%;">Assignments / Test</th>{% if   ctx.is_instructor -%}<th>Attended?</th><th title="Numerical score out of 100">Pct.</th><th>Result
+{%-endif-%}{## table footers --#}</tr></thead>
+
+<tbody class="{%ifequal    reg.result attented true %}table-success{%else-%}{%ifequal     reg.result.failed false andreg.result.attended == true -%"/><td>{{reg.first_name }} {{reg.last_name}}</td>{%-endif-%}</tr><td><span>&nbsp;</span></td>
+
+            <td class="text-start">
+{# row-level logic (instructor vs participant columns) handled below ---}{%if eq   reg.result attented true -%}table-success {%else -%}{%ifequal     reg.result.failed false andreg.result.attended == true -%</tr>{%-endif-%}</tbody>
