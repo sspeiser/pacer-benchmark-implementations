@@ -662,26 +662,21 @@ public class InstructorController {
         List<CourseUser> participants = runParticipants(run, course);
         List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, participants);
 
-        if ("csv".equals(format)) {
-            response.setContentType("text/csv");
-            response.setHeader("Content-Disposition", "attachment; filename=\"overview.csv\"");
-            PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Pace,Units Started,Units Completed,Total Units,Goals Achieved,Total Goals,Tests Registered,Tests Passed,Tests Failed,Next Unit,Next Test");
-            for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
-                        row.user().getDisplayName(), row.user().getEmail(), row.pace(),
-                        row.unitsStarted(), row.unitsCompleted(), row.totalUnits(),
-                        row.goalsAchieved(), row.totalGoals(),
-                        row.testsRegistered(), row.testsPassed(), row.testsFailed(),
-                        row.nextUnit(), row.nextTest());
+        // Collect participant users for the next-test summary (exclude staff)
+        Set<User> participantUsers = new LinkedHashSet<>();
+        for (CourseUser cu : participants) {
+            if (!cu.getUser().isStaff()) {
+                participantUsers.add(cu.getUser());
             }
-            return null;
         }
+        List<ProgressService.NextTestSummaryRow> summaryRows = 
+                progressService.getCourseRunNextTestSummary(course, run.getId(), participantUsers);
 
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("summaryRows", summaryRows);
         model.addAttribute("currentUser", user);
         return "courses/course_run_overview";
     }
