@@ -14,25 +14,52 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Add walk-in form #}
+<div class="mb card">
+  <h3>Add participant</h3>
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/walk-in/" class="flex gap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <select name="user_id" id="add-user-select" required>
+      <option value="">— choose participant —</option>
+      {% for cu in course_participants %}
+        {% if cu.user_id not in registered_user_ids %}
+          <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    <select name="test_id" id="add-test-select" required>
+      <option value="">— choose test —</option>
+      {% for t in tests %}
+        <option value="{{ t.id }}">{{ t.title }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Add participant</button>
+  </form>
+</div>
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" id="grade-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
         {% for reg in registrations %}
+          {% set next_test = next_test_map.get(reg.user_id) %}
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -53,13 +80,24 @@
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
             </td>
+            <td>
+              <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/{{ reg.id }}/change-test/" class="flex gap" style="gap:4px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="new_test_id" required data-user-id="{{ reg.user_id }}" class="change-test-select">
+                  {% for t in tests %}
+                    <option value="{{ t.id }}">{{ t.title }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-small">Change test</button>
+              </form>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
 
     <div class="flex mt">
-      <button type="submit" class="btn btn-primary">Save Results</button>
+      <button type="submit" form="grade-form" class="btn btn-primary">Save Results</button>
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to Course Runs</a>
     </div>
   </form>
@@ -67,4 +105,63 @@
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns/">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+// Auto-default the add-test-select to the participant's next-not-yet-passed test,
+// and disable any options for tests they already hold.
+document.addEventListener('DOMContentLoaded', function() {
+  // Build next-test-map from server-side data
+  var nextTestMap = {};
+  {% for user_id, next_test in next_test_map.items() %}
+    {% if next_test %}
+      nextTestMap[{{ user_id }}] = {{ next_test.id }};
+    {% endif %}
+  {% endfor %}
+
+  // Build existing registrations map: { userId: [testId1, testId2, ...] }
+  var regTestsMap = {};
+  {% for user_id, tests_set in user_registered_tests.items() %}
+    regTestsMap[{{ user_id }}] = [{{ tests_set | join(', ') }}];
+  {% endfor %}
+
+  // Pre-fill change-test selects with default test (next not-yet-passed)
+  document.querySelectorAll('.change-test-select').forEach(function(sel) {
+    var userId = sel.dataset.userId;
+    if (userId && nextTestMap[userId]) {
+      sel.value = nextTestMap[userId];
+    }
+  });
+
+  // Handle add-user-select change event
+  var addUserSelect = document.getElementById('add-user-select');
+  var addTestSelect = document.getElementById('add-test-select');
+  if (addUserSelect && addTestSelect) {
+    addUserSelect.addEventListener('change', function() {
+      // Reset all options to enabled first
+      addTestSelect.querySelectorAll('option').forEach(function(opt) {
+        opt.disabled = false;
+      });
+
+      var uid = this.value;
+      if (uid) {
+        var existingTests = regTestsMap[uid] || [];
+        // Disable tests the user already holds
+        addTestSelect.querySelectorAll('option').forEach(function(opt) {
+          if (opt.value && existingTests.includes(parseInt(opt.value))) {
+            opt.disabled = true;
+          }
+        });
+
+        // Auto-select next-not-yet-passed test if available
+        if (nextTestMap[uid]) {
+          addTestSelect.value = nextTestMap[uid];
+        }
+      } else {
+        // No user selected - reset to default option
+        addTestSelect.options[0].selected = true;
+      }
+    });
+  }
+});
+</script>
 {% endblock %}
