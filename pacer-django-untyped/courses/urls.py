@@ -52,4 +52,9 @@ urlpatterns = [
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/results/', instructor_views.record_test_results, name='record_test_results'),
 
+    # Test registration correction endpoints (AJAX)
+    path('<slug:slug>/instructor/test-dates/<int:test_date_id>/add-participant/', instructor_views.add_participant_to_test_date, name='add_participant_to_test_date'),
+    path('<slug:slug>/instructor/registrations/<int:registration_id>/change-test/', instructor_views.change_registration_test, name='change_registration_test'),
+    path('<slug:slug>/instructor/api/next-unpassed-test/', instructor_views.api_next_unpassed_test, name='api_next_unpassed_test'),
+
 ]

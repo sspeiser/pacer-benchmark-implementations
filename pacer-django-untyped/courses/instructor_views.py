@@ -19,7 +19,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import with_course_context
@@ -1229,6 +1229,10 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Supports:
+    - Recording/editing attendance, scores, pass/fail, and notes via bulk form POST
+    - Adding walk-in participants via AJAX (bypasses deadlines)
+    - Changing registered participant's assigned test via AJAX (preserves results)
     """
     assert ctx is not None
     course = ctx.course
@@ -1243,6 +1247,10 @@ def record_test_results(
         .select_related("user", "test", "result")
         .order_by("user__last_name", "user__first_name", "user__username")
     )
+
+    # Additional context for the new features
+    course_tests = Test.objects.filter(course=course).order_by("running_number")
+    course_participants = _get_participants_for_course(course)
 
     if request.method == "POST":
         parsed = []
@@ -1290,9 +1298,11 @@ def record_test_results(
                 {
                     "course": course,
                     "ctx": ctx,
-                    "active_tab": "manage_course_runs",
                     "test_date": test_date,
                     "registrations": registrations,
+                    "course_tests": course_tests,
+                    "course_participants": course_participants,
+                    "active_tab": "manage_course_runs",
                 },
             )
 
@@ -1321,8 +1331,338 @@ def record_test_results(
         {
             "course": course,
             "ctx": ctx,
-            "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "course_tests": course_tests,
+            "course_participants": course_participants,
+            "active_tab": "manage_course_runs",
         },
     )
+
+
+def _get_next_unpassed_test(course, user):
+    """
+    Find the next (lowest-numbered) test that the user has not yet passed.
+
+    A test is considered 'not passed' if:
+    - The user has no registration for it, OR
+    - The user has a registration but no passing result (passed != True)
+
+    Returns the Test object or None if all tests are passed.
+    """
+    from courses.models import CourseUser, Test, TestRegistration
+
+    # Get all tests for this course ordered by running_number
+    all_tests = Test.objects.filter(course=course).order_by("running_number")
+
+    # Get user's passing results
+    passed_tests = set()
+    regs_with_results = TestRegistration.objects.filter(
+        user=user, test__course=course, result__passed=True
+    ).select_related("test").values_list("test_id", flat=True)
+    passed_tests.update(regs_with_results)
+
+    for test in all_tests:
+        if test.id not in passed_tests:
+            return test
+
+    return None
+
+
+def _get_participants_for_course(course):
+    """
+    Get all participants enrolled in a course.
+    """
+    from courses.models import CourseUser
+
+    return (
+        CourseUser.objects.filter(course=course, is_participant=True)
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+
+def _record_test_results_redirect(request, slug):
+    """Helper to return redirect to the record tests page for a course."""
+    from courses.models import TestDate
+    # Redirect back to first test date in the course's active run
+    try:
+        active_run = None
+        for run in request.course_runs or []:
+            if run.status == "active":
+                active_run = run
+                break
+        if not active_run:
+            from django.urls import reverse
+            return HttpResponseRedirect(reverse("courses:manage_course_runs", args=[slug]))
+        
+        test_dates = TestDate.objects.filter(course_run=active_run).order_by("scheduled_at")
+        if test_dates.exists():
+            return HttpResponseRedirect(
+                f"/courses/{slug}/instructor/test-dates/{test_dates.first().id}/record-results/"
+            )
+    except:
+        pass
+    
+    from django.urls import reverse
+    return HttpResponseRedirect(reverse("courses:manage_course_runs", args=[slug]))
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def add_participant_to_test_date(
+    request, slug, test_date_id, ctx = None
+):
+    """
+    Add a walk-in participant registration for a test date.
+
+    Works with both AJAX (returns JSON) and regular POST forms (redirects back).
+    Bypasses normal registration deadlines and past-date restrictions.
+    If no test specified, defaults to user's next unpassed test.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+        )
+
+    test_date = get_object_or_404(
+        TestDate, id=test_date_id, course_run__course=course
+    )
+
+    user_id = request.POST.get("user_id")
+    test_id = request.POST.get("test_id") or request.POST.get("_default_test")
+
+    # Validate user
+    if not user_id:
+        return JsonResponse({"error": "User is required."}, status=400)
+
+    try:
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.get(id=user_id)
+    except (User.DoesNotExist, ValueError):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "Invalid user selected."}, status=400)
+        messages.error(request, "Invalid participant selected.")
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+        )
+
+    # Verify user is a participant in the course
+    if not CourseUser.objects.filter(
+        course=course, user=user, is_participant=True
+    ).exists():
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"error": "This person is not enrolled as a participant in this course."},
+                status=400,
+            )
+        messages.error(request, "Participant not found.")
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+        )
+
+    # If no test selected, default to next unpassed
+    if not test_id:
+        next_test = _get_next_unpassed_test(course, user)
+        if next_test:
+            test_id = str(next_test.id)
+        else:
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse(
+                    {"error": "All tests already passed."},
+                    status=400,
+                )
+            messages.error(request, "No suitable test found - participant has passed all tests.")
+            return HttpResponseRedirect(
+                f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+            )
+
+    try:
+        test = Test.objects.get(id=test_id, course=course)
+    except (Test.DoesNotExist, ValueError):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "Invalid test selected."}, status=400)
+        messages.error(request, "Invalid test selected.")
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+        )
+
+    # Check for duplicate registration - any existing reg for this user+test_date
+    if TestRegistration.objects.filter(
+        user=user, test_date=test_date
+    ).exists():
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"error": f"{user.get_full_name() or user.username} is already registered "
+                 "for this test date."},
+                status=409,
+            )
+        messages.warning(
+            request, 
+            f"{user.get_full_name() or user.username} is already registered for this test date."
+        )
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+        )
+
+    # Create the registration (bypasses deadline checks)
+    TestRegistration.objects.create(
+        user=user,
+        test=test,
+        test_date=test_date,
+    )
+
+    # Response handling
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({
+            "success": True,
+            "message": f"Added {user.get_full_name() or user.username} for {test.title}.",
+        })
+    
+    messages.success(request, f"Added {user.get_full_name() or user.username} for {test.title}.")
+    return HttpResponseRedirect(
+        f"/courses/{slug}/instructor/test-dates/{test_date_id}/record-results/"
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def change_registration_test(
+    request, slug, registration_id, ctx = None
+):
+    """
+    Change a participant's assigned test for an existing registration.
+
+    Works with both AJAX and regular POST forms.
+    Changes the Test while keeping the same TestDate. Existing scores/results are preserved.
+    Returns JSON response or redirects back depending on request type.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "POST":
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{registration_id}/record-results/"
+        )
+
+    registration = get_object_or_404(
+        TestRegistration, id=registration_id, test_date__course_run__course=course
+    )
+
+    new_test_id = request.POST.get("test_id")
+
+    if not new_test_id:
+        # Default to next unpassed test for this participant
+        next_test = _get_next_unpassed_test(course, registration.user)
+        if next_test:
+            new_test_id = str(next_test.id)
+        else:
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse({"error": "All tests already passed."}, status=400)
+            messages.warning(request, "Could not determine next test - all passed.")
+            return HttpResponseRedirect(
+                f"/courses/{slug}/instructor/test-dates/{registration.test_date.id}/record-results/"
+            )
+
+    try:
+        new_test = Test.objects.get(id=new_test_id, course=course)
+    except (Test.DoesNotExist, ValueError):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "Invalid test selected."}, status=400)
+        messages.error(request, "Invalid test.")
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{registration.test_date.id}/record-results/"
+        )
+
+    # Check if same test (no change needed)
+    if registration.test_id == new_test.id:
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({
+                "success": True,
+                "message": "Already registered for this test.",
+            })
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{registration.test_date.id}/record-results/"
+        )
+
+    # Check for duplicate - another existing reg with same user+new_test+date shouldn't exist
+    # (the current registration itself will be overwritten, so filter excludes current)
+    other_dupes = TestRegistration.objects.filter(
+        user=registration.user, test=new_test, test_date=registration.test_date
+    ).exclude(id=registration.id)
+    
+    if other_dupes.exists():
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"error": "Duplicate registration would be created."},
+                status=409,
+            )
+        messages.error(request, "Cannot change - duplicate registration.")
+        return HttpResponseRedirect(
+            f"/courses/{slug}/instructor/test-dates/{registration.test_date.id}/record-results/"
+        )
+
+    # Change the assigned test (preserves all existing results via same object reference)
+    registration.test = new_test
+    registration.save(update_fields=["test"])
+
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({
+            "success": True,
+            "message": f"Changed test to {new_test.title}.",
+        })
+    
+    messages.success(request, f"Changed test to {new_test.title}.")
+    return HttpResponseRedirect(
+        f"/courses/{slug}/instructor/test-dates/{registration.test_date.id}/record-results/"
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def api_next_unpassed_test(
+    request, slug, ctx = None
+):
+    """
+    AJAX endpoint to return the next unpassed test for a user.
+
+    Used by the template to auto-select the default test when adding a participant.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    user_id = request.GET.get("user_id")
+    if not user_id:
+        return JsonResponse({"error": "user_id is required."}, status=400)
+
+    try:
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.get(id=user_id)
+    except (User.DoesNotExist, ValueError):
+        return JsonResponse({"error": "Invalid user."}, status=400)
+
+    next_test = _get_next_unpassed_test(course, user)
+
+    if next_test:
+        return JsonResponse({
+            "success": True,
+            "test_id": next_test.id,
+            "running_number": next_test.running_number,
+            "title": next_test.title,
+        })
+    else:
+        return JsonResponse({
+            "success": False,
+            "message": "All tests passed.",
+        })

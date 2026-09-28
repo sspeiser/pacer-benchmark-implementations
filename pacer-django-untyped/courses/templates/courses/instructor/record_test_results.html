@@ -9,6 +9,8 @@
     {{ test_date.course_run.title }} &mdash; {{ test_date.scheduled_at|date:"d.m.Y H:i" }}
 </p>
 
+<div id="ajax-messages"></div>
+
 {% if messages %}
     {% for message in messages %}
     <div class="alert alert-{{ message.tags }}">{{ message }}</div>
@@ -16,7 +18,7 @@
 {% endif %}
 
 {% if registrations %}
-<form method="post">
+<form method="post" id="results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -27,12 +29,13 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change Test</th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
-            <tr>
-                <td>
+            <tr id="reg-row-{{ reg.id }}">
+                <td data-user-id="{{ reg.user.id }}">
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
@@ -60,6 +63,20 @@
                               rows="1"
                               style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
                 </td>
+                <td>
+                    <form method="post" action="{% url 'courses:change_registration_test' slug=course.slug registration_id=reg.id %}">
+                        {% csrf_token %}
+                        <select name="test_id" class="change-test-select"
+                                data-user-id="{{ reg.user.id }}">
+                            {% for available_test in course_tests %}
+                            <option value="{{ available_test.id }}"
+                                    {% if available_test.id == reg.test.id %}selected{% endif %}>
+                                Test {{ available_test.running_number }}: {{ available_test.title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -73,5 +90,98 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<div class="mt" id="add-participant-section">
+    <h3>Add Walk-in Participant</h3>
+    <form method="post" action="{% url 'courses:add_participant_to_test_date' slug=course.slug test_date_id=test_date.id %}" style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+        {% csrf_token %}
+        <div>
+            <label for="add-user-select">Participant:</label><br>
+            <select id="add-user-select" name="user_id" required>
+                <option value="">— Select participant —</option>
+                {% for cu in course_participants %}
+                <option value="{{ cu.user.id }}">
+                    {{ cu.user.get_full_name|default:cu.user.username }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="add-test-select">Test:</label><br>
+            <select id="add-test-select" name="test_id" required>
+                <option value="">— Select test —</option>
+                {% for available_test in course_tests %}
+                <option value="{{ available_test.id }}">
+                    Test {{ available_test.running_number }}: {{ available_test.title }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add</button>
+    </form>
+</div>
+
+<script>
+(function() {
+    const csrfToken = document.querySelector('input[name=csrfmiddlewaretoken]')?.value;
+    if (!csrfToken) return;  // No JS CSRF available
+    
+    function getNextUnpassedTest(userId) {
+        return fetch(`/courses/{{ course.slug }}/instructor/api/next-unpassed-test/?user_id=${encodeURIComponent(userId)}`, {
+            headers: {'X-CSRFToken': csrfToken}
+        })
+        .then(r => r.json())
+        .catch(() => ({ success: false }));
+    }
+
+    // Add participant form: default test selector when participant chosen
+    const addForm = document.getElementById('add-participant-form') || 
+                    document.querySelector('#add-participant-section form');
+    if (addForm) {
+        const addUserSelect = document.getElementById('add-user-select');
+        const addTestSelect = document.getElementById('add-test-select');
+        
+        // Default to next unpassed test when user is selected  
+        if (addUserSelect && addTestSelect) {
+            addUserSelect.addEventListener('change', function() {
+                const userId = this.value;
+                if (!userId) return;
+                
+                getNextUnpassedTest(userId).then(data => {
+                    if (data.success && data.test_id) {
+                        addTestSelect.value = data.test_id;
+                    }
+                });
+            });
+
+            // On submit, ensure test has value (default to next unpassed if blank)
+            addForm.addEventListener('submit', function(e) {
+                const uid = addUserSelect.value;
+                let tid = addTestSelect.value;
+                
+                if (!uid || !tid) return; // Let it submit as-is
+                
+                // Store the defaulted test id so backend can use it if needed
+                const hiddenField = document.createElement('input');
+                hiddenField.type = 'hidden';
+                hiddenField.name = '_default_test';
+                hiddenField.value = tid;
+            });
+        }
+    }
+
+    // Change test: default to next unpassed on each row
+    document.querySelectorAll('.change-test-select').forEach(select => {
+        const userId = select.dataset.userId;
+        if (!userId) return;
+        
+        getNextUnpassedTest(userId).then(data => {
+            if (data.success && data.test_id) {
+                select.value = data.test_id;
+            }
+        });
+    });
+})();
+</script>
 
 {% endblock %}
