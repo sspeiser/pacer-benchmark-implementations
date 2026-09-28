@@ -1234,14 +1234,21 @@ def course_run_overview(
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
+                # Requirement 1: is_passed only when attended AND result.passed=True
                 is_passed = (
-                    reg and hasattr(reg, "result") and reg.result and reg.result.passed
+                    reg
+                    and hasattr(reg, "result")
+                    and reg.result
+                    and reg.result.attended
+                    and reg.result.passed
                 )
+                # Requirement 1 & 6: is_failed only when attended AND result.passed=False
                 is_failed = (
                     reg
                     and hasattr(reg, "result")
                     and reg.result
-                    and not reg.result.passed
+                    and reg.result.attended
+                    and reg.result.passed == False
                 )
 
                 if is_failed:
