@@ -1460,3 +1460,88 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's entire history in the course: headline statistics,
+    course runs they are enrolled in, unit progress (finished and in-progress),
+    and complete test history with recorded results.
+    """
+    from accounts.models import User as UserModel  # noqa: UP035
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the student user - must be a participant in this course
+    student_user = get_object_or_404(
+        UserModel.objects.select_related("course_users"),
+        id=user_id,
+        course_users__course=course,
+        course_users__is_participant=True,
+    )
+
+    # Get the progress data for this student (same as run overview)
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    participant_data = next(
+        (p for p in all_participants if p.user_id == student_user.id), None
+    )
+
+    # Get course runs the student is enrolled in
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student_user, course_run__course=course
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress - finished and in-progress units
+    from courses.models import UnitProgress as UP  # noqa: N812
+
+    unit_progresses = UP.objects.filter(
+        user=student_user, unit__course=course
+    ).select_related("unit").order_by("unit__running_number")
+
+    finished_units = [up for up in unit_progresses if up.finished_at is not None]
+    in_progress_units = [
+        up for up in unit_progresses
+        if up.started_at is not None and up.finished_at is None
+    ]
+
+    # Get all test registrations with results
+    registrations = (
+        TestRegistration.objects.filter(
+            user=student_user, test__course=course
+        )
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("test", "test_date", "result")
+        .order_by("-registered_at")
+    )
+
+    context = {
+        "course": course,
+        "ctx": ctx,
+        "active_tab": "participant_overview",
+        "student_user": student_user,
+        "participant_data": participant_data,
+        "enrollments": enrollments,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "registrations": registrations,
+    }
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        context,
+    )
