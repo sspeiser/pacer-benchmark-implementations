@@ -94,7 +94,6 @@ public class InstructorController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
         }
     }
-
     /** Message shown when a non-instructor tries to view or use the enrollment controls. */
     private static final String ENROLLMENT_DENIED = "Only instructors can change enrollments.";
 
