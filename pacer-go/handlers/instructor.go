@@ -927,17 +927,15 @@ func runInstructorName(db *sql.DB, run *models.CourseRun) string {
 
 // runOverviewParticipant is one row of a run's overview participant table.
 type runOverviewParticipant struct {
-	User        models.User
-	RunCount    int
-	UnitsDone   int
-	TotalUnits  int
-	TestsDone   int
-	TotalTests  int
-	Failed      int
-	NextUnit    string
-	NextTest    string
-	StatusLabel string
-	StatusClass string
+	User                      models.User
+	RunCount                  int
+	UnitsDone                 int
+	TotalUnits                int
+	TestsDone                 int
+	TotalTests                int
+	TestFailures              int                          // total failed sittings across all course history (replaces "Failed" figure)
+	OpenFailure               *int                         // count of failures on next test; or nil if no next-test placeholder needed
+	DaysSinceLastAttended     time.Duration                // duration since last attended OR 0 to use placeholder in template display 	RegisteredAhead           bool                          // true = show checkmark, false otherwise
 }
 
 // CourseRunOverview shows the participants enrolled in one run with their
