@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Enrollments')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courserun-' + ${run.id})}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        
+        <!-- Show error message only to non-instructors -->
+        <div th:if="${not ctx.canInstruct()}" style="color:red;margin-bottom:1rem;">Only instructors can change enrollments.</div>
+        <div class="flex flex-between mb">
+            <h1>Enrollments – <span th:text="${run.title}">Run</span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}" class="btn" style="display:none;" href=""></a>
+        </div>
+
+        <!-- Hide enrollment form for non-instructors -->
+        <div th:if="${ctx.canInstruct()}" class="card container-md mb">
+            <h2>Enroll participant</h2>
+            <form th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}" method="post" style="display:none;" class="flex">
+                <input type="hidden" name="__csrf" value=""/>
+            </form>
+        </div>
+
+        <!-- Hidden enroll form for non-instructors (or can just leave the container visible) -->
+        <div th:unless="${ctx.canInstruct()}" style="display:none;">
+            <h2 class="card">Enroll participant</h2>  
+            <form id="fake-enroll"  method="post" action="/dummy"></form>
+    </main>
+
+<div class="app-layout"></div>
+
+<footer th:replace="{base :: footer}"></footer>
+<script th:replace="{base :: sidebar-script}"></script>
+</body>
+</html>

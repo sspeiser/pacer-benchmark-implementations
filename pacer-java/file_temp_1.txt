@@ -1,0 +1,111 @@
+                .filter(c -> c.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        User target = cu.getUser();
+
+        if (courseRunEnrollmentRepository.findByUserAndCourseRun(target, run).isEmpty()) {
+            long count = courseRunEnrollmentRepository.countByCourseRun(run);
+            CourseRunEnrollment enrollment = new CourseRunEnrollment();
+            enrollment.setUser(target);
+            enrollment.setCourseRun(run);
+            enrollment.setSequence((int) count + 1);
+            courseRunEnrollmentRepository.save(enrollment);
+        }
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Enrolled " + target.getUsername() + " in " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/remove")
+    @Transactional
+    public String removeFromRun(@PathVariable String slug,
+                                @PathVariable Long id,
+                                @PathVariable Long enrollmentId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = resolveRun(id, course);
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(run.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String username = enrollment.getUser().getUsername();
+        courseRunEnrollmentRepository.delete(enrollment);
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Removed " + username + " from " + run.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/move")
+    @Transactional
+    public String moveToRun(@PathVariable String slug,
+                            @PathVariable Long id,
+                            @PathVariable Long enrollmentId,
+                            @RequestParam("target_run_id") Long targetRunId,
+                            @AuthenticationPrincipal UserDetails principal,
+                            RedirectAttributes redirectAttributes) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = resolveRun(id, course);
+        CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findById(enrollmentId)
+                .filter(e -> e.getCourseRun().getId().equals(run.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        CourseRun target = resolveRun(targetRunId, course);
+        User participant = enrollment.getUser();
+
+        // Never move to the run they are being moved from, nor to one they already hold
+        // (Requirement 4). Recorded results are untouched — they survive the move (Requirement 3).
+        if (!target.getId().equals(run.getId())
+                && courseRunEnrollmentRepository.findByUserAndCourseRun(participant, target).isEmpty()) {
+            long count = courseRunEnrollmentRepository.countByCourseRun(target);
+            CourseRunEnrollment moved = new CourseRunEnrollment();
+            moved.setUser(participant);
+            moved.setCourseRun(target);
+            moved.setSequence((int) count + 1);
+            courseRunEnrollmentRepository.save(moved);
+            courseRunEnrollmentRepository.delete(enrollment);
+        }
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Moved " + participant.getUsername() + " to " + target.getTitle() + ".");
+        return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+    }
+
+    // =========================================================================
+    // Test dates page (per run)
+    // =========================================================================
+
+    @GetMapping("/courseruns/{id}/testdates")
+    public String courseRunTestDates(@PathVariable String slug,
+                                     @PathVariable Long id,
+                                     @AuthenticationPrincipal UserDetails principal,
+                                     Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        CourseRun run = courseRunRepository.findWithCourseById(id)
+                .filter(r -> r.getCourse().getId().equals(course.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        List<TestDate> testDates = testDateRepository.findByCourseRunOrderByScheduledAt(run);
+        Map<Long, Integer> registrationCounts = new HashMap<>();
+        for (TestDate td : testDates) {
+            registrationCounts.put(td.getId(), testRegistrationRepository.findByTestDateWithDetails(td).size());
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("run", run);
+        model.addAttribute("testDates", testDates);
+        model.addAttribute("registrationCounts", registrationCounts);
+        model.addAttribute("currentUser", user);
+        return "courses/course_run_testdates";
+    }
+
+    // =========================================================================
