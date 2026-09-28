@@ -1474,3 +1474,185 @@ def _change_registration_test(
     return redirect(
         "courses:record_test_results", slug=slug, test_date_id=test_date.id
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a specific student/participant.
+
+    Displays aggregated statistics across all runs, course run enrollments,
+    unit progress, and complete test history.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Fetch the participant - must be a valid course user of this course
+    course_user = get_object_or_404(
+        CourseUser,
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+    )
+    student = course_user.user
+
+    # --- Course Run Enrollments ---
+    enrollments = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .select_related("course_run")
+        .order_by("-enrolled_at")
+    )
+
+    run_data = []
+    for enrollment in enrollments:
+        cr = enrollment.course_run
+        run_data.append({
+            "title": cr.title,
+            "start_date": cr.start_date,
+            "end_date": cr.end_date,
+            "status": cr.status,
+            "sequence": enrollment.sequence,
+        })
+    # Sort by sequence number for display
+    run_data.sort(key=lambda r: r["sequence"])
+
+    # --- Unit Progress ---
+    from .models import UnitProgress
+
+    finished_units = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .exclude(finished_at__isnull=True)
+        .select_related("unit")
+        .order_by("-finished_at")
+    )
+
+    in_progress_units = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .filter(started_at__isnull=False)
+        .exclude(finished_at__isnull=False)
+        .select_related("unit")
+        .order_by("-started_at")
+    )
+
+    # --- Test History (all registrations across all runs) ---
+    test_registrations = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date", "test_date__course_run")
+        .prefetch_related("result")
+        .order_by("-registered_at")
+    )
+
+    test_history = []
+    for reg in test_registrations:
+        result = getattr(reg, "result", None)
+        entry = {
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at.date() if reg.test_date else None,
+            "course_run_title": reg.test_date.course_run.title if reg.test_date and reg.test_date.course_run else "",
+        }
+        if result:
+            entry["has_result"] = True
+            entry["attended"] = result.attended
+            entry["percentage"] = result.percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes
+        else:
+            entry["has_result"] = False
+        test_history.append(entry)
+
+    # --- Aggregate Statistics ---
+    calc = ProgressCalculator(course)
+    all_runs = list(CourseRun.objects.filter(course=course))
+    stats_list = []
+    for cr in all_runs:
+        row = calc.get_participant_overview_row(student, course_run=cr)
+        if row is not None:
+            stats_list.append(row)
+
+    # Aggregate across runs
+    total_course_runs = len(run_data)
+    total_units_completed = max((row.units_completed for row in stats_list), default=0) if stats_list else 0
+    total_tests_passed = max((row.tests_passed for row in stats_list), default=0) if stats_list else 0
+    total_test_failures = sum(row.test_failures or 0 for row in stats_list)
+    total_open_failures = sum(row.open_failures or 0 for row in stats_list)
+
+    # Days since last seen - use ActivityLog
+    from .models import ActivityLog
+
+    last_activity = (
+        ActivityLog.objects.filter(user=student, course=course)
+        .order_by("-created_at")
+        .first()
+    )
+    today = date.today()
+    if last_activity:
+        days_since_last_seen = (today - last_activity.created_at.date()).days
+    else:
+        days_since_last_seen = None
+
+    # Pace, registered ahead, next test, status from best available row
+    primary_row = stats_list[0] if stats_list else None
+    pace = course_user.pace or "normal"
+    
+    # Registered ahead: check if registered for runs that haven't started yet
+    from django.utils import timezone
+    now = timezone.now()
+    future_runs = sum(1 for r in run_data if r["start_date"] and date(r["start_date"].year, r["start_date"].month, r["start_date"].day) > today)
+    registered_ahead = future_runs > 0
+
+    # Next test from service layer
+    next_test_info = None
+    if primary_row:
+        next_test_number = getattr(primary_row, "next_test_number", None)
+        next_test_title = getattr(primary_row, "next_test_title", None)
+        if next_test_number:
+            try:
+                nt = Test.objects.get(course=course, running_number=next_test_number)
+                next_test_info = {
+                    "number": nt.running_number,
+                    "title": nt.title,
+                }
+            except Test.DoesNotExist:
+                pass
+
+    # Overall status
+    if primary_row:
+        overall_status = getattr(primary_row, "status", None)
+        status_label = overall_status.label if overall_status else "Unknown"
+        status_color_class = getattr(overall_status, "css_class", "")
+    else:
+        status_label = "No Data"
+        status_color_class = ""
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": student,
+            "course_user": course_user,
+            "run_data": run_data,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+            "stats": {
+                "total_course_runs": total_course_runs,
+                "units_completed": total_units_completed,
+                "tests_passed": total_tests_passed,
+                "test_failures": total_test_failures,
+                "open_failures": total_open_failures,
+                "days_since_last_seen": days_since_last_seen,
+                "registered_ahead": registered_ahead,
+                "next_test_info": next_test_info,
+                "pace": pace,
+                "status_label": status_label,
+                "status_color_class": status_color_class,
+            },
+        },
+    )
