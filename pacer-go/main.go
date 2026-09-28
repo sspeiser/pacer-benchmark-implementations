@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -306,7 +307,24 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil":      func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// For typed pointers (e.g. (*bool)(nil)), need reflection to check correctly.
+			// The zero-interface value might have a non-nil type but nil contents, which normal comparison misses.
+			rv := reflect.ValueOf(v)
+			if rv.Kind() == reflect.Ptr {
+				return rv.IsNil()
+			}
+			for i := 0; i < rv.NumField(); i++ {
+				fv := rv.Field(i)
+				if fv.Kind() != reflect.Interface && fv.Type().Kind() == reflect.Ptr {
+					return fv.IsNil()
+				}
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false
