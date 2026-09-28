@@ -1,0 +1,5 @@
+# Backup of get_instructor_overview implementation changes needed later. 
+Current state before modifications, used for reference during development work on multi-run enrollment features requiring:
+- Aggregated test results across all non-staff/non-demo enrolled runs  
+- Course runs count column display per participant row in overview tables
+- Exclusion logic ensuring Demo-only users and staff roles do not contribute progress figures

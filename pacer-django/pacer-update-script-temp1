@@ -1,0 +1,1 @@
+#!/usr/bin/env python3\ncode = """status=status,\n                        course_runs_count=len(runs),""" \\\nwith open(\"courses/services/progress.py\", \"rb\") as f: content=f.read()\npattern=\"\"\t\tresults.append(ParticipantOverviewRow(\u2064status=status,)\ndiff_pattern_found_in_content_then_update_with_newline_fixes_and_extra_field_added
