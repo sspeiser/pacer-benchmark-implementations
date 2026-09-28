@@ -169,14 +169,21 @@ class ParticipantOverviewRow:
         units_due,
         tests_completed,
         tests_due,
-        tests_failed,
-        next_unit_number,
-        next_unit_title,
-        next_test_number,
-        next_test_title,
-        overdue_units,
-        overdue_tests,
-        status,
+        # tests_failed kept for backward compatibility with course-wide overview
+        tests_failed=None,
+        next_unit_number=None,
+        next_unit_title=None,
+        next_test_number=None,
+        next_test_title=None,
+        overdue_units=0,
+        overdue_tests=0,
+        status=None,
+        # New fields for run-specific overview (Requirement 6)
+        total_test_failures=None,
+        open_failures=None,
+        days_since_last_attended=None,
+        has_future_registration=None,
+        next_test_id=None,
     ):
         self.user_id = user_id
         self.username = username
@@ -190,7 +197,22 @@ class ParticipantOverviewRow:
         self.units_due = units_due
         self.tests_completed = tests_completed
         self.tests_due = tests_due
-        self.tests_failed = tests_failed
+        # Backward-compatible: use total_test_failures if explicitly set, else use tests_failed
+        if total_test_failures is not None:
+            self.total_test_failures = total_test_failures
+            self.tests_failed = tests_failed if tests_failed is not None else total_test_failures
+        else:
+            self.tests_failed = tests_failed or 0
+            self.total_test_failures = self.tests_failed
+        # Open failures: failed sittings of only the next test (run-specific)
+        self.open_failures = open_failures
+        # Days since last attended test (None if never attended) (run-specific)
+        self.days_since_last_attended = days_since_last_attended
+        # Whether they have any registration for a future date (run-specific)
+        self.has_future_registration = has_future_registration
+        # ID of next test for summary table (run-specific), None if passed all tests
+        self.next_test_id = next_test_id
+        # Old-style fields for backward compatibility (course-wide overview)
         self.next_unit_number = next_unit_number
         self.next_unit_title = next_unit_title
         self.next_test_number = next_test_number
@@ -911,6 +933,9 @@ class ProgressCalculator:
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
         tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
 
+        # Build test ID -> test mapping for quick lookup
+        test_map = {t.id: t for t in tests}
+
         # Batch load all unit progress records
         all_progress = UnitProgress.objects.filter(
             unit__course=self.course, user_id__in=participant_ids
@@ -919,15 +944,22 @@ class ProgressCalculator:
             (p.user_id, p.unit_id): p for p in all_progress
         }
 
-        # Batch load ALL test registrations with results across ALL runs (Requirement 2)
-        # This aggregates results by test number regardless of which run they're in
+        # Batch load ALL test registrations with results across ALL runs
+        # We need ALL registrations (not aggregated) to count total failures
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
         ).select_related("result", "test", "test_date")
 
-        # Build lookups for test data - aggregate by test ID across all runs
-        # For each (user, test), keep the best result (passed > failed, or most recent)
+        # Build lookup for ALL registrations by user (list of registrations)
+        all_regs_by_user = {}
+        for reg in all_registrations:
+            if reg.user_id not in all_regs_by_user:
+                all_regs_by_user[reg.user_id] = []
+            all_regs_by_user[reg.user_id].append(reg)
+
+        # Also build aggregated lookup for determining "passed" status per test
+        # (needed to find next unpassed test)
         registration_lookup = {}
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
@@ -936,13 +968,9 @@ class ProgressCalculator:
             test_id = reg.test_id
             existing = registration_lookup[reg.user_id].get(test_id)
             
-            # Determine which result to keep (aggregate by test number)
-            # Prefer: passed > failed > no result
-            # Among same status, prefer most recent
             if existing is None:
                 registration_lookup[reg.user_id][test_id] = reg
             else:
-                # Compare results using helper logic below
                 should_replace = _choose_registration(existing, reg)
                 if should_replace:
                     registration_lookup[reg.user_id][test_id] = reg
@@ -951,6 +979,7 @@ class ProgressCalculator:
         schedule_cache = {}
         test_schedule_cache = {}
         now = timezone.now()
+        now_date = now.date()  # For calculating whole days
 
         results = []
 
@@ -974,57 +1003,106 @@ class ProgressCalculator:
             units_completed = 0
             units_due = 0
             overdue_units = 0
-            next_unit_number = None
-            next_unit_title = None
 
             for unit in units:
                 due_date = unit_schedule.get(unit.id)
                 progress = progress_lookup.get((user.id, unit.id))
                 is_finished = progress and progress.finished_at
 
-                if due_date and due_date <= now:
+                if due_date and (isinstance(due_date, datetime) and due_date <= now or 
+                                isinstance(due_date, type(now_date)) and due_date <= now_date):
                     units_due += 1
                     if is_finished:
                         units_completed += 1
                     else:
                         overdue_units += 1
 
-                if not is_finished and next_unit_number is None:
-                    next_unit_number = unit.running_number
-                    next_unit_title = unit.title
+            # Get ALL registrations for this user
+            user_all_regs = all_regs_by_user.get(user.id, [])
+            user_registrations = registration_lookup.get(user.id, {})
 
-            # Calculate test stats - aggregated across ALL runs (Requirement 2)
+            # Count TOTAL test failures across ALL tests and ALL attempts (Requirement 1)
+            # A failed sitting = attended AND graded as failing
+            total_test_failures = 0
+            for reg in user_all_regs:
+                if hasattr(reg, "result") and reg.result:
+                    result = reg.result
+                    if result.attended and result.passed == False:
+                        total_test_failures += 1
+
+            # Find next test (lowest-numbered test with no passing result)
+            next_test_id = None
+            for test in tests:
+                reg = user_registrations.get(test.id)
+                is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
+                if not is_passed:
+                    next_test_id = test.id
+                    break
+
+            # Count OPEN FAILURES: failed sittings of only the next test (Requirement 2)
+            open_failures = 0
+            if next_test_id is not None:
+                for reg in user_all_regs:
+                    if reg.test_id == next_test_id:
+                        if hasattr(reg, "result") and reg.result:
+                            result = reg.result
+                            if result.attended and result.passed == False:
+                                open_failures += 1
+
+            # Calculate DAYS SINCE LAST ATTENDED (Requirement 3)
+            # Find most recent test the user attended (has result with attended=True)
+            last_attended_date = None
+            for reg in user_all_regs:
+                if hasattr(reg, "result") and reg.result:
+                    result = reg.result
+                    if result.attended:
+                        # The test date is when they attended
+                        test_dt = reg.test_date.scheduled_at
+                        if last_attended_date is None or test_dt > last_attended_date:
+                            last_attended_date = test_dt
+            
+            days_since_last_attended = None
+            if last_attended_date is not None:
+                if timezone.is_aware(last_attended_date):
+                    now_for_calc = now
+                else:
+                    now_for_calc = timezone.make_aware(
+                        datetime.combine(now_date, time.min)
+                    )
+                delta = now_for_calc - last_attended_date
+                days_since_last_attended = delta.days  # Whole days
+
+            # Check if they have any FUTURE registrations (Requirement 4)
+            has_future_registration = False
+            for reg in user_all_regs:
+                test_dt = reg.test_date.scheduled_at
+                if timezone.is_aware(test_dt):
+                    if test_dt > now:
+                        has_future_registration = True
+                        break
+                else:
+                    if test_dt > timezone.make_aware(datetime.combine(now_date, time.min)):
+                        has_future_registration = True
+                        break
+
+            # Calculate test stats for display (tests_completed, tests_due)
             tests_completed = 0
             tests_due = 0
-            tests_failed = 0
             overdue_tests = 0
-            next_test_number = None
-            next_test_title = None
-
-            user_registrations = registration_lookup.get(user.id, {})
 
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
 
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
-                # Per requirement 1: Failed = attended AND graded as fail
-                is_failed = reg and hasattr(reg, "result") and reg.result \
-                    and reg.result.passed == False and reg.result.attended
 
-                if is_failed:
-                    tests_failed += 1
-
-                if due_date and due_date <= now:
+                if due_date and (isinstance(due_date, datetime) and due_date <= now or
+                                isinstance(due_date, type(now_date)) and due_date <= now_date):
                     tests_due += 1
                     if is_passed:
                         tests_completed += 1
                     elif not reg:
                         overdue_tests += 1
-
-                if not is_passed and next_test_number is None:
-                    next_test_number = test.running_number
-                    next_test_title = test.title
 
             # Determine overall status
             if overdue_units >= 4 or overdue_tests >= 2:
@@ -1048,11 +1126,11 @@ class ProgressCalculator:
                     units_due=units_due,
                     tests_completed=tests_completed,
                     tests_due=tests_due,
-                    tests_failed=tests_failed,
-                    next_unit_number=next_unit_number,
-                    next_unit_title=next_unit_title,
-                    next_test_number=next_test_number,
-                    next_test_title=next_test_title,
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    has_future_registration=has_future_registration,
+                    next_test_id=next_test_id,
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
