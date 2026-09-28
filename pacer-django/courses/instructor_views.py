@@ -1202,6 +1202,141 @@ def course_run_schedule(
     )
 
 
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single student.
+
+    Shows the student's headline statistics, course runs, unit progress,
+    and complete test history over their whole history in the course.
+    """
+    from datetime import datetime, time as named_time
+
+    from django.utils import timezone
+
+    from .models import (
+        CourseRunEnrollment,
+        TestRegistration,
+        UnitProgress,
+        Unit,
+    )
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Get the participant user (participant only, no staff)
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    
+    # Verify user is a participant in this course and not staff
+    course_user = get_object_or_404(
+        CourseUser.objects.select_related("user"),
+        user_id=user_id,
+        course=course,
+        is_participant=True,
+        user__is_staff=False,
+    )
+    student = course_user.user
+
+    # Get participant overview data for this student (same stats as run overview)
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    participant_data = None
+    for p in all_participants:
+        if p.user_id == user_id:
+            participant_data = p
+            break
+
+    if participant_data is None:
+        from django.http import Http404
+        raise Http404("Participant not found")
+
+    # Get course runs the student is enrolled in (excluding demo runs)
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course,
+        )
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress - finished and in-progress units
+    # Load all course units first
+    all_units = list(Unit.objects.filter(course=course).order_by("running_number"))
+
+    # Get the student's unit progress
+    unit_progress_records = UnitProgress.objects.filter(
+        user=student, unit__course=course
+    ).select_related("unit")
+
+    finished_units = []
+    in_progress_units = []
+
+    for up in unit_progress_records:
+        if up.finished_at:
+            finished_units.append({
+                "unit_number": up.unit.running_number,
+                "title": up.unit.title,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "unit_number": up.unit.running_number,
+                "title": up.unit.title,
+                "started_at": up.started_at,
+            })
+
+    # Sort by unit number
+    finished_units.sort(key=lambda x: x["unit_number"])
+    in_progress_units.sort(key=lambda x: x["unit_number"])
+
+    # Get all test registrations with results (excluding demo runs)
+    registrations = TestRegistration.objects.filter(
+        user=student, test__course=course,
+    ).exclude(test_date__course_run__status=CourseRun.Status.DEMO).select_related(
+        "test", "test_date", "result"
+    ).order_by("test_date__scheduled_at", "test__running_number")
+
+    test_history = []
+    for reg in registrations:
+        sitting = {
+            "test": reg.test,
+            "test_date": reg.test_date.scheduled_at,
+        }
+        result = getattr(reg, "result", None)
+        if result is not None:
+            sitting["has_result"] = True
+            sitting["attended"] = result.attended
+            sitting["percentage"] = result.percentage
+            sitting["passed"] = result.passed
+            sitting["notes"] = result.notes
+        else:
+            sitting["has_result"] = False
+        test_history.append(sitting)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "participant_data": participant_data,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
+        },
+    )
+
+
 def _next_not_yet_passed_test(course: Course, user: User) -> Test | None:
     """Return the participant's lowest-numbered test with no passing result.
 
