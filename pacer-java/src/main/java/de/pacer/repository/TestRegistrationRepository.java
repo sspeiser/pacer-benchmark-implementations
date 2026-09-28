@@ -45,4 +45,14 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
     /** Duplicate check using a JPQL query to avoid any proxy/reference resolution issues. */
     @Query("SELECT tr FROM TestRegistration tr WHERE tr.user.id = :userId AND tr.test.id = :testId AND tr.testDate.id = :testDateId")
     Optional<TestRegistration> findDuplicateByUserAndTest(@Param("userId") Long userId, @Param("testId") Long testId, @Param("testDateId") Long testDateId);
+
+    /**
+     * Check whether a user has any registration for a test date in the future,
+     * excluding demo runs, for tests belonging to this course.
+     */
+    @Query("SELECT COUNT(tr) > 0 FROM TestRegistration tr " +
+           "JOIN tr.testDate td " +
+           "WHERE tr.user.id = :userId AND tr.test.course.id = :courseId " +
+           "AND td.scheduledAt > :now")
+    boolean hasFutureRegistration(@Param("userId") Long userId, @Param("courseId") Long courseId, @Param("now") java.time.LocalDateTime now);
 }

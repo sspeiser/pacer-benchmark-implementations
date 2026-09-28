@@ -34,4 +34,43 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
            "AND tr.attended = true AND tr.passed = true " +
            "AND cr.status != 'demo'")
     Set<Long> findPassedTestIdsByUserAndCourseExcludingDemo(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /**
+     * Count total failed sittings (attended AND passing=false) for a user across
+     * all tests and runs of a course, excluding demo runs.
+     */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration trreg " +
+           "JOIN trreg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE trreg.user = :user AND cr.course.id = :courseId " +
+           "AND tr.attended = true AND tr.passed = false " +
+           "AND cr.status != 'demo'")
+    long countTotalFailedSittingsByUserAndCourse(@Param("user") User user, @Param("courseId") Long courseId);
+
+    /**
+     * Count failed sittings of a specific test for a user, excluding demo runs.
+     */
+    @Query("SELECT COUNT(tr) FROM TestResult tr " +
+           "JOIN tr.testRegistration trreg " +
+           "JOIN trreg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE trreg.user = :user AND trreg.test.id = :testId " +
+           "AND tr.attended = true AND tr.passed = false " +
+           "AND cr.status != 'demo'")
+    long countFailedSittingsByUserAndTest(@Param("user") User user, @Param("testId") Long testId);
+
+    /**
+     * Find the most recent attended test registration for a user in a course,
+     * excluding demo runs. Returns the scheduled_at of the test date.
+     */
+    @Query("SELECT td.scheduledAt FROM TestResult tr " +
+           "JOIN tr.testRegistration trreg " +
+           "JOIN trreg.testDate td " +
+           "JOIN td.courseRun cr " +
+           "WHERE trreg.user = :user AND cr.course.id = :courseId " +
+           "AND tr.attended = true " +
+           "AND cr.status != 'demo' " +
+           "ORDER BY td.scheduledAt DESC")
+    List<java.time.LocalDateTime> findMostRecentAttendedTestDatesByUser(@Param("user") User user, @Param("courseId") Long courseId);
 }
