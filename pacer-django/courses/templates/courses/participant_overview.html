@@ -69,8 +69,8 @@
                 {% endif %}
             </td>
             <td>
-                {% if p.tests_failed > 0 %}
-                <span class="status status-red">{{ p.tests_failed }}</span>
+                {% if p.total_test_failures > 0 %}
+                <span class="status status-red">{{ p.total_test_failures }}</span>
                 {% else %}
                 <span class="muted">0</span>
                 {% endif %}
