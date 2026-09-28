@@ -526,32 +526,39 @@ def course_run_overview(
             "Name",
             "Username",
             "Email",
+            "Course Runs",
             "Units Completed",
             "Units Due",
             "Units %",
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Status",
         ])
 
         for p in participants:
+            days_str = str(p.days_since_last_attended) if p.days_since_last_attended is not None else ""
+            open_fail_str = str(p.open_failures) if p.next_test_number is not None else ""
+            ahead_str = "Yes" if p.has_future_registration else ""
             writer.writerow([
                 p.display_name,
                 p.username,
                 p.email,
+                p.course_runs_count,
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.test_failures,
+                open_fail_str,
+                days_str,
+                ahead_str,
                 p.status.label,
             ])
 
@@ -561,6 +568,9 @@ def course_run_overview(
     green_count = sum(1 for p in participants if p.status.name == "GREEN")
     yellow_count = sum(1 for p in participants if p.status.name == "YELLOW")
     red_count = sum(1 for p in participants if p.status.name == "RED")
+
+    # Compute next-test summary for this run's participants
+    test_summary = calc.get_next_test_summary(course_run=course_run)
 
     return render(
         request,
@@ -572,6 +582,7 @@ def course_run_overview(
             "active_run_id": course_run.id,
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
             "stats": {
                 "total": total,
                 "green": green_count,
