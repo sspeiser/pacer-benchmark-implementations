@@ -5,6 +5,9 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$availableParticipants := index .Data "AvailableParticipants"}}
+{{$allTests := index .Data "AllTests"}}
+{{$nextTestMap := index .Data "NextTestMap"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -26,17 +29,19 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change Test</th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
+        {{$participantID := printf "%d" .Reg.UserID}}
         <tr>
             <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
+                <strong>{{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}</strong><br>
+                <span class="muted small">{{.User.Username}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
@@ -58,12 +63,51 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test" style="display:inline;">
+                    <input type="hidden" name="registration_id" value="{{$regID}}">
+                    <select name="new_test_id" id="change_test_{{$regID}}">
+                        {{range $allTests}}
+                        {{$nextT := index (index $.Data "NextTestMap") (printf "%d" ($regID | urlquery ""))}}
+                        {{$isSelected := eq .ID $.Reg.TestID}}
+                        <option value="{{.ID}}" {{if $isSelected}}selected{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit">Change test</button>
+                </form>
+            </td>
         </tr>
         {{end}}
         </tbody>
     </table>
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
+    </div>
+</form>
+{{end}}
+
+{{/* Add walk-in participant form */}}
+{{if $availableParticipants}}
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant" class="mt">
+    <h3>Add Participant</h3>
+    <div style="display:flex;gap:1rem;align-items:end;">
+        <div>
+            <label for="participant_id">Participant:</label><br>
+            <select id="participant_id" name="participant_id" required>
+                {{range $availableParticipants}}
+                <option value="{{.ID}}">{{.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+        <div>
+            <label for="test_id">Test:</label><br>
+            <select id="test_id" name="test_id" required>
+                {{range $allTests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
     </div>
 </form>
 {{end}}

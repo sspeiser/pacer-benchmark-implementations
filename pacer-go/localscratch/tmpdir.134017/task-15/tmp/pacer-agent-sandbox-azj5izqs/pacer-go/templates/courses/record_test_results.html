@@ -1,0 +1,169 @@
+{{define "courses/record_test_results.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Record Results – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$testDate := index .Data "TestDate"}}
+{{$registrations := index .Data "Registrations"}}
+{{$availableParticipants := index .Data "AvailableParticipants"}}
+{{$allTests := index .Data "AllTests"}}
+{{$nextTestMap := index .Data "NextTestMap"}}
+
+<h1>Record Test Results</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
+
+<p>
+    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
+</p>
+
+{{if not $registrations}}
+<div class="alert alert-info">No registrations for this test date.</div>
+{{else}}
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+    <table>
+        <thead>
+            <tr>
+                <th>Student</th>
+                <th>Test</th>
+                <th>Attended</th>
+                <th>Percentage</th>
+                <th>Passed</th>
+                <th>Notes</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $registrations}}
+        {{$regID := printf "%d" .Reg.ID}}
+        {{$participantID := printf "%d" .Reg.UserID}}
+        <tr id="row-{{$regID}}">
+            <td>
+                <strong>{{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}</strong><br>
+                <span class="muted small">{{.User.Username}}</span>
+            </td>
+            <td>{{.Test.Title}}</td>
+            <td>
+                <select name="attended_{{$regID}}" style="width:auto;">
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
+                </select>
+            </td>
+            <td>
+                <input type="number" name="percentage_{{$regID}}" step="any" style="width:5rem;"
+                    value="{{if .Result}}{{if .Result.Percentage}}{{formatPercent .Result.Percentage}}{{end}}{{end}}"> %
+            </td>
+            <td>
+                <select name="passed_{{$regID}}" style="width:auto;">
+                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
+                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
+                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
+                </select>
+            </td>
+            <td>
+                <input type="text" name="notes_{{$regID}}" style="width:12rem;"
+                    value="{{if .Result}}{{.Result.Notes}}{{end}}">
+            </td>
+            <td>
+                <select id="change_test_{{$regID}}" data-registration="{{$regID}}" data-participant="{{$participantID}}">
+                    {{range $allTests}}
+                    {{if eq .ID $.Reg.TestID}}
+                    <option value="{{.ID}}" selected>{{.Title}}</option>
+                    {{else}}
+                    <option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                    {{end}}
+                </select>
+                <button type="button" onclick="changeTest({{$regID}})">Change test</button>
+            </td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    <div class="mt">
+        <button type="submit" class="btn-primary">Save Results</button>
+    </div>
+</form>
+
+<script>
+function changeTest(regID) {
+    var select = document.getElementById("change_test_" + regID);
+    if (select && confirm("Move registration to \"" + select.options[select.selectedIndex].text + '\"?')) {
+        var form = document.createElement("form");
+        form.method = "POST";
+        form.action = "/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/change-test";
+
+        var regField = document.createElement("input");
+        regField.type = "hidden";
+        regField.name = "registration_id";
+        regField.value = regID;
+        form.appendChild(regField);
+
+        var testField = document.createElement("input");
+        testField.type = "hidden";
+        testField.name = "new_test_id";
+        testField.value = select.value;
+        form.appendChild(testField);
+
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
+{{end}}
+
+{{/* Add walk-in participant form */}}
+{{if $availableParticipants}}
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/add-participant" class="mt">
+    <h3>Add Participant</h3>
+    <div style="display:flex;gap:1rem;align-items:end;">
+        <div>
+            <label for="participant_id">Participant:</label><br>
+            <select id="participant_id" name="participant_id" required onchange="updateDefaultTest(this)">
+                {{range $availableParticipants}}
+                {{$nextT := index $nextTestMap .ID}}
+                {{$dataNextTest := ""}}
+                {{if $nextT}}{{$dataNextTest = printf "%d" $nextT.ID}}{{end}}
+                <option value="{{.ID}}" data-next-test="{{$dataNextTest}}">{{.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+        <div>
+            <label for="test_id">Test:</label><br>
+            <select id="test_id" name="test_id">
+                <option value="">Next not-yet-passed</option>
+                {{range $allTests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add</button>
+    </div>
+</form>
+<script>
+function updateDefaultTest(participantSelect) {
+    var testSelect = document.getElementById("test_id");
+    if (participantSelect && testSelect) {
+        var selectedOption = participantSelect.options[participantSelect.selectedIndex];
+        var nextTestId = selectedOption.getAttribute("data-next-test");
+        if (nextTestId && nextTestId !== "") {
+            for (var i = 0; i < testSelect.options.length; i++) {
+                if (testSelect.options[i].value === nextTestId) {
+                    testSelect.selectedIndex = i;
+                    return;
+                }
+            }
+        } else {
+            testSelect.selectedIndex = 0; // default to "Next not-yet-passed"
+        }
+    }
+}
+// Initialize on page load if element exists
+var pSelect = document.getElementById("participant_id");
+if (pSelect) updateDefaultTest(pSelect);
+</script>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+</div>
+{{end}}
