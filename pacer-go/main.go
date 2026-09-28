@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -264,7 +265,7 @@ func parseTemplates() (*template.Template, error) {
 				return "status-failed"
 			case "RED":
 				return "status-red"
-			case "REGISTERED_NOT_GRADED":
+			case "REGISTERED_NOT_GRADED", "PENDING_GRADE":
 				return "status-registered"
 			default:
 				return "status-grey"
@@ -282,6 +283,7 @@ func parseTemplates() (*template.Template, error) {
 				"PASSED_LATE":           "Passed (Late)",
 				"FAILED":                "Failed",
 				"REGISTERED_NOT_GRADED": "Registered",
+				"PENDING_GRADE":         "Pending grade",
 				"OVERDUE":               "Overdue",
 				"GREEN":                 "On Track",
 				"YELLOW":                "At Risk",
@@ -315,7 +317,19 @@ func parseTemplates() (*template.Template, error) {
 		},
 		"now":        func() time.Time { return time.Now() },
 		"isAfterNow": func(t time.Time) bool { return t.After(time.Now()) },
-		"isNil":      func(v interface{}) bool { return v == nil },
+		"isNil":      func(v interface{}) bool {
+			if v == nil {
+				return true
+			}
+			// A typed nil pointer stored in an interface{} is not == nil,
+			// so we must inspect the value via reflection.
+			rv := reflect.ValueOf(v)
+			switch rv.Kind() {
+			case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func:
+				return rv.IsNil()
+			}
+			return false
+		},
 		"derefBoolPtr": func(b *bool) bool {
 			if b == nil {
 				return false

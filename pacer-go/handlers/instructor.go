@@ -1516,11 +1516,12 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			tests, _ := pc.ComputeTestsWithStatus(p.User.ID, p.Pace)
 			if tests != nil {
 				for _, t := range tests {
-					if t.Result != nil && *t.Result.Percentage > 0 {
+					if t.Result != nil && t.Result.Percentage != nil && *t.Result.Percentage > 0 {
 						p.TestsDone++
-						if t.Result.Passed == nil || !*t.Result.Passed {
-							p.FailedTests++
-						}
+					}
+					// Requirement 1&amp;6: Failed = attended-and-graded-as-fail only.
+					if t.Status == services.StatusFailed {
+						p.FailedTests++
 					}
 				}
 			}
@@ -1534,7 +1535,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				}
 			}
 			for _, t := range tests {
-				if t.Status == services.StatusNotYetDue || t.Status == services.StatusRegisteredNotGraded || t.Status == services.StatusOverdue {
+				if t.Status == services.StatusNotYetDue || t.Status == services.StatusRegisteredNotGraded || t.Status == services.StatusOverdue || t.Status == services.StatusPendingGrade {
 					p.NextTest = fmt.Sprintf("Test %d: %s", t.Test.RunningNumber, t.Test.Title)
 					break
 				}
