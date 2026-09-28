@@ -243,14 +243,30 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean pastDue = dueDate != null && now.isAfter(dueDate);
+
+        // Not registered at all: overdue if past due date, else not yet due
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
-            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            return pastDue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
+
+        // Has a result recorded
         if (result != null) {
+            // Absence is authoritative — treated as test not taken.
+            // Overdue once due date passes, never a failure.
+            if (!result.isAttended()) {
+                return pastDue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+            }
+
+            // Attended with a recorded pass/fail result
             if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
             if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+
+            // Attended but no pass/fail recorded yet — awaiting grade, never overdue
         }
+
+        // Registered but no result at all — or attended with score but no pass/fail.
+        // Awaiting a grade, never reported as failed or overdue.
         return TestStatus.REGISTERED;
     }
 
@@ -339,8 +355,15 @@ public class ProgressService {
                 registrationByTestId.put(tr.getTest().getId(), tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                    TestResult r = result.get();
+                    // Attendance is authoritative: only attended tests count toward pass/fail totals.
+                    // A graded outcome for a student who was absent is a data-quality signal,
+                    // not a valid result.
+                    if (r.isAttended() && Boolean.TRUE.equals(r.getPassed())) {
+                        passed++;
+                    } else if (r.isAttended() && Boolean.FALSE.equals(r.getPassed())) {
+                        failed++;
+                    }
                 }
             }
 
@@ -359,7 +382,7 @@ public class ProgressService {
             for (Test test : tests) {
                 TestRegistration reg = registrationByTestId.get(test.getId());
                 boolean passedThis = reg != null && testResultRepository.findByTestRegistration(reg)
-                        .map(r -> Boolean.TRUE.equals(r.getPassed())).orElse(false);
+                        .map(r -> r.isAttended() && Boolean.TRUE.equals(r.getPassed())).orElse(false);
                 if (!passedThis) {
                     nextTest = test.getTitle();
                     break;
