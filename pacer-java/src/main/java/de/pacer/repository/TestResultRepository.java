@@ -30,4 +30,13 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
            "JOIN FETCH reg.test t " +
            "WHERE reg.user = :user AND t.course.id = :courseId")
     List<TestResult> findByUserAndCourse(@Param("user") de.pacer.domain.User user, @Param("courseId") Long courseId);
+
+    /**
+     * Find the test IDs for which a user has a passing result in the given course.
+     * A passing result means attended=true and passed=true.
+     */
+    @Query("SELECT DISTINCT reg.test.id FROM TestResult tr " +
+           "JOIN tr.testRegistration reg " +
+           "WHERE reg.user = :user AND tr.attended = true AND tr.passed = true AND reg.test.course.id = :courseId")
+    List<Long> findPassedTestIdsByUserAndCourse(@Param("user") de.pacer.domain.User user, @Param("courseId") Long courseId);
 }

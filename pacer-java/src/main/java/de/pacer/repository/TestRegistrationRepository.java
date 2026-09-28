@@ -43,4 +43,16 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
      */
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.test WHERE tr.user = :user AND tr.test.id = :testId ORDER BY tr.testDate.scheduledAt")
     List<TestRegistration> findByUserAndTestId(@Param("user") User user, @Param("testId") Long testId);
+
+    /**
+     * Check if a registration already exists for a user, test, and test date.
+     */
+    boolean existsByUserAndTestAndTestDate(User user, Test test, TestDate testDate);
+
+    /**
+     * Check if a registration already exists for a user and test on any of the given test dates' course run.
+     */
+    @Query("SELECT tr FROM TestRegistration tr " +
+           "WHERE tr.user = :user AND tr.test.id = :testId AND tr.testDate.id = :testDateId")
+    Optional<TestRegistration> findByUserAndTestIdAndTestDateId(@Param("user") User user, @Param("testId") Long testId, @Param("testDateId") Long testDateId);
 }
