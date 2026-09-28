@@ -683,3 +683,167 @@ func BuildCourseRunSchedule(run models.CourseRun, testDates []models.TestDate) (
 	}
 	return weeks, nil
 }
+
+// TotalFailedSittings returns the total number of failed test sittings for a user
+// across all tests in the course. A sitting is counted when the student attended
+// and was graded as failing (passed = 0).
+func (p *ProgressCalculator) TotalFailedSittings(userID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND res.attended = 1 AND res.passed = 0`,
+		userID, p.course.ID).Scan(&count)
+	return count, err
+}
+
+// FailedSittingsForTest returns the number of failed sittings for a specific test
+// by the given user. A sitting is counted when attended and graded as failing.
+func (p *ProgressCalculator) FailedSittingsForTest(userID, testID int64) (int, error) {
+	var count int
+	err := p.db.QueryRow(`
+		SELECT COUNT(*) FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE tr.user_id = ? AND tr.test_id = ?
+		  AND res.attended = 1 AND res.passed = 0`,
+		userID, testID).Scan(&count)
+	return count, err
+}
+
+// NextTestID returns the ID of the user's next test — the lowest-numbered test
+// in the course that they have no recorded passing result for. Returns 0 if all
+// tests are passed.
+func (p *ProgressCalculator) NextTestID(userID int64) (int64, error) {
+	// Find all test IDs that have at least one passing result (attended + passed)
+	var passedIDs []int64
+	rows, err := p.db.Query(`
+		SELECT DISTINCT t.id FROM tests t
+		JOIN test_registrations tr ON tr.test_id = t.id
+		JOIN test_results res ON res.test_registration_id = tr.id
+		WHERE t.course_id = ? AND tr.user_id = ?
+		  AND res.attended = 1 AND res.passed = 1`,
+		p.course.ID, userID)
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			continue
+		}
+		passedIDs = append(passedIDs, id)
+	}
+	rows.Close()
+
+	passedSet := make(map[int64]bool)
+	for _, id := range passedIDs {
+		passedSet[id] = true
+	}
+
+	// Find first test not in the passed set
+	rows, err = p.db.Query(`SELECT id FROM tests WHERE course_id = ? ORDER BY running_number ASC`, p.course.ID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			continue
+		}
+		if !passedSet[id] {
+			return id, nil
+		}
+	}
+	return 0, nil
+}
+
+// MostRecentAttendedDate returns the most recent date (at midnight Berlin time)
+// that a user attended any test in the course. Returns nil if never attended.
+func (p *ProgressCalculator) MostRecentAttendedDate(userID int64) (*time.Time, error) {
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+
+	var scheduledAt time.Time
+	err := p.db.QueryRow(`
+		SELECT MAX(td.scheduled_at) FROM test_registrations tr
+		JOIN test_results res ON res.test_registration_id = tr.id
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND res.attended = 1`,
+		userID, p.course.ID).Scan(&scheduledAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// Ensure Berlin timezone and truncate to midnight
+	inBerlin := scheduledAt.In(berlin)
+	midnight := time.Date(inBerlin.Year(), inBerlin.Month(), inBerlin.Day(), 0, 0, 0, 0, berlin)
+	return &midnight, nil
+}
+
+
+// HasFutureRegistration returns true if the user has any test registration
+// scheduled for a date in the future.
+func (p *ProgressCalculator) HasFutureRegistration(userID int64) bool {
+	var count int
+	now := time.Now()
+	_ = p.db.QueryRow(`
+		SELECT COUNT(*) FROM test_registrations tr
+		JOIN test_dates td ON td.id = tr.test_date_id
+		JOIN tests t ON t.id = tr.test_id
+		WHERE tr.user_id = ? AND t.course_id = ?
+		  AND td.scheduled_at > ?`,
+		userID, p.course.ID, now).Scan(&count)
+	return count > 0
+}
+
+// TestSummaryRow holds the summary statistics for one test in a run.
+type TestSummaryRow struct {
+	Test       models.Test
+	UpNext     int // how many participants have this test up next
+	RetryCount int // of those, how many have failed this test at least once
+}
+
+// BuildNextTestSummary computes the next-test summary for all participants in a run.
+// For each test of the course, it reports how many participants have that test
+// as their next test ("up next") and how many of those have a prior failure on it.
+func (p *ProgressCalculator) BuildNextTestSummary(participants []models.User) ([]TestSummaryRow, error) {
+	tests, err := p.loadTests()
+	if err != nil {
+		return nil, err
+	}
+
+	summary := make([]TestSummaryRow, len(tests))
+	for i, t := range tests {
+		summary[i] = TestSummaryRow{Test: t}
+	}
+
+	// For each participant, find their next test and check for prior failures
+	for _, user := range participants {
+		nextTestID, err := p.NextTestID(user.ID)
+		if err != nil || nextTestID == 0 {
+			continue // no next test (all passed) or error
+		}
+
+		// Find which summary row this belongs to
+		for i := range summary {
+			if summary[i].Test.ID == nextTestID {
+				summary[i].UpNext++
+				// Check if they have any failed sitting of this test
+				failedCount, err := p.FailedSittingsForTest(user.ID, nextTestID)
+				if err == nil && failedCount > 0 {
+					summary[i].RetryCount++
+				}
+				break
+			}
+		}
+	}
+
+	return summary, nil
+}
