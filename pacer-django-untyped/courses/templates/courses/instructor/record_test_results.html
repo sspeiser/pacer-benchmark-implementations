@@ -11,11 +11,10 @@
 
 {% if messages %}
     {% for message in messages %}
-    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    <div class="alert alert-{{ message.tags }}" role="alert">{{ message }}</div>
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
 <form method="post">
     {% csrf_token %}
     <table>
@@ -27,15 +26,18 @@
                 <th>Score (%)</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th>Change test</th>
             </tr>
         </thead>
         <tbody>
             {% for reg in registrations %}
             <tr>
-                <td>
+                <td data-label="Student">
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
-                <td>{{ reg.test.title }}</td>
+                <td data-label="Test">{{ reg.test.title }}</td>
+
+                {# -- grade fields --------------------------------------------------- #}
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -58,20 +60,114 @@
                 <td>
                     <textarea name="reg_{{ reg.id }}_notes"
                               rows="1"
-                              style="width: 100%; min-width: 8rem;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                              style="width: 100%; min-width: 8rem; resize: vertical;">{% if reg.result %}{{ reg.result.notes }}{% endif %}</textarea>
+                </td>
+
+                {# -- structural change (change test) -------------------------------- #}
+                <td data-label="Change">
+                    <button type="submit" name="change_registration" value="{{ reg.id }}"
+                            class="btn-sm text-secondary" style="white-space: nowrap;">
+                        Change test &darr;
+                    </button>
+                    {% with dt=reg.default_test_pk|default:"0"|add:"" %}
+                    <select name="new_test_{{ reg.id }}" id="change-test-{{ reg.id }}" data-default="{{ dt }}">
+                        <option disabled>No change</option>
+                        {% for t in course_tests %}
+                        <option value="{{ t.id }}">{{ t.title }}</option>
+                        {% endfor %}
+                    </select>{% endwith %}
                 </td>
             </tr>
+            {% empty %}
+            <tr><td colspan="7">No registrations yet for this date.</td></tr>
             {% endfor %}
         </tbody>
     </table>
-    <div class="mt">
+
+    <div class="mt-2">
         <button type="submit" class="btn-primary">Save Results</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
-{% else %}
-<p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-{% endif %}
+
+{# -- add walk-in participant ----------------------------------------------------- #}
+<div class="mt-4" style="border-top: 1px solid #e0e0e0; padding-top: 1rem;">
+    <h3>Add walk-in participant</h3>
+    <p class="muted" style="font-size: 0.875rem; margin-bottom: 0.5rem;">
+        Adds a participant who showed up but was not registered. The test defaults to their next unpassed test.
+    </p>
+    <form method="post" class="add-walkin-form">
+        {% csrf_token %}
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 160px;">
+                <label for="id_add_participant" class="block text-sm muted mb-1">Participant</label>
+                <select name="add_participant" id="id_add_participant" required>
+                    {% if course_participants %}
+                        {% for cu in course_participants %}
+                            {% with dt=cu.default_test_pk|default:""|add:"" %}
+                            <option value="{{ cu.user_id }}" data-default-test="{{ dt }}">
+                                {{ cu.user.username }} ({{ cu.pace }})
+                            </option>
+                            {% endwith %}
+                        {% empty %}
+                    <option disabled>No participants</option>
+                    {% endfor %}
+                    {% else %}
+                        <option disabled>No participants</option>
+                    {% endif %}
+                </select>
+            </div>
+            <div style="flex: 1; min-width: 160px;">
+                <label for="id_add_test" class="block text-sm muted mb-1">Test</label>
+                <select name="add_test" id="id_add_test">
+                    <option disabled>No choice</option>
+                    {% if not course_tests %}
+                    <option disabled>No tests available</option>
+                    {% endif %}
+                    {% for t in course_tests %}
+                    <option value="{{ t.pk }}">{{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn-secondary btn-sm add-walkin-btn">Add participant</button>
+        </div>
+    </form>
+</div>
+
+<script>
+(function () {
+    /*  Set default option for change-test dropdowns based on data-default attribute */
+    document.querySelectorAll('select[data-default]').forEach(function (sel) {
+        var def = sel.getAttribute('data-default');
+        if (!def || def === '0') return;
+        for (var i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].value === String(def)) {
+                sel.selectedIndex = i;
+                break;
+            }
+        }
+    });
+
+    /*  Set default test for add-walk-in based on participant selection */
+    var userSelect = document.getElementById('id_add_participant');
+    var testSelect = document.getElementById('id_add_test');
+    if (userSelect && testSelect) {
+        function setWalkInDefault() {
+            var opt = userSelect.options[userSelect.selectedIndex];
+            var defVal = opt ? opt.getAttribute('data-default-test') : null;
+            if (!defVal) return;
+            for (var j = 0; j < testSelect.options.length; j++) {
+                if (testSelect.options[j].value === String(defVal)) {
+                    testSelect.selectedIndex = j;
+                    break;
+                }
+            }
+        }
+
+        setWalkInDefault();
+        userSelect.addEventListener('change', setWalkInDefault);
+    }
+})();
+</script>
 
 {% endblock %}

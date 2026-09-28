@@ -18,6 +18,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -1228,6 +1229,8 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Also supports adding walk-in participants and changing an existing
+    registration's assigned test without touching scores or pass/fail.
     """
     assert ctx is not None
     course = ctx.course
@@ -1243,6 +1246,135 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # -- add walk-in participant --------------------------------------------------
+    new_user_pk = request.POST.get("add_participant")
+    if new_user_pk and new_user_pk.strip().isdigit():
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        try:
+            user = User.objects.get(pk=int(new_user_pk))
+            # Participant must already exist in this course.
+            is_participant = CourseUser.objects.filter(
+                course=course, user=user, is_participant=True,
+            ).exists()
+            if not is_participant:
+                messages.warning(
+                    request,
+                    "User %s is not a participant of this course." % user.username,
+                )
+            else:
+                # Target test: explicitly chosen or default to next-not-yet-passed.
+                target_test_pk = request.POST.get("add_test", "").strip()
+                if not target_test_pk or not target_test_pk.isdigit():
+                    fallback = _determine_next_not_yet_passed(user, course)
+                    if fallback:
+                        target_test_pk = str(fallback.pk)
+
+                if not target_test_pk or not target_test_pk.isdigit():
+                    messages.error(
+                        request, 
+                        "No test selected and no default available.",
+                    )
+                else:
+                    try:
+                        target_test = Test.objects.get(
+                            pk=int(target_test_pk), course=course,
+                        )
+                        # Duplicate guard.
+                        already = TestRegistration.objects.filter(
+                            user=user, test=target_test, test_date=test_date,
+                        ).exists()
+                        if already:
+                            messages.warning(
+                                request,
+                                "%s is already registered for %s on this date." % (
+                                    user.username, target_test.title,
+                                ),
+                            )
+                        else:
+                            with transaction.atomic():
+                                TestRegistration.objects.create(
+                                    user=user,
+                                    test=target_test,
+                                    test_date=test_date,
+                                )
+                            messages.success(
+                                request,
+                                "Added %s to %s on this date." % (
+                                    user.username, target_test.title,
+                                ),
+                            )
+                    except Test.DoesNotExist:
+                        messages.error(request, "Invalid test selected.")
+        except User.DoesNotExist:
+            messages.error(request, "User not found.")
+
+        # After adding a participant reload registrations and return early so
+        # we keep the form with the new row visible.
+        registrations = (
+            TestRegistration.objects.filter(test_date=test_date)
+            .select_related("user", "test", "result")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
+        return _render_record_results(
+            request, course, ctx, test_date, registrations,
+            slug=slug, test_date_id=test_date_id,
+        )
+
+    # -- change existing registration's test --------------------------------------
+    change_reg_pk = request.POST.get("change_registration")
+    if change_reg_pk and change_reg_pk.strip().isdigit():
+        try:
+            reg = TestRegistration.objects.get(pk=int(change_reg_pk))
+            new_test_pk = request.POST.get(f"new_test_{change_reg_pk}")
+            if not new_test_pk or not new_test_pk.strip().isdigit():
+                # No explicit choice → default to next-not-yet-passed.
+                fallback = _determine_next_not_yet_passed(reg.user, course)
+                if fallback:
+                    new_test_pk = str(fallback.pk)
+
+            if not new_test_pk or not new_test_pk.strip().isdigit():
+                messages.error(request, "No test selected.")
+            else:
+                target_test = Test.objects.get(
+                    pk=int(new_test_pk), course=course,
+                )
+                # Duplicate guard (exclude own registration if changing to same test).
+                already = TestRegistration.objects.filter(
+                    user=reg.user, test=target_test, test_date=test_date,
+                ).exclude(pk=reg.pk).exists()
+                if already:
+                    messages.warning(
+                        request,
+                        "%s is already registered for %s on this date." % (
+                            reg.user.username, target_test.title,
+                        ),
+                    )
+                else:
+                    with transaction.atomic():
+                        reg.test = target_test
+                        reg.save()
+                    messages.success(
+                        request,
+                        "Changed registration to %s for %s." % (
+                            target_test.title, reg.user.username,
+                        ),
+                    )
+        except (TestRegistration.DoesNotExist, Test.DoesNotExist):
+            messages.error(request, "Invalid request.")
+
+        registrations = (
+            TestRegistration.objects.filter(test_date=test_date)
+            .select_related("user", "test", "result")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
+        return _render_record_results(
+            request, course, ctx, test_date, registrations,
+            slug=slug, test_date_id=test_date_id,
+        )
+
+    # -- save results (grade submission) ------------------------------------------
     if request.method == "POST":
         parsed = []
         errors = []
@@ -1283,16 +1415,9 @@ def record_test_results(
         if errors:
             for error in errors:
                 messages.error(request, error)
-            return render(
-                request,
-                "courses/instructor/record_test_results.html",
-                {
-                    "course": course,
-                    "ctx": ctx,
-                    "active_tab": "manage_course_runs",
-                    "test_date": test_date,
-                    "registrations": registrations,
-                },
+            return _render_record_results(
+                request, course, ctx, test_date, registrations,
+                slug=slug, test_date_id=test_date_id,
             )
 
         for reg, attended, score, passed, notes in parsed:
@@ -1314,6 +1439,80 @@ def record_test_results(
             test_date_id=test_date_id,
         )
 
+    return _render_record_results(
+        request, course, ctx, test_date, registrations,
+        slug=slug, test_date_id=test_date_id,
+    )
+
+
+def _determine_next_not_yet_passed(user, course):
+    """
+    Return the lowest-numbered Test in *course* that the user has **not** yet
+    passed.  A test counts as passed when a non-Demo TestResult exists with
+    ``attended=True`` and ``passed=True``.
+
+    Returns ``None`` if every test is already passed.
+    """
+    from courses.models import CourseRun, Test, TestRegistration
+
+    tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+
+    # Gather per-test pass status across all runs (excluding demo).
+    regs = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .exclude(test_date__course_run__status=CourseRun.Status.DEMO)
+        .select_related("result")
+    )
+    passed_tests = set()
+    for r in regs:
+        if (
+            hasattr(r, "result")
+            and r.result is not None
+            and r.result.attended
+            and r.result.passed is True
+        ):
+            passed_tests.add(r.test_id)
+
+    for test in tests:
+        if test.pk not in passed_tests:
+            return test
+    return None
+
+
+def _render_record_results(
+    request, course, ctx, test_date,
+    registrations, slug=None, test_date_id=None,
+):
+    """
+    Render the record-test-results template with all data needed for both
+    grading and structural corrections (add walk-ins, change tests).
+    """
+    query_registrations = (
+        TestRegistration.objects.filter(test_date=test_date)
+        .select_related("user", "test", "result")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+    all_tests = Test.objects.filter(course=course).order_by("running_number")
+
+    # All course participants (for the add-walk-in selector).
+    course_participants = CourseUser.objects.filter(
+        course=course, is_participant=True,
+    ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+
+    # Annotate each registration with its user's next-not-yet-passed test pk.
+    for reg in query_registrations:
+        fallback = _determine_next_not_yet_passed(reg.user, course)
+        if fallback:
+            reg.default_test_pk = int(fallback.pk)
+
+    # For the walk-in selector: annotate participants with their default test pk.
+    for cu in course_participants:
+        t = _determine_next_not_yet_passed(cu.user, course)
+        if t:
+            cu.default_test_pk = int(t.pk)
+
     return render(
         request,
         "courses/instructor/record_test_results.html",
@@ -1322,6 +1521,8 @@ def record_test_results(
             "ctx": ctx,
             "active_tab": "manage_course_runs",
             "test_date": test_date,
-            "registrations": registrations,
+            "registrations": query_registrations,
+            "course_tests": all_tests,
+            "course_participants": course_participants,
         },
     )
