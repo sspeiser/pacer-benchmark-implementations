@@ -1220,6 +1220,8 @@ def course_run_schedule(
 
 @login_required
 @with_course_context(require_instructor=True)
+
+
 def record_test_results(
     request,
     slug,
@@ -1228,6 +1230,13 @@ def record_test_results(
 ):
     """
     Record or edit test results for all registrations on a test date.
+
+    This view allows instructors to:
+    - Add walk-in participants who weren't pre-registered
+    - Change the test a participant is taking (defaulting to next unpassed test)
+    - Record attendance and notes independently of scores/pass-fail decisions
+    - Bypass normal registration deadlines for correction purposes
+    - Refuse duplicate registrations on the same date with explicit error messages
 
     """
     assert ctx is not None
@@ -1244,12 +1253,107 @@ def record_test_results(
         .order_by("user__last_name", "user__first_name", "user__username")
     )
 
+    # Collect all tests available for this course, ordered by number
+    course_tests = list(
+        Test.objects.filter(course=course).order_by("running_number")
+    )
+
+    # Get participants eligible to be added as walk-ins (all course users who are participants)
+    eligible_users = (
+        CourseUser.objects.filter(
+            course=course, is_participant=True
+        )
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__username")
+    )
+
+    # Pre-compute each user's next unpassed test for defaulting when changing registrations
+    calculator = ProgressCalculator(course)
+    overview_rows = calculator.get_instructor_overview()
+    next_test_map = {}
+    for row in overview_rows:
+        if row.next_test_number is not None:
+            try:
+                next_test = Test.objects.get(
+                    course=course, running_number=row.next_test_number
+                )
+                next_test_map[row.user_id] = next_test
+            except Test.DoesNotExist:
+                pass
+
     if request.method == "POST":
-        parsed = []
         errors = []
+
+        # Handle walk-in additions (new participants not previously registered)
+        add_user_id = request.POST.get("add_user_id", "").strip()
+        add_test_id = request.POST.get("add_test_id", "").strip()
+
+        if add_user_id and add_test_id:
+            try:
+                from django.contrib.auth.models import User, get_user_model
+                User = get_user_model()
+                add_user = User.objects.get(pk=add_user_id)
+                add_test = Test.objects.get(pk=add_test_id, course=course)
+            except (User.DoesNotExist, Test.DoesNotExist):
+                errors.append("Invalid user or test selected for walk-in addition.")
+            else:
+                # Check for duplicate registration (user + test + date)
+                existing = TestRegistration.objects.filter(
+                    user=add_user, test=add_test, test_date=test_date
+                ).exists()
+
+                if existing:
+                    name = add_user.get_full_name() or add_user.username
+                    errors.append(
+                        f"Cannot add {name}: this participant is already registered "
+                        f"for {add_test.title} on this date ({test_date.scheduled_at.strftime('%d.%m.%Y')})."
+                    )
+                else:
+                    # Create the new registration, bypassing deadlines by design
+                    TestRegistration.objects.create(
+                        user=add_user,
+                        test=add_test,
+                        test_date=test_date,
+                    )
+                    messages.success(
+                        request,
+                        f"Added {add_user.get_full_name() or add_user.username} "
+                        f"as walk-in for {add_test.title}.",
+                    )
+
+        # Handle per-row changes (test change, attendance, score, passed, notes)
+        test_changes = []
+        results_updates = []
 
         for reg in registrations:
             prefix = f"reg_{reg.id}"
+            
+            # Check if test was changed
+            new_test_id = request.POST.get(f"{prefix}_test", "").strip()
+            if new_test_id:
+                try:
+                    new_test = Test.objects.get(pk=new_test_id, course=course)
+                except Test.DoesNotExist:
+                    pass
+                else:
+                    if new_test != reg.test:
+                        # Check for duplicate registration on the same date after change
+                        would_duplicate = TestRegistration.objects.filter(
+                            user=reg.user, test=new_test, test_date=test_date
+                        ).exclude(pk=reg.pk).exists()
+
+                        if would_duplicate:
+                            name = reg.user.get_full_name() or reg.user.username
+                            errors.append(
+                                f"Cannot change test for {name} to {new_test.title}: "
+                                f"they are already registered for this test on this date. "
+                                "A participant may only have one registration per test date."
+                            )
+                        else:
+                            reg.test = new_test
+                            test_changes.append(reg)
+
+            # Parse result fields
             attended = request.POST.get(f"{prefix}_attended") == "on"
             score_str = request.POST.get(f"{prefix}_score_percentage", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
@@ -1279,11 +1383,15 @@ def record_test_results(
             elif passed_str == "false":
                 passed = False
 
-            parsed.append((reg, attended, score, passed, notes))
+            results_updates.append((reg, attended, score, passed, notes))
 
         if errors:
             for error in errors:
                 messages.error(request, error)
+            # Re-fetch registrations to reflect any partial state
+            reregs = TestRegistration.objects.filter(test_date=test_date).select_related(
+                "user", "test", "result"
+            ).order_by("user__last_name", "user__first_name", "user__username")
             return render(
                 request,
                 "courses/instructor/record_test_results.html",
@@ -1292,11 +1400,21 @@ def record_test_results(
                     "ctx": ctx,
                     "active_tab": "manage_course_runs",
                     "test_date": test_date,
-                    "registrations": registrations,
+                    "registrations": reregs,
+                    "registered_user_ids": {reg.user_id for reg in reregs},
+                    "course_tests": course_tests,
+                    "eligible_users": CourseUser.objects.filter(
+                        course=course, is_participant=True
+                    ).select_related("user").order_by("user__last_name", "user__first_name", "user__username"),
+                    "next_test_map": next_test_map,
                 },
             )
 
-        for reg, attended, score, passed, notes in parsed:
+        # Save test changes (changed registrations)
+        TestRegistration.objects.bulk_update(test_changes, ["test"])
+
+        # Update results (attended, score, passed, notes)
+        for reg, attended, score, passed, notes in results_updates:
             TestResult.objects.update_or_create(
                 test_registration=reg,
                 defaults={
@@ -1324,5 +1442,10 @@ def record_test_results(
             "active_tab": "manage_course_runs",
             "test_date": test_date,
             "registrations": registrations,
+            "registered_user_ids": {reg.user_id for reg in registrations},
+            "course_tests": course_tests,
+            "eligible_users": eligible_users,
+            "next_test_map": next_test_map,
         },
     )
+

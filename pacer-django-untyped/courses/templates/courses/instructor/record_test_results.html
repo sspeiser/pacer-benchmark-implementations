@@ -15,9 +15,10 @@
     {% endfor %}
 {% endif %}
 
-{% if registrations %}
 <form method="post">
     {% csrf_token %}
+    
+    {% if registrations %}
     <table>
         <thead>
             <tr>
@@ -35,7 +36,17 @@
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
-                <td>{{ reg.test.title }}</td>
+                <td>
+                    <select name="reg_{{ reg.id }}_test" data-user-id="{{ reg.user_id }}">
+                        {% for test in course_tests %}
+                            {% ifequal test.pk reg.test.pk %}
+                                <option value="{{ test.pk }}" selected>{{ test.title }}</option>
+                            {% else %}
+                                <option value="{{ test.pk }}">{{ test.title }}</option>
+                            {% endifequal %}
+                        {% endfor %}
+                    </select>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -64,14 +75,68 @@
             {% endfor %}
         </tbody>
     </table>
+    {% else %}
+    <p class="muted mb-sm">No registrations for this test date yet. Add a walk-in participant below.</p>
+    {% endif %}
+
+    <hr>
+    
+    <h2>Add Walk-in Participant</h2>
+    <p class="muted mb-sm">
+        Add a participant who was not pre-registered for this test date.
+        Instructors may bypass normal registration deadlines with this form.
+    </p>
+    
+    <div class="row mt-sm mb">
+        <div class="col">
+            <label for="add_user_id" class="block muted mb-xs">Participant</label>
+            <select name="add_user_id" id="add_user_id" style="width: 100%;">
+                <option value="">— Select a participant —</option>
+                {% for cu in eligible_users %}
+                    <option value="{{ cu.user.pk }}"
+                        {% if cu.user.pk in registered_user_ids %}disabled{% endif %}>
+                        {{ cu.user.get_full_name|default:cu.user.username }}
+                        {% if cu.user.pk in registered_user_ids %}(already registered){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col">
+            <label for="add_test_id" class="block muted mb-xs">Test</label>
+            <select name="add_test_id" id="add_test_id" style="width: 100%;">
+                <option value="">— Select a test —</option>
+                {% for test in course_tests %}
+                    <option value="{{ test.pk }}">{{ test.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" class="btn-primary">Save All</button>
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
-{% else %}
-<p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
-{% endif %}
+
+<!-- Store next-test map data for JavaScript to default walk-in test selection -->
+<script>
+var nextTestMap = {
+    {% for user_id, test in next_test_map.items %}
+        "{{ user_id }}": {{ test.pk }},
+    {% endfor %}
+};
+document.addEventListener('DOMContentLoaded', function() {
+    var addUserSelect = document.getElementById('add_user_id');
+    var addTestSelect = document.getElementById('add_test_id');
+    if (addUserSelect && addTestSelect) {
+        addUserSelect.addEventListener('change', function() {
+            var userId = this.value;
+            if (userId && nextTestMap[userId]) {
+                addTestSelect.value = nextTestMap[userId];
+            }
+        });
+    }
+});
+</script>
 
 {% endblock %}
