@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1488,5 +1489,116 @@ def record_test_results(
             "enriched_registrations": enriched_registrations,
             "course_tests": course_tests,
             "add_participants": add_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student.
+
+    Shows the student across their whole history in the course:
+    - Headline statistics (same figures as run overview)
+    - Course runs they are enrolled in
+    - Unit progress (finished and in-progress units)
+    - Complete test history (all registrations with results)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    student = get_object_or_404(User, id=user_id)
+
+    # Verify the student is a participant of this course
+    course_user = CourseUser.objects.filter(
+        user=student, course=course, is_participant=True
+    ).first()
+    if course_user is None:
+        from django.http import Http404
+        raise Http404("This user is not a participant in this course.")
+
+    pace = course_user.pace or "normal"
+
+    # Build statistics using ProgressCalculator (same computation as run overview)
+    calc = ProgressCalculator(course)
+    all_participants = calc.get_instructor_overview()
+    student_stats = None
+    for p in all_participants:
+        if p.user_id == student.id:
+            student_stats = p
+            break
+
+    if student_stats is None:
+        from django.http import Http404
+        raise Http404("Participant statistics not found.")
+
+    # Get course runs the student is enrolled in (excluding demo runs for display)
+    student_enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Get unit progress: all units with their finish/started status
+    student_progress = (
+        UnitProgress.objects.filter(
+            user=student, unit__course=course
+        ).select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = []
+    in_progress_units = []
+    for prog in student_progress:
+        if prog.is_finished:
+            finished_units.append({
+                "unit": prog.unit,
+                "finished_at": prog.finished_at,
+            })
+        elif prog.is_started:
+            in_progress_units.append({
+                "unit": prog.unit,
+                "started_at": prog.started_at,
+            })
+
+    # Get test history: all registrations with results
+    student_registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    # Get next test using the same helper as run overview
+    next_test = _get_next_not_passed_test(student, course)
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "student_stats": student_stats,
+            "pace": pace,
+            "next_test": next_test,
+            "student_enrollments": student_enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "registrations": student_registrations,
         },
     )
