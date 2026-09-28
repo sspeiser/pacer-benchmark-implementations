@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$availableParticipants := index .Data "AvailableParticipants"}}
+{{$allTests := index .Data "AllTests"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -30,13 +32,26 @@
         </thead>
         <tbody>
         {{range $registrations}}
+        {{$reg := .}}
         {{$regID := printf "%d" .Reg.ID}}
         <tr>
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>
+                <span class="small muted" style="display:block;margin-bottom:0.5rem;">Current: #{{$reg.Test.RunningNumber}} {{$reg.Test.Title}}</span>
+                <!-- Change test dropdown -->
+                <select name="change_test_{{$regID}}" style="width:auto;">
+                    <option value="" selected>— (keep current)</option>
+                    {{range $allTests}}
+                    {{$test := .}}
+                    {{if ne $test.ID $reg.Test.ID}}
+                    <option value="{{$test.ID}}">#{{$test.RunningNumber}}: {{$test.Title}}</option>
+                    {{end}}
+                    {{end}}
+                </select>
+            </td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
                     <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
@@ -62,6 +77,39 @@
         {{end}}
         </tbody>
     </table>
+
+    <!-- Add participant section -->
+    <div class="mt" style="border-top:1px solid var(--border);padding-top:var(--spacing);margin-top:var(--spacing);">
+        <h3>Add Participant (Walk-in)</h3>
+        {{if $availableParticipants}}
+        <div style="display:flex;gap:var(--spacing);align-items:flex-end;flex-wrap:wrap;">
+            <div>
+                <label for="add_user_id" class="small">Participant:</label><br>
+                <select name="add_user_id" id="add_user_id" style="width:18rem;">
+                    <option value="">— Select participant —</option>
+                    {{range $availableParticipants}}
+                    <option value="{{.UserID}}">{{.FullName}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="add_test_id" class="small">Test (optional):</label><br>
+                <select name="add_test_id" id="add_test_id" style="width:20rem;">
+                    <option value="">Auto-assign next unpassed test</option>
+                    {{range $allTests}}
+                    <option value="{{.ID}}">#{{.RunningNumber}}: {{.Title}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <button type="submit" name="add_participant" value="1" class="btn-primary">Add Participant</button>
+            </div>
+        </div>
+        {{else}}
+        <div class="muted small">No available participants to add (all enrolled students are registered).</div>
+        {{end}}
+    </div>
+
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
     </div>
