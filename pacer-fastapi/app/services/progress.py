@@ -138,6 +138,10 @@ class ParticipantInfo:
     next_unit: str = "—"
     next_test: str = "—"
     course_run_count: int = 0
+    test_failures: int = 0
+    next_test_id: str | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
 
 class ProgressCalculator:
