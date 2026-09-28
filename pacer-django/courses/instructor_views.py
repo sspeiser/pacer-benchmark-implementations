@@ -651,6 +651,7 @@ def course_run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_instructor_overview(course_run=course_run)
+    test_summary = calc.get_test_summary_table(course_run=course_run)
 
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -669,8 +670,9 @@ def course_run_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Status",
         ])
 
@@ -686,8 +688,9 @@ def course_run_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "No",
                 p.status.label,
             ])
 
@@ -702,6 +705,7 @@ def course_run_overview(
             "active_tab": "manage_course_runs",
             "course_run": course_run,
             "participants": participants,
+            "test_summary": test_summary,
         },
     )
 
@@ -953,7 +957,6 @@ def participant_overview(
             "Username",
             "Email",
             "Pace",
-            "Earliest Course Run",
             "Units Completed",
             "Units Due",
             "Units %",
@@ -961,8 +964,9 @@ def participant_overview(
             "Tests Due",
             "Tests %",
             "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Open Failures",
+            "Days Since Last Attended",
+            "Registered Ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -974,7 +978,6 @@ def participant_overview(
                 p.username,
                 p.email,
                 p.pace,
-                p.earliest_course_run or "",
                 p.units_completed,
                 p.units_due,
                 f"{p.units_percentage}%",
@@ -982,8 +985,9 @@ def participant_overview(
                 p.tests_due,
                 f"{p.tests_percentage}%",
                 p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.open_failures,
+                p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                "Yes" if p.registered_ahead else "No",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,

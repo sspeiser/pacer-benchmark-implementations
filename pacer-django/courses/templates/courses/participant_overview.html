@@ -36,12 +36,12 @@
         <tr>
             <th data-sort="string">Name</th>
             <th data-sort="string">Pace</th>
-            <th data-sort="string">Course Run</th>
-            <th data-sort="number">Units</th>
-            <th data-sort="number">Tests</th>
-            <th data-sort="number">Failed</th>
-            <th data-sort="string">Next Unit</th>
-            <th data-sort="string">Next Test</th>
+            <th data-sort="number">Units completed</th>
+            <th data-sort="number">Tests completed</th>
+            <th data-sort="number">Tests failed</th>
+            <th data-sort="number">Open failures</th>
+            <th data-sort="number">Days since last attended</th>
+            <th data-sort="string">Registered ahead</th>
             <th data-sort="number">Status</th>
         </tr>
     </thead>
@@ -53,7 +53,6 @@
                 <div class="muted small">{{ p.email }}</div>
             </td>
             <td>{{ p.pace|title }}</td>
-            <td class="muted">{{ p.earliest_course_run|default:"—" }}</td>
             <td>
                 {{ p.units_completed }}/{{ p.units_due }}
                 <span class="muted small">({{ p.units_percentage }}%)</span>
@@ -76,19 +75,30 @@
                 {% endif %}
             </td>
             <td>
-                {% if p.next_unit_number %}
-                Unit {{ p.next_unit_number }}
-                <div class="muted small">{{ p.next_unit_title|truncatewords:5 }}</div>
+                {% if p.open_failures > 0 %}
+                <span class="status status-yellow">{{ p.open_failures }}</span>
                 {% else %}
-                <span class="muted">—</span>
+                <span class="muted">0</span>
                 {% endif %}
             </td>
             <td>
-                {% if p.next_test_number %}
-                Test {{ p.next_test_number }}
-                <div class="muted small">{{ p.next_test_title|truncatewords:5 }}</div>
+                {% if p.days_since_last_attended is not None %}
+                    {% if p.days_since_last_attended > 14 %}
+                        <span class="status status-yellow">{{ p.days_since_last_attended }}</span>
+                    {% elif p.days_since_last_attended > 7 %}
+                        <span class="status status-yellow">{{ p.days_since_last_attended }}</span>
+                    {% else %}
+                        {{ p.days_since_last_attended }}
+                    {% endif %}
                 {% else %}
-                <span class="muted">—</span>
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if p.registered_ahead %}
+                    <span class="status status-green">Yes</span>
+                {% else %}
+                    <span class="muted">No</span>
                 {% endif %}
             </td>
             <td data-sort-value="{{ p.status.name }}">
