@@ -90,6 +90,7 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
+	mux.HandleFunc("GET /courses/{slug}/instructor/students/{userID}", handlers.StudentDetail(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunNewForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new/{$}", handlers.CourseRunCreate(database))

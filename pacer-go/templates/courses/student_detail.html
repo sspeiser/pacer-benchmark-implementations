@@ -1,0 +1,134 @@
+{{template "base" .}}
+{{block "title" .}}{{end}}
+{{define "page"}}
+<div class="max-w-[90rem] mx-auto space-y-8 pt-4">
+  <section>
+    <h1 class="text-3xl font-semibold tracking-tight mb-6">{{.Data.FirstName}} {{.Data.LastName}}</h1>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div>
+        <dt class="text-xs uppercase text-muted-foreground">Username</dt>
+        <dd class="mt-1 font-mono">{{.Data.Student}}</dd>
+      </div>
+      <div>
+        <dt class="text-xs uppercase text-muted-foreground">Email</dt>
+        <dd class="mt-1 break-all">{{.Data.Email}}</dd>
+      </div>
+      <div>
+        <dt class="text-xs uppercase text-muted-foreground">Pace</dt>
+        <dd class="mt-1 capitalize">{{.Data.Pace}}</dd>
+      </div>
+      <div>
+        <dt class="text-xs uppercase text-muted-foreground">Course runs</dt>
+        <dd class="mt-1 font-mono">{{.Data.RunCount}}</dd>
+      </div>
+      <div>
+        <dt class="text-xs uppercase text-muted-foreground">Test failures</dt>
+        <dd class="mt-1 font-mono">{{.Data.TestFailures}}</dd>
+      </div>
+    </div>
+  </section>
+
+  <!-- Course runs -->
+  <section class="rounded-lg border bg-card p-5 space-y-4">
+    <h2 class="text-xl font-semibold">Course runs</h2>
+    {{if .Data.RunCount}}
+    <ul class="divide-y">{{range .Data.EnrolledRuns}}
+      <li class="py-3 flex items-center justify-between">
+        <span><a href="/courses/{{$.Course.Slug}}/instructor/courseruns/{{.ID}}"
+                 class="font-medium">{{.Title}}</a></span>
+        <span class="text-xs text-muted-foreground">{{.StartDate}}</span>
+      </li>{{end}}
+    </ul>
+    {{else}}
+    <div class="py-6 text-center text-sm text-muted-foreground">No course runs found.</div>
+    {{end}}
+  </section>
+
+  <!-- Unit progress -->
+  <section class="rounded-lg border bg-card p-5 space-y-4">
+    <h2 class="text-xl font-semibold">Unit progress</h2>
+    <dl class="grid grid-cols-2 sm:grid-cols-3 gap-6">
+      <div class="space-y-1">
+        <dt class="text-xs uppercase text-muted-foreground">Total units (course)</dt>
+        <dd class="font-mono text-xl">{{.Data.TotalUnits}}</dd>
+      </div>
+      <div class="space-y-1">
+        <dt class="text-xs uppercase text-muted-foreground">finished</dt>
+        <dd class="font-mono text-xl">{{.Data.UnitsFinished}}</dd>
+      </div>
+      <div class="space-y-1">
+        <dt class="text-xs uppercase text-muted-foreground">in progress</dt>
+        <dd class="font-mono text-xl">{{.Data.UnitsInProgress}}</dd>
+      </div>
+    </dl>
+    {{if .Data.TotalUnits}}
+    <div class="h-4 bg-secondary rounded-full overflow-hidden">
+      <div class="bg-primary h-full rounded-full" style="width:{{div .Data.UnitsFinished 100 .Data.TotalUnits}}%"></div>
+    </div>
+    {{else}}
+    <span class="sr-only">Total units: {{.Data.TotalUnits}}</span>
+    {{end}}
+  </section>
+
+  <!-- Test history -->
+  <section class="rounded-lg border bg-card p-5 space-y-4">
+    <h2 class="text-xl font-semibold">Test scores</h2>
+    {{if .Data.TestEntries}}
+    <table class="w-full text-sm">
+      <colgroup>
+        <col span="1" style="width:7%"/>
+        <col span="1" style="width:20%"/>
+        <col/>
+        <col span="1" style="width:8%"/>
+        <col span="1" style="width:8%"/>
+      </colgroup>
+      <thead class="text-left text-xs uppercase text-muted-foreground">
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Test</th>
+          <th scope="col"></th>
+          <th scope="col">Score</th>
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y text-foreground">{{range .Data.TestEntries}}
+        <tr>
+          <td>{{.TestNumber}}</td>
+          <td>{{.TestTitle}}</td>
+          <td class="text-xs text-muted-foreground">
+            {{with .ScheduledAt}}{{.Format "2 Jan 2006"}}{{end}}
+          </td>
+          <td>
+    {{if .Percentage}}
+      {{printf "%.0f" .Percentage}}%
+    {{else if and .Attended (ne .Attended.Bool true)}}
+      —
+    {{else}}
+      —
+    {{end}}
+          </td>
+          <td>{{if .Passed}}
+              {{if .Passed.Bool}}
+                <span><span class="inline-flex items-center gap-1 rounded bg-green-50 text-green-700 px-2 py-0.5 text-xs font-medium border border-green-300">passed</span></span>
+              {{else}}
+                <span><span class="inline-flex items-center gap-1 rounded bg-yellow-50 text-yellow-700 px-2 py-0.5 text-xs font-medium border border-yellow-300">awaiting</span></span>
+              {{end}}
+            {{else}}
+              <span><span class="inline-flex items-center gap-1 rounded bg-yellow-50 text-yellow-700 px-2 py-0.5 text-xs font-medium border border-yellow-300">awaiting</span></span>
+            {{end}}</td>
+        </tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="py-6 text-center text-sm text-muted-foreground">No test results.</div>
+    {{end}}
+  </section>
+
+  <nav class="flex items-center gap-4 pt-4">
+    <a href="/courses/{{.Course.Slug}}/instructor/participants"
+       class="inline-flex items-center gap-2 text-sm underline underline-offset-4">← Back to participants</a>
+  </nav>
+</div>{{end}}
+
+{{template "function_div" .DivTemplate}}{{/* internal helper injected by handlers */}}

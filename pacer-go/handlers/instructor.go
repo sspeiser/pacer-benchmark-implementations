@@ -1652,6 +1652,173 @@ func ExportTestDateCSV(db *sql.DB) http.HandlerFunc {
 	}
 }
 
+// StudentDetail shows a read-only student detail page for an instructor.
+func StudentDetail(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		slashRoute := r.PathValue("slug")
+		userIDStr := r.PathValue("userID")
+		studentID, err := strconv.ParseInt(userIDStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		course, cu := requireInstructor(w, r, db, slashRoute)
+		if course == nil {
+			return
+		}
+
+		// Verify the student is a participant of this course
+		var studentEmail, studentUsername, studentFirstName, studentLastName string
+		var studentPace string
+		err = db.QueryRow(`
+			SELECT u.email, u.username, u.first_name, u.last_name, cu.pace
+			FROM users u
+			JOIN course_users cu ON cu.user_id = u.id
+			WHERE u.id = ? AND cu.course_id = ? AND cu.is_participant = 1`,
+			studentID, course.ID).Scan(&studentEmail, &studentUsername,
+			&studentFirstName, &studentLastName, &studentPace)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		// Pace display name
+		paceLabel := studentPace
+		if paceLabel == "" {
+			paceLabel = "regular"
+		}
+
+		// --- Course runs count and list ---
+		var runCount int
+		db.QueryRow(`SELECT COUNT(*) FROM course_run_enrollments WHERE user_id = ? 
+			AND course_run_id IN (SELECT id FROM course_runs WHERE course_id = ?)`,
+			studentID, course.ID).Scan(&runCount)
+
+		type EnrolledRun struct {
+			ID        int64
+			Title     string
+			StartDate string
+		}
+		var enrolledRuns []EnrolledRun
+		runsRows, err := db.Query(`
+			SELECT cr.id, cr.title, cr.start_date
+			FROM course_runs cr
+			JOIN course_run_enrollments cre ON cre.course_run_id = cr.id
+			WHERE cre.user_id = ? AND cr.course_id = ?
+			ORDER BY cre.sequence ASC`, studentID, course.ID)
+		if err == nil {
+			for runsRows.Next() {
+				var run EnrolledRun
+				err = runsRows.Scan(&run.ID, &run.Title, &run.StartDate)
+				if err != nil {
+					break
+				}
+				enrolledRuns = append(enrolledRuns, run)
+			}
+			runsRows.Close()
+		}
+
+		// --- Unit progress summary across all runs in this course ---
+		var unitsFinished int
+		upRows, err := db.Query(`SELECT finished_at FROM unit_progress up
+			JOIN units u ON u.id = up.unit_id
+			WHERE up.user_id = ? AND u.course_id = ?`, studentID, course.ID)
+		unitsDone := 0
+		if err == nil {
+			for upRows.Next() {
+				var finishedAt sql.NullTime
+				err = upRows.Scan(&finishedAt)
+				if err != nil {
+					break
+				}
+				unitsDone++
+				if finishedAt.Valid && !finishedAt.Time.IsZero() {
+					unitsFinished++
+				}
+			}
+			upRows.Close()
+		}
+
+		// Course totals for context
+		var totalTests, totalUnits int
+		db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
+		db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
+
+		// --- Test history: all registrations with results and schedules ---
+		type TestEntry struct {
+			TestNumber  int
+			TestTitle   string
+			ScheduledAt *time.Time
+			Attended    sql.NullBool
+			Percentage  *float64
+			Passed      sql.NullBool
+		}
+		var testEntries []TestEntry
+		testsRows, err := db.Query(`
+			SELECT t.running_number, t.title,
+			       td.scheduled_at,
+			       res.attended, res.percentage, res.passed
+			FROM test_registrations tr
+			JOIN tests t ON t.id = tr.test_id
+			JOIN test_dates td ON td.id = tr.test_date_id
+			LEFT JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND t.course_id = ?
+			ORDER BY t.running_number, td.scheduled_at DESC`, studentID, course.ID)
+		if err == nil {
+			for testsRows.Next() {
+				var te TestEntry
+				var nullPct sql.NullFloat64
+				err = testsRows.Scan(&te.TestNumber, &te.TestTitle, &te.ScheduledAt,
+					&te.Attended, &nullPct, &te.Passed)
+				if err != nil {
+					break
+				}
+				if nullPct.Valid {
+					pct := nullPct.Float64
+					te.Percentage = &pct
+				}
+				testEntries = append(testEntries, te)
+			}
+			testsRows.Close()
+		}
+
+		// Total test failures (attended and graded as failing)
+		var totalFailureCount int
+		for _, te := range testEntries {
+			if te.Attended.Valid && te.Attended.Bool && te.Passed.Valid && !te.Passed.Bool {
+				totalFailureCount++
+			}
+		}
+
+		user := MustGetUser(r)
+		tmpl.Render(w, "courses/student_detail.html", PageData{
+			User:       user,
+			Course:     course,
+			CourseUser: cu,
+			Flash:      ConsumeFlash(w, r),
+			ActiveTab:  "instructor",
+			Data: map[string]any{
+				"Student":         studentUsername,
+				"StudentID":       studentID,
+				"Email":           studentEmail,
+				"FirstName":       studentFirstName,
+				"LastName":        studentLastName,
+				"Pace":            paceLabel,
+				"RunCount":        runCount,
+				"TestFailures":    totalFailureCount,
+				"UnitsDone":       unitsDone,
+				"UnitsFinished":   unitsFinished,
+				"UnitsInProgress": unitsDone - unitsFinished,
+				"TotalTests":      totalTests,
+				"TotalUnits":      totalUnits,
+				"TestEntries":     testEntries,
+			},
+		})
+	}
+}
+
+
 // RecordTestResultsForm shows the results recording form.
 func RecordTestResultsForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
