@@ -5,6 +5,8 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$courseTests := index .Data "CourseTests"}}
+{{$available := index .Data "Available"}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
@@ -16,7 +18,7 @@
 {{if not $registrations}}
 <div class="alert alert-info">No registrations for this test date.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
+<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/" id="results-form">
     <table>
         <thead>
             <tr>
@@ -26,20 +28,22 @@
                 <th>Percentage</th>
                 <th>Passed</th>
                 <th>Notes</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
         {{range $registrations}}
         {{$regID := printf "%d" .Reg.ID}}
-        <tr>
+        {{$nextTestID := .NextTestID}}
+        <tr data-reg-id="{{$regID}}">
             <td>
                 <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
                 <span class="muted small">{{.User.Email}}</span>
             </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
+            <td>{{.Test.Title}}</td>
             <td>
                 <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
+                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{else}}selected{{end}}>No</option>
                     <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
                 </select>
             </td>
@@ -58,6 +62,14 @@
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
                     value="{{if .Result}}{{.Result.Notes}}{{end}}">
             </td>
+            <td>
+                <select class="new-test-select" data-registration="{{$regID}}" style="width:auto;">
+                    {{range $courseTests}}
+                    {{if eq .ID $nextTestID}}<option value="{{.ID}}" selected>{{.Title}}</option>{{else}}<option value="{{.ID}}">{{.Title}}</option>{{end}}
+                    {{end}}
+                </select>
+                <button type="button" class="btn change-test-btn" data-registration="{{$regID}}" style="font-size:0.8em;padding:2px 6px;margin-left:4px;">Change test</button>
+            </td>
         </tr>
         {{end}}
         </tbody>
@@ -67,6 +79,66 @@
     </div>
 </form>
 {{end}}
+
+<div class="mt">
+    <h3>Add participant</h3>
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/add-participant/" style="display:inline-flex;flex-wrap:wrap;gap:0.5em;align-items:center;">
+        <select name="participant">
+            {{range $available}}
+            <option value="{{.UserID}}">{{.Username}}</option>
+            {{end}}
+        </select>
+        <select name="test">
+            <option value="">Next not-yet-passed</option>
+            {{range $courseTests}}
+            <option value="{{.ID}}">{{.Title}}</option>
+            {{end}}
+        </select>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </form>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var changeTestBtns = document.querySelectorAll('.change-test-btn');
+    changeTestBtns.forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var regId = this.dataset.registration;
+            var row = document.querySelector('tr[data-reg-id="' + regId + '"]');
+            var newTestSelect = row ? row.querySelector('.new-test-select') : null;
+            if (!newTestSelect) return;
+
+            var newTestId = newTestSelect.value;
+
+            // Build URL path by replacing results/ with change-test/
+            var formAction = document.getElementById('results-form').action;
+            var changeTestUrl = formAction.replace('results/', 'change-test/');
+
+            // Create and submit a hidden form for this specific action
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = changeTestUrl;
+            form.style.display = 'none';
+
+            var regInput = document.createElement('input');
+            regInput.type = 'hidden';
+            regInput.name = 'registration_id';
+            regInput.value = regId;
+
+            var testInput = document.createElement('input');
+            testInput.type = 'hidden';
+            testInput.name = 'new_test';
+            testInput.value = newTestId;
+
+            form.appendChild(regInput);
+            form.appendChild(testInput);
+            document.body.appendChild(form);
+            form.submit();
+        });
+    });
+});
+</script>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
