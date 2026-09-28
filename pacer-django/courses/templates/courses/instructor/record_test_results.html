@@ -15,8 +15,34 @@
     {% endfor %}
 {% endif %}
 
+{% if course_tests %}
+<form method="post" class="mb" style="display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_participant">
+    <div>
+        <label for="new_participant_id">Participant</label><br>
+        <select id="new_participant_id" name="new_participant_id" required style="width: 12rem;">
+            <option value="">— select —</option>
+            {% for cp in course_participants %}
+            <option value="{{ cp.user.id }}">{{ cp.user.username }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="new_test_id">Test</label><br>
+        <select id="new_test_id" name="new_test_id">
+            <option value="">Default (next not-yet-passed)</option>
+            {% for t in course_tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="btn-primary">Add participant</button>
+</form>
+{% endif %}
+
 {% if registrations %}
-<form method="post">
+<form method="post" id="results-form">
     {% csrf_token %}
     <table>
         <thead>
@@ -35,7 +61,24 @@
                 <td>
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
-                <td>{{ reg.test.title }}</td>
+                <td>
+                    {{ reg.test.title }}
+                    <!-- Change test inline -->
+                    <span class="change-test-cell" style="display:inline-block; margin-top: 0.25rem;">
+                        <select name="reg_{{ reg.id }}_change_test_to" 
+                                id="reg_{{ reg.id }}_change_test_to"
+                                data-reg-id="{{ reg.id }}"
+                                data-user-id="{{ reg.user.id }}"
+                                class="change-test-select">
+                            {% for t in course_tests %}
+                            <option value="{{ t.id }}">{{ t.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" 
+                                class="btn-small change-test-btn"
+                                data-reg-id="{{ reg.id }}">Change test</button>
+                    </span>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -71,8 +114,62 @@
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
+
+<!-- Hidden form for change-test submissions -->
+<form method="post" id="change-test-form" style="display:none;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="change_test">
+    <input type="hidden" name="reg_id" id="change_test_reg_id">
+    <input type="hidden" name="new_test_id" id="change_test_new_test_id">
+</form>
+
+<!-- Data for setting default test selections -->
+<script>
+var NEXT_NOT_PASSED_TEST_MAP = {{ next_not_passed|default:"{}"|safe }};
+console.log('NEXT_NOT_PASSED_TEST_MAP:', NEXT_NOT_PASSED_TEST_MAP);
+
+(function() {
+    // Set default values for change-test selects
+    var selects = document.querySelectorAll('.change-test-select');
+    console.log('Found', selects.length, 'change-test-select elements');
+    
+    selects.forEach(function(select) {
+        var regId = select.dataset.regId;
+        var userId = String(select.dataset.userId);
+        console.log('Select for regId:', regId, 'userId:', userId, 'type:', typeof userId);
+        
+        if (userId && NEXT_NOT_PASSED_TEST_MAP[userId]) {
+            var newValue = String(NEXT_NOT_PASSED_TEST_MAP[userId]);
+            
+            // Only set the value if it exists as an option in this select
+            for (var i = 0; i < select.options.length; i++) {
+                if (select.options[i].value === newValue) {
+                    console.log('Setting select value to valid test:', newValue, '(was:', select.value + ')');
+                    select.selectedIndex = i;
+                    break;
+                }
+            }
+        } else {
+            console.log('No default test mapped for userId:', userId);
+        }
+    });
+
+    // Handle change-test button clicks
+    document.querySelectorAll('.change-test-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var regId = this.dataset.regId;
+            var select = document.getElementById('reg_' + regId + '_change_test_to');
+            var form = document.getElementById('change-test-form');
+            
+            document.getElementById('change_test_reg_id').value = regId;
+            document.getElementById('change_test_new_test_id').value = select.value;
+            form.submit();
+        });
+    });
+})();
+</script>
 {% else %}
-<p class="muted">No registrations for this test date.</p>
+<p class="muted">No registrations for this test date yet. Use the form below to add participants.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
