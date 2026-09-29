@@ -89,7 +89,12 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.CourseRunList(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreateGet(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditGet(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditPost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -172,6 +177,20 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 	})
 }
 
+// slashRewrittenRoutes are request paths that are accepted with a trailing
+// slash but registered without one. Rather than redirecting (which would
+// drop a POST method/body), the trailing slash is stripped and the request
+// continues as-is.
+var slashRewrittenRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
+}
+
 // slashTerminatedRoutes lists the routes that are intentionally registered
 // with a literal trailing slash (matching Django's URLs), keyed by method.
 // stripTrailingSlash must leave these untouched. We can't detect this via
@@ -199,6 +218,15 @@ func stripTrailingSlash(next http.Handler) http.Handler {
 		p := r.URL.Path
 		if p != "/" && strings.HasSuffix(p, "/") {
 			key := r.Method + " " + p
+			for _, re := range slashRewrittenRoutes {
+				if re.MatchString(key) {
+					// Canonical form is registered without the slash; strip it
+					// in place so POSTs keep their method and body.
+					r.URL.Path = strings.TrimRight(p, "/")
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
 			exempt := false
 			for _, re := range slashTerminatedRoutes {
 				if re.MatchString(key) {
@@ -300,6 +328,12 @@ func parseTemplates() (*template.Template, error) {
 			return *b
 		},
 		"derefIntPtr": func(i *int) int {
+			if i == nil {
+				return 0
+			}
+			return *i
+		},
+		"derefIntPtr64": func(i *int64) int64 {
 			if i == nil {
 				return 0
 			}

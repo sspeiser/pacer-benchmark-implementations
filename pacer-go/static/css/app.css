@@ -68,3 +68,9 @@ button:hover, .btn:hover { background: var(--bg); }
 body.sidebar-collapsed .app-layout { grid-template-columns: 1fr; }
 body.sidebar-collapsed .app-sidebar { display: none; }
 @media (max-width: 768px) { .app-layout { grid-template-columns: 1fr; } .app-sidebar { position: fixed; inset: var(--header-height) auto 0 0; width: var(--sidebar-width); transform: translateX(-100%); transition: transform 0.15s; z-index: 10; } body.sidebar-open .app-sidebar { transform: translateX(0); } .grid-2 { grid-template-columns: 1fr; } }
+.btn-secondary { display: inline-block; padding: 0.5rem 1rem; font-size: 0.9rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text); margin-left: 0.4rem; }
+.btn-secondary:hover { background: var(--bg); }
+.needs-review { color: var(--warning); font-weight: 500; font-style: italic; }
+.row-actions { white-space: nowrap; } .row-actions a { margin-left: 0.4rem; } .row-actions a:first-child { margin-left: 0; }
+.filters { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.filters .field { margin-bottom: 0; }

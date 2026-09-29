@@ -151,6 +151,17 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes (all optional — unset until entered through the
+	// edit form). Status is one of "active", "completed", "demo".
+	Semester     string
+	StudyProgram string
+	CourseLevel  string
+	InstructorID *int64
+	Status       string
+
+	// Populated on join
+	Instructor *User
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

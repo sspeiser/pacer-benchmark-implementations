@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -39,6 +40,13 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate points to percentage: %w", err)
 	}
 
+	// One-time migration: course-run identity columns (semester, study
+	// program, course level, assigned instructor, status).
+	// Runs on every startup; a no-op once applied.
+	if err := migrateCourseRunsIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
@@ -57,6 +65,66 @@ var pointDivisors = map[int]int{
 }
 
 // tableHasColumn reports whether the named table contains a column named col.
+// migrateCourseRunsIdentity adds the course-run identity columns —
+// semester, study_program, course_level, instructor_id, status — to
+// databases created before they existed.
+//
+// Idempotent: if all columns are already present this is a no-op. When the
+// status column is added, every pre-existing run gets a status that is a
+// pure function of its existing dates: Completed if the offering period had
+// already ended, Active otherwise. The four identity attributes are left
+// unset — nothing is fabricated or derived — and are entered later through
+// the edit form. No enrollment, registration or result is touched.
+func migrateCourseRunsIdentity(database *sql.DB) error {
+	columns := map[string]string{
+		"semester":      `ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+		"study_program": `ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+		"course_level":  `ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+		"instructor_id": `ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER`,
+		"status":        `ALTER TABLE course_runs ADD COLUMN status TEXT`,
+	}
+	added := false
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for name, stmt := range columns {
+		has, err := tableHasColumn(database, "course_runs", name)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := tx.Exec(stmt); err != nil {
+				return err
+			}
+			added = true
+		}
+	}
+
+	if added {
+		// Status for pre-existing runs: pure function of the end date.
+		berlin, err := time.LoadLocation("Europe/Berlin")
+		if err != nil {
+			berlin = time.UTC
+		}
+		today := time.Now().In(berlin).Format("2006-01-02")
+		if _, err := tx.Exec(`
+			UPDATE course_runs
+			SET status = CASE WHEN end_date < ? THEN 'completed' ELSE 'active' END
+			WHERE status IS NULL OR status = ''`, today); err != nil {
+			return err
+		}
+		log.Printf("Migrated course_runs: added identity columns, set status from end_date (cutoff %s)", today)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return nil
+}
+
 func tableHasColumn(database *sql.DB, table, col string) (bool, error) {
 	rows, err := database.Query(fmt.Sprintf(`PRAGMA table_info("%s")`, table))
 	if err != nil {
