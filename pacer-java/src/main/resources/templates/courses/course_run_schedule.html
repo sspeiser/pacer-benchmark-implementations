@@ -10,7 +10,24 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <div class="flex" style="gap:0.5rem;">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+                   class="btn" style="font-size:0.85rem;">Test dates</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            </div>
+        </div>
+
+        <div class="card mb" style="display:flex; flex-wrap:wrap; gap:1rem; align-items:center;">
+            <span th:if="${run.semester != null}" class="muted small"
+                  th:text="'Semester: ' + ${run.semester}"></span>
+            <span th:if="${run.studyProgram != null}" class="muted small"
+                  th:text="'Study program: ' + ${run.studyProgram}"></span>
+            <span th:if="${run.courseLevel != null}" class="muted small"
+                  th:text="'Course level: ' + ${run.courseLevel}"></span>
+            <span th:if="${run.instructor != null}" class="muted small"
+                  th:text="'Instructor: ' + ${run.instructor.username}"></span>
+            <span th:if="${run.status != null}" th:classappend="'status status-' + ${run.status}"
+                  th:text="${run.statusLabel}"></span>
         </div>
 
         <div class="grid grid-2 mb">
@@ -59,7 +76,7 @@
                     </td>
                     <td>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results(slug=${course.slug},id=${td.id})}"
-                           class="btn" style="font-size:0.8rem;">Results</a>
+                           class="btn" style="font-size:0.8rem;">Record results</a>
                         <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export(slug=${course.slug},id=${td.id})}"
                            class="btn" style="font-size:0.8rem;">Export CSV</a>
                     </td>
