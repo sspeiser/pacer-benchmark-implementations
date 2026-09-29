@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=0,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -627,9 +629,9 @@ class ProgressCalculator:
 
         user_model = get_user_model()
         users = list(
-            user_model.objects.filter(id__in=enrolled_user_ids).order_by(
-                "last_name", "first_name", "username"
-            )
+            user_model.objects.filter(id__in=enrolled_user_ids)
+            .exclude(is_staff=True)
+            .order_by("last_name", "first_name", "username")
         )
 
         pace_by_user = {
@@ -653,7 +655,7 @@ class ProgressCalculator:
 
     def _build_overview_rows(self, users, pace_by_user, user_runs_map):
         """Build ParticipantOverviewRow objects for the given roster."""
-        from courses.models import Test, TestRegistration, Unit, UnitProgress
+        from courses.models import CourseRun, Test, TestRegistration, Unit, UnitProgress
 
         participant_ids = [u.id for u in users]
 
@@ -783,6 +785,12 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Runs count excludes Demo runs, which must not leak into
+            # any figure shown on a run's overview.
+            course_runs_count = sum(
+                1 for r in runs if r.status != CourseRun.Status.DEMO
+            )
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -804,6 +812,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_count,
                 )
             )
 
