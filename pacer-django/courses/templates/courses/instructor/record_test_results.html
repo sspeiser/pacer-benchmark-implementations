@@ -1,6 +1,6 @@
 {% extends 'courses/course_base.html' %}
 
-{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course Runs</a> / Record Results{% endblock %}
+{% block breadcrumb_extra %} / <a href="{% url 'courses:course_run_list' course.slug %}">Course Runs</a> / Record Results{% endblock %}
 
 {% block course_content %}
 <h1>Record Test Results</h1>
@@ -68,12 +68,12 @@
     </table>
     <div class="mt">
         <button type="submit" class="btn-primary">Save Results</button>
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+        <a href="{% url 'courses:course_run_list' course.slug %}" class="btn-secondary">Back</a>
     </div>
 </form>
 {% else %}
 <p class="muted">No registrations for this test date.</p>
-<a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
+<a href="{% url 'courses:course_run_list' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
 
 {% endblock %}

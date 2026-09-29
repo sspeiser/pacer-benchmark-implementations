@@ -53,6 +53,7 @@ MIDDLEWARE = [
     "legal.middleware.ConsentRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "pacer_debug.DebugLogMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

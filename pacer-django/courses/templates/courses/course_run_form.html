@@ -1,0 +1,45 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+{% if messages %}
+    {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<section>
+    {% if course_run %}
+        <h2>Edit course run</h2>
+    {% else %}
+        <h2>Create course run</h2>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="alert alert-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <table>
+            {% for field in form %}
+            <tr>
+                <th scope="row">{{ field.label }}</th>
+                <td>
+                    {{ field }}
+                    {% if field.help_text %}<span class="muted">{{ field.help_text }}</span>{% endif %}
+                    {% if field.errors %}
+                        <div class="field-error">
+                            {% for error in field.errors %}<span class="alert alert-error">{{ error }}</span>{% endfor %}
+                        </div>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        <button type="submit" class="btn-primary">
+            {% if course_run %}Save course run{% else %}Create course run{% endif %}
+        </button>
+    </form>
+</section>
+
+{% endblock %}

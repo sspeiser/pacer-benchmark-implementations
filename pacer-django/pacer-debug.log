@@ -1,0 +1,2112 @@
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 200 POST /accounts/login/
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 302 GET /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> POST /legal/consent
+< 302 POST /legal/consent
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/enroll/
+< 302 POST /courses/java-programmierung/tests/enroll/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> POST /courses/java-programmierung/units/1/goals/1/mark/
+< 302 POST /courses/java-programmierung/units/1/goals/1/mark/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> POST /courses/java-programmierung/units/1/complete/
+< 302 POST /courses/java-programmierung/units/1/complete/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/9/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/9/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/10/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/10/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/11/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/11/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/12/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/12/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/request-access/
+< 200 GET /courses/java-programmierung/request-access/
+> POST /courses/java-programmierung/request-access/
+< 302 POST /courses/java-programmierung/request-access/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 302 GET /courses/java-programmierung/units/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> POST /courses/java-programmierung/instructor/participants/3/change-pace/
+< 302 POST /courses/java-programmierung/instructor/participants/3/change-pace/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> POST /courses/java-programmierung/instructor/participants/5/remove/
+< 302 POST /courses/java-programmierung/instructor/participants/5/remove/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 302 GET /courses/java-programmierung/units/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/requests/
+< 200 GET /courses/java-programmierung/instructor/requests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/requests/
+< 200 GET /courses/java-programmierung/instructor/requests/
+> POST /courses/java-programmierung/instructor/requests/1/approve/
+< 302 POST /courses/java-programmierung/instructor/requests/1/approve/
+> GET /courses/java-programmierung/instructor/
+< 200 GET /courses/java-programmierung/instructor/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/requests/
+< 200 GET /courses/java-programmierung/instructor/requests/
+> POST /courses/java-programmierung/instructor/requests/2/reject/
+< 302 POST /courses/java-programmierung/instructor/requests/2/reject/
+> GET /courses/java-programmierung/instructor/
+< 200 GET /courses/java-programmierung/instructor/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 302 GET /courses/java-programmierung/units/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+> POST /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+< 302 POST /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+> GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> POST /courses/java-programmierung/instructor/test-dates/1/results/
+< 302 POST /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/export/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/export/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> POST /courses/java-programmierung/units/1/materials/1/click/
+< 302 POST /courses/java-programmierung/units/1/materials/1/click/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/enroll/
+< 302 POST /courses/java-programmierung/tests/enroll/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/register/
+< 302 POST /courses/java-programmierung/tests/register/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/unregister/12/
+< 302 POST /courses/java-programmierung/tests/unregister/12/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/8/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/8/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/7/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/7/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/export/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/export/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> POST /courses/java-programmierung/instructor/test-dates/2/results/
+< 302 POST /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> POST /courses/java-programmierung/instructor/test-dates/2/results/
+< 302 POST /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/5/edit/
+user=instructor EDIT GET run=5 errors={}
+< 200 GET /courses/java-programmierung/instructor/courseruns/5/edit/
+> POST /courses/java-programmierung/instructor/courseruns/5/edit/
+user=instructor EDIT POST run=5 errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/5/edit/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={'semester': ['Semester must look like 2026-WS or 2026-SS.']}
+< 200 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 302 GET /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={'semester': ['Semester must look like 2026-WS or 2026-SS.']}
+< 200 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={'semester': ['Semester must look like 2026-WS or 2026-SS.']}
+< 200 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 200 POST /accounts/login/
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 302 GET /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/overview/
+< 200 GET /courses/java-programmierung/instructor/overview/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> POST /legal/consent
+< 302 POST /legal/consent
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /legal/privacy
+< 200 GET /legal/privacy
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/enroll/
+< 302 POST /courses/java-programmierung/tests/enroll/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> POST /courses/java-programmierung/units/1/goals/1/mark/
+< 302 POST /courses/java-programmierung/units/1/goals/1/mark/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> POST /courses/java-programmierung/units/1/complete/
+< 302 POST /courses/java-programmierung/units/1/complete/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/9/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/9/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/10/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/10/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/11/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/11/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> POST /courses/java-programmierung/units/2/goals/12/mark/
+< 302 POST /courses/java-programmierung/units/2/goals/12/mark/
+> GET /courses/java-programmierung/units/2/
+< 200 GET /courses/java-programmierung/units/2/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/request-access/
+< 200 GET /courses/java-programmierung/request-access/
+> POST /courses/java-programmierung/request-access/
+< 302 POST /courses/java-programmierung/request-access/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 302 GET /courses/java-programmierung/units/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> POST /courses/java-programmierung/instructor/participants/3/change-pace/
+< 302 POST /courses/java-programmierung/instructor/participants/3/change-pace/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> POST /courses/java-programmierung/instructor/participants/5/remove/
+< 302 POST /courses/java-programmierung/instructor/participants/5/remove/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/participants/
+< 200 GET /courses/java-programmierung/instructor/participants/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 302 GET /courses/java-programmierung/units/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/requests/
+< 200 GET /courses/java-programmierung/instructor/requests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/requests/
+< 200 GET /courses/java-programmierung/instructor/requests/
+> POST /courses/java-programmierung/instructor/requests/1/approve/
+< 302 POST /courses/java-programmierung/instructor/requests/1/approve/
+> GET /courses/java-programmierung/instructor/
+< 200 GET /courses/java-programmierung/instructor/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 200 GET /courses/java-programmierung/units/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/requests/
+< 200 GET /courses/java-programmierung/instructor/requests/
+> POST /courses/java-programmierung/instructor/requests/2/reject/
+< 302 POST /courses/java-programmierung/instructor/requests/2/reject/
+> GET /courses/java-programmierung/instructor/
+< 200 GET /courses/java-programmierung/instructor/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/
+< 302 GET /courses/java-programmierung/units/
+> GET /courses/java-programmierung/
+< 200 GET /courses/java-programmierung/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+> POST /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+< 302 POST /courses/java-programmierung/instructor/courseruns/3/create-test-dates/
+> GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/3/testdates/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> POST /courses/java-programmierung/instructor/test-dates/1/results/
+< 302 POST /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/export/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/export/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/units/1/
+< 200 GET /courses/java-programmierung/units/1/
+> POST /courses/java-programmierung/units/1/materials/1/click/
+< 302 POST /courses/java-programmierung/units/1/materials/1/click/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/enroll/
+< 302 POST /courses/java-programmierung/tests/enroll/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/register/
+< 302 POST /courses/java-programmierung/tests/register/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> POST /courses/java-programmierung/tests/unregister/12/
+< 302 POST /courses/java-programmierung/tests/unregister/12/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/tests/
+< 200 GET /courses/java-programmierung/tests/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/8/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/8/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/2/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/7/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/7/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/1/export/
+< 200 GET /courses/java-programmierung/instructor/test-dates/1/export/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> POST /courses/java-programmierung/instructor/test-dates/2/results/
+< 302 POST /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> POST /courses/java-programmierung/instructor/test-dates/2/results/
+< 302 POST /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+< 200 GET /courses/java-programmierung/instructor/courseruns/1/testdates/
+> GET /courses/java-programmierung/instructor/test-dates/2/results/
+< 200 GET /courses/java-programmierung/instructor/test-dates/2/results/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/5/edit/
+user=instructor EDIT GET run=5 errors={}
+< 200 GET /courses/java-programmierung/instructor/courseruns/5/edit/
+> POST /courses/java-programmierung/instructor/courseruns/5/edit/
+user=instructor EDIT POST run=5 errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/5/edit/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={'semester': ['Semester must look like 2026-WS or 2026-SS.']}
+< 200 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 302 GET /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> POST /logout/
+< 302 POST /logout/
+> GET /
+< 302 GET /
+> GET /courses/
+< 302 GET /courses/
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={}
+< 302 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={'semester': ['Semester must look like 2026-WS or 2026-SS.']}
+< 200 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
+> GET /accounts/login
+< 404 GET /accounts/login
+> GET /accounts/login/
+< 200 GET /accounts/login/
+> POST /accounts/login/
+< 302 POST /accounts/login/
+> GET /courses/
+< 200 GET /courses/
+> GET /courses/java-programmierung/instructor/courseruns/new/
+< 200 GET /courses/java-programmierung/instructor/courseruns/new/
+> POST /courses/java-programmierung/instructor/courseruns/new/
+user=instructor CREATE errors={'semester': ['Semester must look like 2026-WS or 2026-SS.']}
+< 200 POST /courses/java-programmierung/instructor/courseruns/new/
+> GET /courses/java-programmierung/instructor/courseruns/
+< 200 GET /courses/java-programmierung/instructor/courseruns/
