@@ -15,8 +15,9 @@
         </div>
 
         <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+        <div th:if="${restrictedMessage}" class="alert alert-error" th:text="${restrictedMessage}"></div>
 
-        <div class="card container-md">
+        <div class="card container-md" th:if="${ctx.canInstruct()}">
             <form th:action="${formAction}" method="post">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
 

@@ -8,6 +8,7 @@
     <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns', ${myRuns})}"></div>
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
+        <div th:if="${restrictedMessage}" class="alert alert-error" th:text="${restrictedMessage}"></div>
         <div class="flex flex-between mb">
             <h1>Enrollments &#8211; <span th:text="${run.title}">Run</span></h1>
             <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/overview/(slug=${course.slug},id=${run.id})}"
@@ -15,6 +16,7 @@
         </div>
 
         <form method="post"
+              th:if="${ctx.canInstruct()}"
               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
               class="card mb enroll-form" style="display:flex;gap:0.75rem;align-items:flex-end;flex-wrap:wrap;">
             <label>
@@ -35,13 +37,13 @@
             <thead>
                 <tr>
                     <th>Participant</th>
-                    <th></th>
+                    <th th:if="${ctx.canInstruct()}"></th>
                 </tr>
             </thead>
             <tbody>
                 <tr th:each="cu : ${enrolled}">
                     <td th:text="${cu.user.username + ' (' + cu.user.email + ')'}">pam (pam@test.local)</td>
-                    <td class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                    <td th:if="${ctx.canInstruct()}" class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap;">
                         <form method="post"
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{u}/remove/(slug=${course.slug},id=${run.id},u=${cu.id})}">
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
