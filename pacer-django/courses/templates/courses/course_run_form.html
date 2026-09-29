@@ -1,0 +1,78 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ heading }}{% endblock %}
+
+{% block course_content %}
+
+<h1>{{ heading }}</h1>
+
+{% if course_run %}
+<div class="muted mb run-summary">
+    {{ course_run.semester|default:"Needs review" }} ·
+    {{ course_run.study_program|default:"Needs review" }} ·
+    {{ course_run.course_level|default:"Needs review" }} ·
+    {{ course_run.instructor.username|default:"Needs review" }} ·
+    <span class="status status-run status-run-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+</div>
+{% endif %}
+
+<form method="post" class="run-form" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <p><label for="id_title"><strong>Title</strong></label><br>
+    {{ form.title }}
+    {% if form.title.errors %}<span class="field-error">{{ form.title.errors.0 }}</span>{% endif %}
+    <small class="muted">By convention: <code>&lt;semester&gt;_&lt;study program&gt;_&lt;course level&gt;</code>, e.g. <code>2026-WS_BIF_PRO-1</code>.</small></p>
+
+    <p><label for="id_semester"><strong>Semester</strong></label><br>
+    {{ form.semester }}
+    {% if form.semester.errors %}<span class="field-error">{{ form.semester.errors.0 }}</span>{% endif %}
+    <small class="muted">Format: 2026-WS or 2026-SS.</small></p>
+
+    <p><label for="id_study_program"><strong>Study program</strong></label><br>
+    {{ form.study_program }}
+    {% if form.study_program.errors %}<span class="field-error">{{ form.study_program.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_course_level"><strong>Course level</strong></label><br>
+    {{ form.course_level }}
+    {% if form.course_level.errors %}<span class="field-error">{{ form.course_level.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_instructor"><strong>Instructor</strong></label><br>
+    {{ form.instructor }}
+    {% if form.instructor.errors %}<span class="field-error">{{ form.instructor.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_status"><strong>Status</strong></label><br>
+    {{ form.status }}
+    {% if form.status.errors %}<span class="field-error">{{ form.status.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_start_date"><strong>Start date</strong></label><br>
+    {{ form.start_date }}
+    {% if form.start_date.errors %}<span class="field-error">{{ form.start_date.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_end_date"><strong>End date</strong></label><br>
+    {{ form.end_date }}
+    {% if form.end_date.errors %}<span class="field-error">{{ form.end_date.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_weeks"><strong>Weeks</strong></label><br>
+    {{ form.weeks }}
+    {% if form.weeks.errors %}<span class="field-error">{{ form.weeks.errors.0 }}</span>{% endif %}</p>
+
+    <p><label for="id_excluded_weeks"><strong>Excluded weeks</strong></label><br>
+    {{ form.excluded_weeks }}
+    {% if form.excluded_weeks.errors %}<span class="field-error">{{ form.excluded_weeks.errors.0 }}</span>{% endif %}
+    <small class="muted">{{ form.excluded_weeks.help_text }}</small></p>
+
+    <p><label for="id_test_date_count"><strong>Test date count</strong></label><br>
+    {{ form.test_date_count }}
+    {% if form.test_date_count.errors %}<span class="field-error">{{ form.test_date_count.errors.0 }}</span>{% endif %}</p>
+
+    <p>
+        <button type="submit" class="btn-primary">{{ submit_label }}</button>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to course runs</a>
+    </p>
+</form>
+
+{% endblock %}

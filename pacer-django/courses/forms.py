@@ -7,9 +7,19 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from typing import Any
 
 from django import forms
+from django.db.models import QuerySet
+
+from accounts.models import User
+
+from .models import Course, CourseRun, CourseUser
+
+SEMESTER_RE = re.compile(r"^\d{4}-(SS|WS)$")
+SEMESTER_ERROR = "Semester must look like 2026-WS or 2026-SS."
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +82,87 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):  # type: ignore[type-arg]
+    """
+    Form for creating and editing a course run.
+
+    The run's course is fixed by the page and not a form field. The
+    semester must match ^\\d{4}-(SS|WS)$ for every status except Demo,
+    where any value (or none) is allowed.
+    """
+
+    excluded_weeks = forms.CharField(
+        label="Excluded weeks",
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "e.g. 5, 6"}),
+        help_text="Comma-separated week numbers to omit from scheduling.",
+    )
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+
+    def __init__(
+        self,
+        course: Course | None = None,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        self.parent_course = course
+        super().__init__(*args, **kwargs)
+
+        # Instructor candidates: every staff user plus every instructor
+        # of the course, plus the currently assigned instructor if any.
+        candidates: QuerySet[User] = User.objects.filter(is_staff=True)
+        if course is not None:
+            instructor_ids = CourseUser.objects.filter(
+                course=course, is_instructor=True
+            ).values_list("user_id", flat=True)
+            candidates = candidates | User.objects.filter(id__in=instructor_ids)
+        current = getattr(self.instance, "instructor_id", None)
+        if current:
+            candidates = candidates | User.objects.filter(pk=current)
+
+        self.fields["instructor"] = forms.ModelChoiceField(
+            label="Instructor",
+            required=False,
+            queryset=candidates.order_by("username").distinct(),
+        )
+
+    def clean(self) -> dict[str, Any]:
+        cleaned: dict[str, Any] = self.cleaned_data or {}
+        semester = str(cleaned.get("semester") or "").strip()
+        cleaned["semester"] = semester
+        status = cleaned.get("status")
+        if status != CourseRun.Status.DEMO and not SEMESTER_RE.match(semester):
+            self.add_error("semester", SEMESTER_ERROR)
+        return cleaned
+
+    def clean_excluded_weeks(self) -> list[int]:
+        raw = (self.cleaned_data.get("excluded_weeks") or "").strip()
+        if not raw:
+            return []
+        weeks: list[int] = []
+        for part in re.split(r"[\s,]+", raw):
+            if not part:
+                continue
+            if not part.isdigit():
+                raise forms.ValidationError(
+                    "Excluded weeks must be positive whole numbers."
+                )
+            weeks.append(int(part))
+        return weeks

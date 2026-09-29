@@ -6,12 +6,20 @@
     <h2>Schedule Overview: {{ course_run.title }}</h2>
 
     <p class="muted">
+        {{ course_run.semester|default:"Needs review" }} ·
+        {{ course_run.study_program|default:"Needs review" }} ·
+        {{ course_run.course_level|default:"Needs review" }} ·
+        {{ course_run.instructor.username|default:"Needs review" }} ·
+        <span class="status status-run status-run-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+    </p>
+    <p class="muted">
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})
     </p>
 
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
-        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
+        <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}" class="btn-primary">Test dates</a>
+        <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course runs</a>
     </div>
 
     {% if weeks %}

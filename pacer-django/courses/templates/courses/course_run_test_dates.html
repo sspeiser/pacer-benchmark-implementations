@@ -1,0 +1,62 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / <a href="{% url 'courses:manage_course_runs' course.slug %}">Course runs</a> / {{ course_run.title }}{% endblock %}
+
+{% block course_content %}
+
+<h1>Test dates</h1>
+
+<div class="flex flex-between mb run-summary">
+    <div>
+        <strong>{{ course_run.title }}</strong>
+        <div class="muted small">
+            {{ course_run.semester|default:"Needs review" }} ·
+            {{ course_run.study_program|default:"Needs review" }} ·
+            {{ course_run.course_level|default:"Needs review" }} ·
+            {{ course_run.instructor.username|default:"Needs review" }} ·
+            {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
+        </div>
+    </div>
+    <span class="status status-run status-run-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+</div>
+
+<div class="flex mb" style="gap: 0.5rem;">
+    <a href="{% url 'courses:create_test_dates' course.slug course_run.id %}" class="btn-primary">Create test dates</a>
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}" class="btn-secondary">View schedule</a>
+</div>
+
+{% if test_dates %}
+<table>
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Registration Deadline</th>
+            <th>Registrations</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for test_date in test_dates %}
+        <tr>
+            <td>{{ test_date.scheduled_at|date:"d.m.Y H:i" }}</td>
+            <td>
+                {% if test_date.registration_deadline %}
+                    {{ test_date.registration_deadline|date:"d.m.Y H:i" }}
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>{{ test_date.num_registrations }}</td>
+            <td class="flex" style="gap: 0.5rem;">
+                <a href="{% url 'courses:record_test_results' course.slug test_date.id %}" class="btn-primary">Record results</a>
+                <a href="{% url 'courses:export_test_date_registrations' course.slug test_date.id %}" class="btn-secondary">Export CSV</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No test dates scheduled for this run.</p>
+{% endif %}
+
+{% endblock %}
