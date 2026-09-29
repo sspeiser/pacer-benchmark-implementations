@@ -443,8 +443,13 @@ public class CourseController {
             anyByTestId.putIfAbsent(testId, tr);
             java.util.Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
             if (result.isPresent()) {
-                if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
-                else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
+                // Only attended tests contribute to a pass or a fail: a recorded
+                // absence is authoritative and is treated as test not taken.
+                if (Boolean.TRUE.equals(result.get().getPassed()) && result.get().isAttended()) {
+                    passedByTestId.put(testId, tr);
+                } else if (Boolean.FALSE.equals(result.get().getPassed()) && result.get().isAttended()) {
+                    failedByTestId.put(testId, tr);
+                }
             }
         }
 

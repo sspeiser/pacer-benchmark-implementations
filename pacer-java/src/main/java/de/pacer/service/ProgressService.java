@@ -243,15 +243,25 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    // A test is only ever failed when the student attended and a failing result was
+    // recorded. An absence is treated exactly as a test the student has not taken:
+    // not yet due before the due date, overdue after it — never failed. A test that
+    // is registered or attended but has no recorded pass/fail is awaiting a grade:
+    // never failed and never overdue (a recorded score alone is not a pass/fail
+    // decision).
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
+        boolean overdue = dueDate != null && now.isAfter(dueDate);
         if (registration == null) {
-            boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        if (result == null) {
+            return TestStatus.REGISTERED;
         }
+        if (!result.isAttended()) {
+            return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
+        }
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
         return TestStatus.REGISTERED;
     }
 
@@ -340,8 +350,13 @@ public class ProgressService {
                 anyRegistrationByTestId.putIfAbsent(testId, tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
+                    // Only attended tests contribute to a pass or a fail: a recorded
+                    // absence is authoritative and is treated as test not taken.
+                    if (Boolean.TRUE.equals(result.get().getPassed()) && result.get().isAttended()) {
+                        passedByTestId.put(testId, tr);
+                    } else if (Boolean.FALSE.equals(result.get().getPassed()) && result.get().isAttended()) {
+                        failedByTestId.put(testId, tr);
+                    }
                 }
             }
             int registered = anyRegistrationByTestId.size();
