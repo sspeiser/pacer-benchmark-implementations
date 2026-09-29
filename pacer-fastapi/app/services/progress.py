@@ -133,6 +133,7 @@ class RunParticipantInfo:
     username: str
     email: str
     full_name: str
+    course_run_count: int
     completed_units: int
     total_units: int
     passed_tests: int
@@ -151,6 +152,13 @@ class ProgressCalculator:
     def __init__(self, db: Session, course: Course) -> None:
         self.db = db
         self.course = course
+
+    @staticmethod
+    def _aware(dt: datetime) -> datetime:
+        """Normalize a possibly naive datetime to Berlin time for safe comparison."""
+        if dt.tzinfo is not None:
+            return dt
+        return dt.replace(tzinfo=BERLIN_TZ)
 
     def _build_schedule(self, pace: str, runs: list[CourseRun]) -> dict[int, datetime]:
         """
@@ -283,7 +291,8 @@ class ProgressCalculator:
     ) -> TestStatus:
         if result:
             if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
+                scheduled = self._aware(registration.test_date.scheduled_at) if registration else None
+                if due_date and scheduled is not None and scheduled > due_date:
                     return TestStatus.PASSED_LATE
                 return TestStatus.PASSED_ON_TIME
             return TestStatus.FAILED
@@ -380,7 +389,8 @@ class ProgressCalculator:
         reg_by_test: dict[int, TestRegistration] = {}
         for reg in registrations:
             # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
+            existing = reg_by_test.get(reg.test_id)
+            if existing is None or self._aware(reg.registered_at) > self._aware(existing.registered_at):
                 reg_by_test[reg.test_id] = reg
 
         # Available test dates per test (for enrolled runs)
@@ -490,8 +500,21 @@ class ProgressCalculator:
         participants: list[RunParticipantInfo] = []
         for enrollment in enrollments:
             user = enrollment.user
+            # Staff-role users never appear on a run's overview.
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
+            course_run_count = (
+                self.db.query(CourseRunEnrollment)
+                .join(CourseRunEnrollment.course_run)
+                .filter(
+                    CourseRunEnrollment.user_id == user.id,
+                    CourseRun.course_id == self.course.id,
+                    CourseRun.status != "demo",
+                )
+                .count()
+            )
 
             overdue_units = sum(
                 1
@@ -545,6 +568,7 @@ class ProgressCalculator:
                     username=user.username,
                     email=user.email,
                     full_name=user.full_name,
+                    course_run_count=course_run_count,
                     completed_units=completed_units,
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
