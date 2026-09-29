@@ -3,15 +3,20 @@
 {{define "title"}}{{index .Data "Heading"}} – {{.Course.Title}} – Pacer{{end}}
 
 {{define "content"}}
-{{$form := index .Data "Form"}}
-{{$error := index .Data "Error"}}
+{{if index .Data "Error"}}
+<div class="alert alert-error">{{index .Data "Error"}}</div>
+{{end}}
 
 <h1>{{index .Data "Heading"}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
 
-{{if $error}}
-<div class="alert alert-error">{{$error}}</div>
-{{end}}
+{{if index .Data "ReadOnly"}}
+<div class="alert">{{index .Data "ReadOnlyMessage"}}</div>
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Back to course runs</a>
+</div>
+{{else}}
+{{$form := index .Data "Form"}}
 
 <form method="post" action="{{index .Data "Action"}}">
     <div class="card">
@@ -89,4 +94,5 @@
         </div>
     </div>
 </form>
+{{end}}
 {{end}}

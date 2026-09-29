@@ -6,6 +6,7 @@
 {{$run := index .Data "Run"}}
 {{$members := index .Data "Members"}}
 {{$candidates := index .Data "Candidates"}}
+{{$readOnly := index .Data "ReadOnly"}}
 
 <h1>Enrollments</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
@@ -14,6 +15,11 @@
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
 </div>
 
+{{if $readOnly}}
+<div class="alert">{{index .Data "ReadOnlyMessage"}}</div>
+{{end}}
+
+{{if not $readOnly}}
 <h2>Enroll participant</h2>
 {{if $candidates}}
 <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/enroll/" class="flex form-row">
@@ -27,6 +33,7 @@
 {{else}}
 <div class="alert alert-info">All course participants are already enrolled in this run.</div>
 {{end}}
+{{end}}
 
 <h2>Enrolled participants</h2>
 {{if not $members}}
@@ -37,7 +44,7 @@
         <tr>
             <th>Name</th>
             <th>Email</th>
-            <th>Actions</th>
+            {{if not $readOnly}}<th>Actions</th>{{end}}
         </tr>
     </thead>
     <tbody>
@@ -45,6 +52,7 @@
     <tr>
         <td>{{.Name}}</td>
         <td><a href="mailto:{{.Email}}">{{.Email}}</a></td>
+        {{if not $readOnly}}
         <td class="actions">
             <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/unenroll/{{.UserID}}/" class="inline-form">
                 <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
@@ -60,6 +68,7 @@
             </form>
             {{end}}
         </td>
+        {{end}}
     </tr>
     {{end}}
     </tbody>

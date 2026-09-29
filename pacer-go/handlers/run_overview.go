@@ -12,6 +12,37 @@ import (
 	"pacer/services"
 )
 
+// enrollmentsReadOnlyReason is told to anyone who may view the run pages
+// but may not change anything on them — on the page itself and whenever an
+// attempt to change an enrollment is refused.
+const enrollmentsReadOnlyReason = "Only instructors can change enrollments."
+
+// canManageEnrollments reports whether the user may create/edit course runs
+// or enroll, move and remove participants: any instructor of the course,
+// or a staff user.
+func canManageEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user.IsStaff || (cu != nil && cu.IsInstructor)
+}
+
+// rejectIfCannotManage refuses an enrollment change by a user who is not a
+// course instructor or staff: the attempt is refused with the standard
+// message and the caller is sent back to the run's enrollments page, where
+// the message is visible. Returns true when the request was handled.
+func rejectIfCannotManage(w http.ResponseWriter, r *http.Request, db *sql.DB, slug, backURL string) bool {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return true
+	}
+	if canManageEnrollments(user, cu) {
+		return false
+	}
+	SetFlash(w, FlashMessage{Type: "error", Message: enrollmentsReadOnlyReason})
+	http.Redirect(w, r, backURL, http.StatusFound)
+	return true
+}
+
 // loadMyActiveRuns returns the course's active runs assigned to the given
 // instructor, in the same order the run list uses. It feeds the course menu.
 func loadMyActiveRuns(db *sql.DB, courseID, instructorID int64) ([]RunLink, error) {
@@ -308,14 +339,12 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-		if err != nil {
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
 			http.NotFound(w, r)
 			return
 		}
+		readOnly := !canManageEnrollments(user, cu)
 		run, err := loadCourseRun(db, course.ID, runID)
 		if err != nil {
 			http.NotFound(w, r)
@@ -323,7 +352,10 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		}
 
 		members := loadRunEnrolledMembers(db, course.ID, runID)
-		candidates := loadRunEnrollCandidates(db, course.ID, runID)
+		var candidates []EnrollCandidate
+		if !readOnly {
+			candidates = loadRunEnrollCandidates(db, course.ID, runID)
+		}
 
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{
 			User:       user,
@@ -332,9 +364,11 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Flash:      flash,
 			ActiveTab:  "instructor",
 			Data: map[string]any{
-				"Run":        run,
-				"Members":    members,
-				"Candidates": candidates,
+				"Run":             run,
+				"Members":         members,
+				"Candidates":      candidates,
+				"ReadOnly":        readOnly,
+				"ReadOnlyMessage": enrollmentsReadOnlyReason,
 			},
 		})
 	}
@@ -438,6 +472,7 @@ func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
+		rejectIfCannotManage(w, r, db, slug, backURL)
 		course, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
@@ -497,6 +532,7 @@ func CourseRunUnenrollPost(db *sql.DB) http.HandlerFunc {
 		uid, _ := strconv.ParseInt(uidStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
+		rejectIfCannotManage(w, r, db, slug, backURL)
 		course, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
@@ -541,6 +577,7 @@ func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 		uid, _ := strconv.ParseInt(uidStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
+		rejectIfCannotManage(w, r, db, slug, backURL)
 		course, _ := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return

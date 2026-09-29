@@ -351,8 +351,25 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		if !canManageEnrollments(user, cu) {
+			tmpl.Render(w, "courses/course_run_form.html", PageData{
+				User:       user,
+				Course:     course,
+				CourseUser: cu,
+				Flash:      flash,
+				ActiveTab:  "instructor",
+				Data: map[string]any{
+					"Heading":         "Create course run",
+					"ReadOnly":        true,
+					"ReadOnlyMessage": enrollmentsReadOnlyReason,
+				},
+			})
 			return
 		}
 
@@ -380,6 +397,7 @@ func CourseRunCreatePost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 
+		rejectIfCannotManage(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/new")
 		course, cu := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
@@ -439,12 +457,29 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
 			return
 		}
 		if err != nil {
 			http.NotFound(w, r)
+			return
+		}
+
+		if !canManageEnrollments(user, cu) {
+			tmpl.Render(w, "courses/course_run_form.html", PageData{
+				User:       user,
+				Course:     course,
+				CourseUser: cu,
+				Flash:      flash,
+				ActiveTab:  "instructor",
+				Data: map[string]any{
+					"Heading":         "Edit course run",
+					"ReadOnly":        true,
+					"ReadOnlyMessage": enrollmentsReadOnlyReason,
+				},
+			})
 			return
 		}
 
@@ -499,6 +534,7 @@ func CourseRunEditPost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 
+		rejectIfCannotManage(w, r, db, slug, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit")
 		course, cu := requireInstructor(w, r, db, slug)
 		if course == nil {
 			return
