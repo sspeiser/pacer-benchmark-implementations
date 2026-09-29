@@ -243,8 +243,14 @@ public class ProgressService {
         return overdue ? UnitStatus.BEHIND : UnitStatus.IN_PROGRESS;
     }
 
+    // Attendance is authoritative: a recorded absence is treated exactly as a test
+    // the student never took (not yet due before the due date, overdue after it),
+    // regardless of any pass/fail value stored against it. Only an attended test
+    // with a recorded failing result is Failed. An attended (or merely registered)
+    // test without a recorded pass/fail result is awaiting a grade — never Failed
+    // and never Overdue, even after its due date.
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+        if (registration == null || (result != null && !result.isAttended())) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
@@ -339,7 +345,7 @@ public class ProgressService {
                 Long testId = tr.getTest().getId();
                 anyRegistrationByTestId.putIfAbsent(testId, tr);
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent()) {
+                if (result.isPresent() && result.get().isAttended()) {
                     if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
                     else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
                 }

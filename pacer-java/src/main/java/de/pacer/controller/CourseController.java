@@ -442,7 +442,7 @@ public class CourseController {
             Long testId = tr.getTest().getId();
             anyByTestId.putIfAbsent(testId, tr);
             java.util.Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-            if (result.isPresent()) {
+            if (result.isPresent() && result.get().isAttended()) {
                 if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
                 else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
             }

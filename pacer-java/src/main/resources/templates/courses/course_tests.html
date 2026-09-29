@@ -42,6 +42,8 @@
                               th:classappend="'status-' + ${row.status().cssClass()}"></span>
                         <span th:if="${row.result() != null and row.result().percentage != null}" class="small muted"
                               th:text="${#numbers.formatDecimal(row.result().percentage, 1, 2) + '%'}"></span>
+                        <span th:if="${row.result() != null and not row.result().attended}" class="small muted"
+                              th:text="${row.result().passed == null ? 'recorded as absent' : 'recorded as absent (a result value is stored against this absence — please verify)'}"></span>
                     </td>
                 </tr>
             </tbody>
