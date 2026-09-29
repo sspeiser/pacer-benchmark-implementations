@@ -1497,3 +1497,178 @@ async def course_run_move_participant(
         "success",
     )
     return redirect
+
+
+# ---- Student detail page (read-only) ----
+
+@router.get("/{slug}/instructor/participants/{user_id}/detail/", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only detail page for a single student."""
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Get the user
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    # Check they are a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id,
+                CourseUser.is_participant == True)  # noqa: E712
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Student is not a participant of this course")
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    from app.services.progress import UnitStatus, TestStatus, ParticipantStatus
+
+    # Compute statistics
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+    test_infos = calc.get_test_progress_for_user(user_id)
+
+    overdue_units = sum(
+        1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+    )
+    overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+    completed_units = sum(
+        1 for ui in unit_infos
+        if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    )
+    passed_tests = sum(
+        1 for ti in test_infos
+        if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+    )
+
+    total_test_failures = calc._count_total_test_failures(user_id)
+    next_test_obj = calc._get_next_not_yet_passed_test(user_id)
+    next_test_id = next_test_obj.id if next_test_obj else None
+
+    if next_test_id is not None:
+        open_failures_count = calc._count_open_failures(user_id, next_test_id)
+    else:
+        open_failures_count = None
+
+    days_since_last = calc._days_since_last_attended(user_id)
+    has_future = calc._has_future_registration(user_id)
+    course_runs_count = calc._count_non_demo_runs(user_id)
+
+    if overdue_units >= 4 or overdue_tests >= 2:
+        status = ParticipantStatus.RED
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        status = ParticipantStatus.YELLOW
+    else:
+        status = ParticipantStatus.GREEN
+
+    # Get course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment, CourseRun)
+        .join(CourseRunEnrollment.course_run)
+        .filter(CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+    course_runs_list = [
+        {
+            "id": cr.id,
+            "title": cr.title,
+            "start_date": cr.start_date,
+            "end_date": cr.end_date,
+            "status": cr.status,
+            "sequence": e.sequence,
+        }
+        for e, cr in enrollments
+    ]
+
+    # Get unit progress: finished and in-progress units
+    finished_units = []
+    in_progress_units = []
+    for ui in unit_infos:
+        if ui.progress and ui.progress.finished_at:
+            finished_units.append({
+                "number": ui.unit.running_number,
+                "title": ui.unit.title,
+                "finished_at": ui.progress.finished_at,
+            })
+        elif ui.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND):
+            in_progress_units.append({
+                "number": ui.unit.running_number,
+                "title": ui.unit.title,
+            })
+
+    # Get all test registrations for this student (across all course tests)
+    registrations = (
+        db.query(TestRegistration, Test, TestDate, TestResult)
+        .join(TestRegistration.test)
+        .join(TestRegistration.test_date)
+        .outerjoin(TestRegistration.result)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .order_by(TestDate.scheduled_at, Test.running_number)
+        .all()
+    )
+
+    test_history = []
+    for reg, test, test_date, result in registrations:
+        entry = {
+            "registration_id": reg.id,
+            "test_number": test.running_number,
+            "test_title": test.title,
+            "test_date": test_date.scheduled_at,
+            "attended": None,
+            "percentage": None,
+            "passed": None,
+            "notes": None,
+            "awaiting": result is None,
+        }
+        if result:
+            entry["attended"] = result.attended
+            entry["percentage"] = result.percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes or ""
+        test_history.append(entry)
+
+    # Format next test display
+    next_test_display = None
+    if next_test_obj:
+        next_test_display = f"{next_test_obj.running_number}: {next_test_obj.title}"
+
+    base.update({
+        "student": student,
+        "course_user": course_user,
+        "pace": course_user.pace,
+        "course_runs_count": course_runs_count,
+        "completed_units": completed_units,
+        "total_units": len(unit_infos),
+        "passed_tests": passed_tests,
+        "total_tests": len(test_infos),
+        "failed_tests": total_test_failures,
+        "open_failures": open_failures_count,
+        "days_since_last_attended": days_since_last,
+        "has_future_registration": has_future,
+        "next_test_display": next_test_display,
+        "status_value": status.value,
+        "display_name": {
+            ParticipantStatus.GREEN: "On track",
+            ParticipantStatus.YELLOW: "Behind",
+            ParticipantStatus.RED: "At risk",
+        }[status],
+        "course_runs_list": course_runs_list,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_history": test_history,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
