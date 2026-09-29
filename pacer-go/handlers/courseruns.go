@@ -196,7 +196,11 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			       u.username,
 			       cr.status,
 			       (SELECT COUNT(*) FROM test_dates td WHERE td.course_run_id = cr.id),
-			       (SELECT COUNT(*) FROM course_run_enrollments cre WHERE cre.course_run_id = cr.id)
+			       (SELECT COUNT(*) FROM course_run_enrollments cre
+			         JOIN users cre_u ON cre_u.id = cre.user_id
+			         WHERE cre.course_run_id = cr.id
+			           AND cre_u.is_staff = 0
+			           AND (cr.status IS NULL OR cr.status != 'demo'))
 			FROM course_runs cr
 			LEFT JOIN users u ON u.id = cr.instructor_id
 			WHERE cr.course_id = ?`
