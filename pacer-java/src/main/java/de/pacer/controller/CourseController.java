@@ -432,11 +432,20 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
+        // Per-test results aggregated by test number across every run the user is
+        // enrolled in: a pass in any run counts as passed for that test.
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
+        Map<Long, TestRegistration> passedByTestId = new HashMap<>();
+        Map<Long, TestRegistration> failedByTestId = new HashMap<>();
+        Map<Long, TestRegistration> anyByTestId = new HashMap<>();
         for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
+            Long testId = tr.getTest().getId();
+            anyByTestId.putIfAbsent(testId, tr);
+            java.util.Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+            if (result.isPresent()) {
+                if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
+                else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
+            }
         }
 
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
@@ -444,7 +453,8 @@ public class CourseController {
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
+            TestRegistration reg = passedByTestId.getOrDefault(test.getId(),
+                    failedByTestId.getOrDefault(test.getId(), anyByTestId.get(test.getId())));
             TestResult result = null;
             if (reg != null) {
                 result = testResultRepository.findByTestRegistration(reg).orElse(null);
