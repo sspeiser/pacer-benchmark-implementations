@@ -1106,6 +1106,104 @@ def export_test_date(
     )
 
 
+# ---- Student detail page ----
+
+@router.get("/{slug}/instructor/student/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Show a read-only detail page for a student."""
+    participant = db.get(User, user_id)
+    if not participant:
+        raise HTTPException(status_code=404)
+
+    # Verify the participant is enrolled in this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+        )
+        .first()
+    )
+    if not course_user or not course_user.is_participant:
+        raise HTTPException(status_code=404)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Build participant info using ProgressCalculator (same stats as run overview)
+    calc = ProgressCalculator(db, ctx.course)
+    pi = calc._build_participant_info(participant, course_user.pace)
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # Unit progress: finished and in-progress units
+    from app.models import UnitProgress as UPModel
+
+    unit_progresses = (
+        db.query(UPModel)
+        .join(UPModel.unit)
+        .filter(
+            UPModel.user_id == user_id,
+            UPModel.unit.has(course_id=ctx.course.id),
+        )
+        .all()
+    )
+
+    finished_units = []
+    in_progress_units = []
+    for up in unit_progresses:
+        if up.finished_at:
+            finished_units.append(up)
+        elif up.started_at:
+            in_progress_units.append(up)
+
+    # Test history: all registrations for this user on course tests
+    test_registrations = (
+        db.query(TestRegistration)
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    # Filter out demo runs from test history figures (consistent with run overview)
+    non_demo_registrations = [
+        reg for reg in test_registrations
+        if reg.test_date.course_run.status != "demo"
+    ]
+
+    base.update({
+        "participant": participant,
+        "course_user": course_user,
+        "participant_info": pi,
+        "enrollments": enrollments,
+        "finished_units": finished_units,
+        "in_progress_units": in_progress_units,
+        "test_registrations": non_demo_registrations,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Test results ----
 
 
