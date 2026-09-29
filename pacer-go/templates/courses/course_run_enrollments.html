@@ -1,0 +1,62 @@
+{{define "courses/course_run_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{(index .Data "Run").Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$run := index .Data "Run"}}
+{{$members := index .Data "Members"}}
+{{$candidates := index .Data "Candidates"}}
+
+<h1>Enrollments</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{$run.Title}}</h2>
+
+<div class="mt" style="margin-top:0.5rem;">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+</div>
+
+<h2>Enroll participant</h2>
+{{if $candidates}}
+<form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/enroll/" class="flex form-row">
+    <select name="course_user_id">
+        {{range $candidates}}
+        <option value="{{.CourseUserID}}">{{.Username}} ({{.Email}})</option>
+        {{end}}
+    </select>
+    <button type="submit" class="btn-primary">Enroll</button>
+</form>
+{{else}}
+<div class="alert alert-info">All course participants are already enrolled in this run.</div>
+{{end}}
+
+<h2>Enrolled participants</h2>
+{{if not $members}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $members}}
+    <tr>
+        <td>{{.Name}}</td>
+        <td><a href="mailto:{{.Email}}">{{.Email}}</a></td>
+        <td class="actions">
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$run.ID}}/enrollments/unenroll/{{.UserID}}/" class="inline-form">
+                <button type="submit" class="btn-danger" style="font-size:0.8rem;">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn">Back to course run</a>
+</div>
+{{end}}

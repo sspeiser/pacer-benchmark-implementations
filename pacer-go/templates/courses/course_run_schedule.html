@@ -48,7 +48,8 @@
 </table>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/overview" class="btn-primary">Back to course run</a>
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/create-test-dates" class="btn">Create Test Dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
 </div>
 {{end}}

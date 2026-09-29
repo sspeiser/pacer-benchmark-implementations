@@ -23,6 +23,12 @@ type contextKey string
 
 const userContextKey contextKey = "user"
 
+// RunLink is one active course run offered in the instructor menu.
+type RunLink struct {
+	ID    int64
+	Title string
+}
+
 // PageData is the generic data struct passed to all templates.
 type PageData struct {
 	User       *models.User
@@ -30,6 +36,7 @@ type PageData struct {
 	Course     *models.Course
 	Flash      []FlashMessage
 	ActiveTab  string
+	MyRuns     []RunLink // active runs assigned to the signed-in user (instructor menu)
 	Data       map[string]any
 }
 
@@ -50,15 +57,24 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Instructors always see their own active runs in the course menu,
+	// regardless of which page is being rendered.
+	if r.db != nil && data.Course != nil && data.CourseUser != nil && data.CourseUser.IsInstructor {
+		if runs, err := loadMyActiveRuns(r.db, data.Course.ID, data.CourseUser.UserID); err == nil {
+			data.MyRuns = runs
+		}
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
