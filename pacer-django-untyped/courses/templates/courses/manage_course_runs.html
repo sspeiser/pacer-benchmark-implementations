@@ -54,7 +54,7 @@
             <td>
                 {% if run.course_level %}{{ run.get_course_level_display }}{% else %}<span class="needs-review">Needs review</span>{% endif %}
             </td>
-            <td><a href="{% url 'courses:course_run_edit' course.slug run.id %}">{{ run.title }}</a></td>
+            <td><a href="{% url 'courses:course_run_overview' course.slug run.id %}">{{ run.title }}</a></td>
             <td>
                 {% if run.instructor %}{{ run.instructor.username }}{% else %}<span class="needs-review">Needs review</span>{% endif %}
             </td>
@@ -62,6 +62,7 @@
             <td>{{ run.num_test_dates }}</td>
             <td>{{ run.enrolled_count }}</td>
             <td class="flex">
+                <a href="{% url 'courses:course_run_overview' course.slug run.id %}" class="btn-secondary">View</a>
                 <a href="{% url 'courses:run_test_dates' course.slug run.id %}" class="btn-secondary">Create test dates</a>
                 <a href="{% url 'courses:course_run_edit' course.slug run.id %}" class="btn-secondary">Edit</a>
             </td>

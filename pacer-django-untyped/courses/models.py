@@ -87,6 +87,14 @@ class Course(models.Model):
         }
         return pace_map.get(pace, self.normal_course_runs)
 
+    def active_runs_for_instructor(self, instructor):
+        """Active runs of this course whose assigned instructor is ``instructor"."""
+        if instructor is None:
+            return self.course_runs.none()
+        return CourseRun.objects.filter(
+            course=self, status=CourseRun.Status.ACTIVE, instructor=instructor
+        ).order_by("-start_date")
+
 
 class CourseUser(models.Model):
     """

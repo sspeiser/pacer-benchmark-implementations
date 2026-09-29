@@ -69,6 +69,8 @@ def with_course_context(
         ):
             ctx = CourseContext.from_request(request, course_slug=slug)
 
+            request.course = ctx.course
+
             if require_instructor and not ctx.is_instructor:
                 raise PermissionDenied("Only instructors can access this.")
 

@@ -1,0 +1,66 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<p>
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</p>
+
+<h2>Participants enrolled in this run</h2>
+
+{% if enrolled %}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for enrollment in enrolled %}
+        <tr>
+            <td>
+                {{ enrollment.user.get_full_name|default:enrollment.user.username }}
+                <div class="muted small">{{ enrollment.user.username }}</div>
+            </td>
+            <td>{{ enrollment.user.email }}</td>
+            <td>
+                <form method="post" action="{% url 'courses:remove_from_run' course.slug course_run.id enrollment.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<div class="card mt">
+    <h2>Enroll participant</h2>
+    <form method="post" action="{% url 'courses:enroll_in_run' course.slug course_run.id %}">
+        {% csrf_token %}
+        <label for="course_user_id">Participant</label>
+        <select name="course_user_id" id="course_user_id">
+            {% for course_user in available_participants %}
+            <option value="{{ course_user.id }}">{{ course_user.user.username }} ({{ course_user.user.email }})</option>
+            {% empty %}
+            <option value="" disabled>All course participants are already in this run</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary">Enroll participant</button>
+    </form>
+</div>
+
+{% endblock %}
