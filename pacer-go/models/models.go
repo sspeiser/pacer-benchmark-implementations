@@ -151,6 +151,20 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes. Nil/empty means the attribute is unset and the
+	// run is flagged "Needs review" in the UI.
+	Semester     *string
+	StudyProgram *string
+	CourseLevel  *string
+	InstructorID *int64
+
+	// Status is one of "active", "completed", "demo" (stored lowercase).
+	Status string
+
+	// InstructorName is populated by joins; empty when no instructor is
+	// assigned or the user no longer exists.
+	InstructorName string
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

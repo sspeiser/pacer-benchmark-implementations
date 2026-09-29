@@ -89,7 +89,12 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/participants", handlers.ManageParticipants(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/remove/", handlers.RemoveParticipant(database))
 	mux.HandleFunc("POST /courses/{slug}/instructor/participants/{id}/change-pace", handlers.ChangeParticipantPace(database))
-	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.ManageCourseRuns(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns", handlers.CourseRunList(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreateGet(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/new", handlers.CourseRunCreatePost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditGet(database, renderer))
+	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/edit", handlers.CourseRunEditPost(database, renderer))
+	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/testdates", handlers.CourseRunTestDates(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/schedule", handlers.CourseRunSchedule(database, renderer))
 	mux.HandleFunc("GET /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/courseruns/{id}/create-test-dates/", handlers.CreateTestDatesPost(database))
@@ -98,7 +103,7 @@ func main() {
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
 
 	// Wrap with middleware
-	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
+	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, debugCourserunLogger(mux))))
 
 	log.Printf("Starting Pacer on :%s", port)
 	if err := http.ListenAndServe(":"+port, chain); err != nil {
@@ -178,6 +183,19 @@ func privacyConsentMiddleware(database *sql.DB, next http.Handler) http.Handler 
 // mux.Handler: "/courses/" is registered as a subtree pattern that matches
 // (and thus shadows) every nested path ending in "/", so it always reports
 // a match even for paths that have no specific slash-terminated route.
+
+// slashRewritableRoutes lists routes that are registered without a trailing
+// slash but addressed with one in URLs and form actions. Instead of a 301
+// redirect (which would drop a POST's body), the slash is stripped in memory
+// and the request continues with its method and body intact.
+var slashRewritableRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/new/$`),
+	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/courseruns/[^/]+/edit/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/testdates/$`),
+	regexp.MustCompile(`^GET /courses/[^/]+/instructor/courseruns/[^/]+/schedule/$`),
+}
+
 var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^GET /courses/$`),
 	regexp.MustCompile(`^POST /courses/[^/]+/units/[^/]+/goals/[^/]+/mark/$`),
@@ -199,6 +217,18 @@ func stripTrailingSlash(next http.Handler) http.Handler {
 		p := r.URL.Path
 		if p != "/" && strings.HasSuffix(p, "/") {
 			key := r.Method + " " + p
+			rewrite := false
+			for _, re := range slashRewritableRoutes {
+				if re.MatchString(key) {
+					rewrite = true
+					break
+				}
+			}
+			if rewrite {
+				r.URL.Path = strings.TrimRight(p, "/")
+				next.ServeHTTP(w, r)
+				return
+			}
 			exempt := false
 			for _, re := range slashTerminatedRoutes {
 				if re.MatchString(key) {
@@ -348,4 +378,25 @@ func getenv(key, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// debugCourserunLogger temporarily logs courseruns traffic for debugging.
+func debugCourserunLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/instructor/courseruns") {
+			f, _ := os.OpenFile("/tmp/crreq.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+			if f != nil {
+				fmt.Fprintf(f, "%s %s\n", r.Method, r.URL.RequestURI())
+				if r.Method == "POST" {
+					if err := r.ParseForm(); err == nil {
+						for k, v := range r.PostForm {
+							fmt.Fprintf(f, "  %s = %q\n", k, strings.Join(v, ","))
+						}
+					}
+				}
+				f.Close()
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }

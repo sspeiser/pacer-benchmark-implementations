@@ -39,6 +39,12 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate points to percentage: %w", err)
 	}
 
+	// One-time migration: give course runs their identity attributes and
+	// status. Runs on every startup; a no-op once applied.
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
@@ -241,5 +247,52 @@ func migratePointsToPercentage(database *sql.DB) error {
 	}
 
 	log.Printf("Migrated test_results.points → test_results.percentage (%d result rows, %d converted)", len(results), len(converted))
+	return nil
+}
+
+// migrateCourseRunIdentity brings pre-existing course_runs into the new
+// identity-bearing shape:
+//
+//   - adds the semester / study_program / course_level / instructor_id /
+//     status columns when they are missing;
+//   - assigns every run that has no status yet one derived purely from its
+//     existing dates: "completed" when its offering period (end_date) has
+//     already ended, "active" otherwise. It fabricates no identity values —
+//     the four identity attributes are left unset ("Needs review" in the
+//     UI) and are entered later through the edit form.
+//
+// Idempotent: the backfill only touches rows whose status is NULL, so a
+// second run (or a status assigned later through the UI) is never
+// overwritten. Recorded results, registrations, enrollments and participants
+// are untouched.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	columns := []struct {
+		name string
+		def  string
+	}{
+		{"semester", "TEXT"},
+		{"study_program", "TEXT"},
+		{"course_level", "TEXT"},
+		{"instructor_id", "INTEGER"},
+		{"status", "TEXT"},
+	}
+	for _, col := range columns {
+		has, err := tableHasColumn(database, "course_runs", col.name)
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := database.Exec(fmt.Sprintf(`ALTER TABLE course_runs ADD COLUMN %s %s`, col.name, col.def)); err != nil {
+				return err
+			}
+		}
+	}
+
+	if _, err := database.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN end_date < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL`); err != nil {
+		return err
+	}
 	return nil
 }
