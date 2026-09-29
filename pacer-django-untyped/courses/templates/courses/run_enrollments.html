@@ -1,0 +1,67 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<div class="flex flex-between mb">
+    <h1>Enrollments — {{ course_run.title }}</h1>
+    <a href="{% url 'courses:run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</div>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+{% if enrolled %}
+<table>
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Email</th>
+            <th>Enrolled on</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for enrollment in enrolled %}
+        <tr>
+            <td>
+                <strong>{{ enrollment.user.get_full_name|default:enrollment.user.username }}</strong>
+            </td>
+            <td>{{ enrollment.user.email }}</td>
+            <td>{{ enrollment.enrolled_at|date }}</td>
+            <td>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="remove_user_id" value="{{ enrollment.user_id }}">
+                    <button type="submit" class="btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No participants enrolled in this run yet.</p>
+{% endif %}
+
+<div class="card mt">
+    <h2>Enroll participant</h2>
+    {% if candidates %}
+    <form method="post" class="flex" style="gap: 0.5rem; align-items: center;">
+        {% csrf_token %}
+        <label for="course_user_id">Participant</label>
+        <select name="course_user_id" id="course_user_id">
+            {% for cu in candidates %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary">Enroll participant</button>
+    </form>
+    {% else %}
+    <p class="muted">Everyone who is a participant of the course is already in this run.</p>
+    {% endif %}
+</div>
+
+{% endblock %}

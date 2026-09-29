@@ -569,14 +569,7 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
-        from courses.models import (
-            CourseRunEnrollment,
-            CourseUser,
-            Test,
-            TestRegistration,
-            Unit,
-            UnitProgress,
-        )
+        from courses.models import CourseRunEnrollment, CourseUser
 
         # Get all participants
         participants = CourseUser.objects.filter(
@@ -599,6 +592,50 @@ class ProgressCalculator:
             if enrollment.user_id not in user_runs_map:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
+
+        return self._build_overview_rows(participants, user_runs_map)
+
+    def get_run_overview(self, course_run):
+        """
+        Get overview data for exactly the participants enrolled in one run.
+
+        Same per-participant figures as get_instructor_overview, but scoped
+        to a single run's roster (each participant's schedule is built from
+        that run only).
+
+        Returns:
+            List of ParticipantOverviewRow sorted by participant name
+        """
+        from courses.models import CourseRunEnrollment, CourseUser
+
+        run_user_ids = list(
+            CourseRunEnrollment.objects.filter(course_run=course_run)
+            .values_list("user_id", flat=True)
+        )
+        if not run_user_ids:
+            return []
+
+        participants = (
+            CourseUser.objects.filter(
+                course=self.course, is_participant=True, user_id__in=run_user_ids
+            ).select_related("user").order_by(
+                "user__last_name", "user__first_name", "user__username"
+            )
+        )
+
+        user_runs_map = {p.user_id: [course_run] for p in participants}
+        return self._build_overview_rows(participants, user_runs_map)
+
+    def _build_overview_rows(self, participants, user_runs_map):
+        """Compute overview rows for the given participants and their runs."""
+        from courses.models import (
+            Test,
+            TestRegistration,
+            Unit,
+            UnitProgress,
+        )
+
+        participant_ids = [p.user_id for p in participants]
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
