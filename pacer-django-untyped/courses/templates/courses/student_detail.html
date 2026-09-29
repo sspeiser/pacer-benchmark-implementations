@@ -1,0 +1,170 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / Student Details{% endblock %}
+
+{% block title %}{{ student.get_full_name|default:student.username }} - {{ course.title }}{% endblock %}
+
+{% block content %}
+<main>
+<div class="mb">
+    <a href="{% url 'courses:participant_overview' course.slug %}" class="muted">&larr; Back to Participant Overview</a>
+</div>
+
+<h1>{{ student.get_full_name|default:student.username }}</h1>
+<div class="muted mb">{{ student.email }}</div>
+
+<!-- Statistics Section -->
+<section class="card mb" style="border: 1px solid var(--border); padding: 1.5rem;">
+    <h2 class="mb">Statistics</h2>
+    <div class="grid grid-3" style="gap: 1.5rem;">
+        <div class="stat-card">
+            <div class="muted small">Course runs</div>
+            <div style="font-size: 1.75rem; font-weight: 600;">{{ statistics.course_runs_count }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted small">Units completed</div>
+            <div style="font-size: 1.75rem; font-weight: 600; color: var(--success);">{{ statistics.units_completed }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted small">Tests passed</div>
+            <div style="font-size: 1.75rem; font-weight: 600; color: var(--success);">{{ statistics.tests_passed }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted small">Tests failed</div>
+            <div style="font-size: 1.75rem; font-weight: 600; color: var(--danger);">{{ statistics.tests_failed }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted small">Test failures</div>
+            <div style="font-size: 1.75rem; font-weight: 600; color: var(--warning);">{{ statistics.tests_failed }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="muted small">Tests awaiting results</div>
+            <div style="font-size: 1.75rem; font-weight: 600;">{{ statistics.tests_awaiting }}</div>
+        </div>
+    </div>
+</section>
+
+<!-- Course Runs Section -->
+<section class="card mb" style="border: 1px solid var(--border); padding: 1.5rem;">
+    <h2 class="mb">Course runs</h2>
+    {% if enrollments %}
+    <table class="w-full">
+        <thead>
+            <tr style="border-bottom: 2px solid var(--border);">
+                <th style="text-align: left; padding: 0.5rem;">Run Title</th>
+                <th style="text-align: left; padding: 0.5rem;">Semester</th>
+                <th style="text-align: left; padding: 0.5rem;">Program</th>
+                <th style="text-align: left; padding: 0.5rem;">Dates</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for enrollment in enrollments %}
+            <tr style="border-bottom: 1px solid var(--border);">
+                <td style="padding: 0.75rem 0.5rem;">
+                    <a href="{% url 'courses:course_run_overview' course.slug enrollment.course_run.id %}">
+                        {{ enrollment.course_run.title }}
+                    </a>
+                </td>
+                <td class="muted" style="padding: 0.75rem 0.5rem;">{{ enrollment.course_run.semester }}</td>
+                <td class="muted" style="padding: 0.75rem 0.5rem;">{{ enrollment.course_run.study_program|default:"—" }}</td>
+                <td class="muted" style="padding: 0.75rem 0.5rem;">
+                    {{ enrollment.course_run.start_date|date:"M d, Y" }} - {{ enrollment.course_run.end_date|date:"M d, Y" }}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No course run enrollments found.</p>
+    {% endif %}
+</section>
+
+<!-- Unit Progress Section -->
+<section class="card mb" style="border: 1px solid var(--border); padding: 1.5rem;">
+    <h2 class="mb">Unit progress</h2>
+    {% if unit_statuses %}
+    <table class="w-full">
+        <thead>
+            <tr style="border-bottom: 2px solid var(--border);">
+                <th style="text-align: left; padding: 0.5rem;">Unit</th>
+                <th style="text-align: left; padding: 0.5rem;">Title</th>
+                <th style="text-align: left; padding: 0.5rem;">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for status in unit_statuses %}
+            <tr style="border-bottom: 1px solid var(--border);">
+                <td style="padding: 0.75rem 0.5rem;">Unit {{ status.unit_number }}</td>
+                <td style="padding: 0.75rem 0.5rem;">{{ status.unit_title|truncatewords:8 }}</td>
+                <td style="padding: 0.75rem 0.5rem;">
+                    {% if status.status.name == 'COMPLETED' %}
+                        <span class="status" style="background: var(--success-bg); color: var(--success); padding: 0.25rem 0.5rem; border-radius: 4px;">finished</span>
+                    {% elif status.status.name == 'IN_PROGRESS' %}
+                        <span class="status" style="background: var(--warning-bg); color: var(--warning); padding: 0.25rem 0.5rem; border-radius: 4px;">in progress</span>
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No unit progress data available.</p>
+    {% endif %}
+</section>
+
+<!-- Test History Section -->
+<section class="card mb" style="border: 1px solid var(--border); padding: 1.5rem;">
+    <h2 class="mb">Test history</h2>
+    {% if test_history %}
+    <table class="w-full">
+        <thead>
+            <tr style="border-bottom: 2px solid var(--border);">
+                <th style="text-align: left; padding: 0.5rem;">Test</th>
+                <th style="text-align: left; padding: 0.5rem;">Date</th>
+                <th style="text-align: center; padding: 0.5rem;">Attended</th>
+                <th style="text-align: center; padding: 0.5rem;">Score</th>
+                <th style="text-align: center; padding: 0.5rem;">Result</th>
+                <th style="text-align: left; padding: 0.5rem;">Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for entry in test_history %}
+            <tr style="border-bottom: 1px solid var(--border);">
+                <td style="padding: 0.75rem 0.5rem;">{{ entry.test_name }}</td>
+                <td class="muted" style="padding: 0.75rem 0.5rem;">{{ entry.test_date|date:"M d, Y H:i" }}</td>
+                <td class="muted" style="text-align: center; padding: 0.75rem 0.5rem;">
+                    {% if entry.has_result %}
+                        {% if entry.attended %}yes{% else %}no{% endif %}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td class="muted" style="text-align: center; padding: 0.75rem 0.5rem;">
+                    {% if entry.has_result and entry.score is not None %}
+                        {{ entry.score|stringformat:".1f" }}%
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td style="text-align: center; padding: 0.75rem 0.5rem;">
+                    {% if not entry.has_result %}
+                        <span class="status" style="background: var(--info-bg); color: var(--info); padding: 0.25rem 0.5rem; border-radius: 4px;">awaiting</span>
+                    {% elif entry.passed == True %}
+                        <span class="status" style="background: var(--success-bg); color: var(--success); padding: 0.25rem 0.5rem; border-radius: 4px;">passed</span>
+                    {% else %}
+                        <span class="status" style="background: var(--danger-bg); color: var(--danger); padding: 0.25rem 0.5rem; border-radius: 4px;">failed</span>
+                    {% endif %}
+                </td>
+                <td class="muted" style="padding: 0.75rem 0.5rem; max-width: 200px;">{{ entry.notes|default:"—" }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test history available.</p>
+    {% endif %}
+</section>
+</main>
+{% endblock %}

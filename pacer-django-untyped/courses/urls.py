@@ -29,6 +29,8 @@ urlpatterns = [
     path('<slug:slug>/tests/register/', views.register_for_test, name='register_for_test'),
     path('<slug:slug>/tests/unregister/<int:registration_id>/', views.unregister_from_test, name='unregister_from_test'),
 
+    path('<slug:slug>/instructor/student/<int:user_id>/', instructor_views.student_detail, name='student_detail'),
+
     # Instructor views
     path('<slug:slug>/instructor/', instructor_views.instructor_dashboard, name='instructor_dashboard'),
     path('<slug:slug>/instructor/overview/', instructor_views.participant_overview, name='participant_overview'),

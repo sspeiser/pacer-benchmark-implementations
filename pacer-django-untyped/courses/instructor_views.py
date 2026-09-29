@@ -1543,3 +1543,131 @@ def record_test_results(
         "courses/instructor/record_test_results.html",
         render_context,
     )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request,
+    slug,
+    user_id,
+    ctx = None,
+):
+    """
+    Read-only detail page for a specific student.
+
+    Shows the student's entire history across all course runs including:
+    - Statistics (headline figures)
+    - Course run enrollments
+    - Unit progress (finished vs in-progress units)
+    - Test history (all test registrations with attendance, score, pass/fail,
+      notes, or awaiting status)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    # Ensure the user is a participant of this course
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+    student = get_object_or_404(User, id=user_id)
+
+    course_user = CourseUser.objects.filter(
+        course=course, user=student, is_participant=True
+    ).first()
+    if not course_user:
+        return redirect("courses:participant_overview", slug=slug)
+
+    # ---- Statistics ----
+    # Get all enrollments for this student across all runs of the course
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+    )
+    course_runs_enrolled = [
+        en.course_run for en in enrollments
+    ]
+    course_runs_count = len(course_runs_enrolled)
+
+    # Unit progress across all runs
+    calc = ProgressCalculator(course)
+    unit_statuses = calc.get_statuses_for_user(student)
+    units_completed = sum(1 for s in unit_statuses if s.status.name == "COMPLETED")
+    units_in_progress = sum(1 for s in unit_statuses if s.status.name == "IN_PROGRESS")
+
+    # Test registrations across all runs of this course
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course
+        )
+        .select_related("test", "test_date", "test_date__course_run", "result")
+        .order_by("-test_date__scheduled_at")
+    )
+
+    # Aggregate test statistics
+    total_tests = test_registrations.count()
+    tests_passed = 0
+    tests_failed = 0
+    attendance_count = 0
+    no_show_count = 0
+    awaiting_count = 0
+
+    for reg in test_registrations:
+        result = reg.result  # may be None if not yet recorded
+        if result is None:
+            awaiting_count += 1
+        elif result.attended:
+            attendance_count += 1
+            if result.passed is True:
+                tests_passed += 1
+            elif result.passed is False:
+                tests_failed += 1
+        else:
+            no_show_count += 1
+            # If attended=False (no-show), they also failed the test
+
+    # Build test history for template
+    test_history = []
+    for reg in test_registrations:
+        entry = {
+            "test_name": f"Test {reg.test.running_number}: {reg.test.title}",
+            "test_date": reg.test_date.scheduled_at,
+            "course_run": reg.test_date.course_run.title,
+            "has_result": hasattr(reg, "result") and reg.result is not None,
+        }
+        result = getattr(reg, "result", None)
+        if result:
+            entry["attended"] = result.attended
+            entry["score"] = result.score_percentage
+            entry["passed"] = result.passed
+            entry["notes"] = result.notes
+        test_history.append(entry)
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": student,
+            "course_user": course_user,
+            "statistics": {
+                "course_runs_count": course_runs_count,
+                "units_completed": units_completed,
+                "units_in_progress": units_in_progress,
+                "total_tests": total_tests,
+                "tests_passed": tests_passed,
+                "tests_failed": tests_failed,
+                "tests_awaiting": awaiting_count,
+            },
+            "enrollments": (
+                CourseRunEnrollment.objects.filter(
+                    user=student, course_run__course=course
+                )
+                .select_related("course_run")
+                .order_by("-course_run__start_date")
+            ),
+            "unit_statuses": unit_statuses,
+            "test_history": test_history,
+        },
+    )
