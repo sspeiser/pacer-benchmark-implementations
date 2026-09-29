@@ -693,6 +693,103 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail (read-only) ----
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify the student exists and is a participant of this course
+    from app.models import CourseUser as CU
+
+    course_user = (
+        db.query(CU)
+        .filter(CU.user_id == user_id, CU.course_id == ctx.course.id, CU.is_participant == True)  # noqa: E712
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    student = db.get(User, user_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    calc = ProgressCalculator(db, ctx.course)
+
+    # 1. Statistics: reuse history metrics already computed by ProgressCalculator
+    participant_info = calc._build_participant_info(student, course_user.pace)
+
+    # 2. Course runs: enrollments for this student in this course
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # 3. Unit progress: get per-unit status for all units of the course
+    unit_infos = calc.get_unit_progress_for_user(user_id)
+
+    # 4. Test history: all registrations across all runs
+    from sqlalchemy.orm import selectinload
+
+    test_registrations_all = (
+        db.query(TestRegistration)
+        .options(
+            selectinload(TestRegistration.test),
+            selectinload(TestRegistration.test_date),
+            selectinload(TestRegistration.result),
+        )
+        .join(TestRegistration.test)
+        .filter(
+            TestRegistration.user_id == user_id,
+            Test.course_id == ctx.course.id,
+        )
+        .order_by(TestRegistration.registered_at)
+        .all()
+    )
+
+    # Separate out test details for each registration
+    test_history = []
+    # Avoid N+1 by pre-loading course runs if needed
+    course_runs_map: dict[int, CourseRun] = {}
+    for reg in test_registrations_all:
+        test_run_id = reg.test_date.course_run_id
+        if test_run_id not in course_runs_map:
+            course_runs_map[test_run_id] = db.get(CourseRun, test_run_id)
+        test_history.append(
+            {
+                "test": reg.test,
+                "registration": reg,
+                "result": reg.result,
+                "course_run": course_runs_map.get(test_run_id),
+                "test_date": reg.test_date,
+            }
+        )
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base.update(
+        {
+            "student": student,
+            "participant_info": participant_info,
+            "enrollments": enrollments,
+            "unit_infos": unit_infos,
+            "test_history": test_history,
+        }
+    )
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course-run enrollments ----
 
 @router.get("/{slug}/instructor/courseruns/{course_run_id}/enrollments/", response_class=HTMLResponse)
