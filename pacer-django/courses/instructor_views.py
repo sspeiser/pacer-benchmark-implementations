@@ -25,6 +25,8 @@ from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 
+from django.utils import timezone
+
 from accounts.utils import get_authenticated_user
 
 from .decorators import with_course_context
@@ -35,11 +37,12 @@ from .models import (
     CourseRun,
     CourseRunEnrollment,
     CourseUser,
-    Test,
+    Test, 
     TestDate,
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1549,5 +1552,183 @@ def course_run_enrollments(
             "course_run": course_run,
             "enrollment_rows": enrollment_rows,
             "available_participants": available_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a specific student.
+
+    Shows comprehensive information about the student including:
+    - Profile summary (name, pace, status)
+    - Aggregated statistics (course runs, test failures, open failures,
+      days since last attended, registered ahead, next test, overall status)
+    - Enrolled course runs with dates and status
+    - Unit progress (finished and in-progress)
+    - Full test history (registrations with attendance, scores, pass/fail)
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    from accounts.models import User as AccountUser
+    from .services.progress import ParticipantStatus, UnitStatus
+
+    # Get the user - must be a participant of this course
+    try:
+        student = AccountUser.objects.get(
+            id=user_id,
+            course_users__course=course,
+            course_users__is_participant=True,
+        )
+    except AccountUser.DoesNotExist:
+        from django.http import Http404
+        raise Http404("Student not found or not a participant of this course.")
+
+    # Get CourseUser record for pace info
+    course_user = CourseUser.objects.get(
+        user=student, course=course, is_participant=True
+    )
+    pace = course_user.pace or "normal"
+
+    # Get all course run enrollments for this student in this course
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # Count non-demo runs
+    num_course_runs = enrollments.exclude(course_run__status="demo").count()
+
+    # Get all unit progress records
+    unit_progress_records = (
+        UnitProgress.objects.filter(
+            user=student, unit__course=course
+        )
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    # Separate into finished and in-progress
+    finished_units: list[dict[str, Any]] = []
+    in_progress_units: list[dict[str, Any]] = []
+    for up in unit_progress_records:
+        if up.finished_at:
+            finished_units.append({
+                "unit": up.unit,
+                "started_at": up.started_at,
+                "finished_at": up.finished_at,
+            })
+        elif up.started_at:
+            in_progress_units.append({
+                "unit": up.unit,
+                "started_at": up.started_at,
+                "finished_at": None,
+            })
+
+    # Get all test registrations with results across all course runs/tests
+    test_registrations = (
+        TestRegistration.objects.filter(
+            user=student,
+            test__course=course,
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test__running_number", "-test_date__scheduled_at")
+    )
+
+    # Calculate overall status using ProgressCalculator for this user directly
+    calc = ProgressCalculator(course)
+    statuses = calc.get_statuses_for_user(student, pace=course_user.pace)
+    behind_count = sum(1 for s in statuses if s.status.name in ("not_started", "behind"))
+    if behind_count >= 4:
+        overall_status = ParticipantStatus.RED
+    elif behind_count >= 2:
+        overall_status = ParticipantStatus.YELLOW
+    else:
+        overall_status = ParticipantStatus.GREEN
+
+    # Calculate test statistics from registrations
+    total_test_failures = 0
+    last_attended_dt: Any = None
+    has_future_registration = False
+    now = timezone.now()
+
+    for reg in test_registrations:
+        result = getattr(reg, "result", None)
+        if result and result.attended == True and result.passed == False:
+            total_test_failures += 1
+        if result and result.attended == True:
+            scheduled = reg.test_date.scheduled_at
+            if last_attended_dt is None or scheduled > last_attended_dt:
+                last_attended_dt = scheduled
+        reg_scheduled = reg.test_date.scheduled_at
+        if reg_scheduled > now:
+            has_future_registration = True
+
+    # Calculate open failures: failed sittings of the NEXT (unpassed) test
+    tests_by_number = list(Test.objects.filter(course=course).order_by("running_number"))
+    open_failures: int | None = None
+    next_test_number: int | None = None
+    next_test_title: str | None = None
+
+    for test in tests_by_number:
+        # Check if any registration for this test shows passed
+        regs_for_test = TestRegistration.objects.filter(
+            user=student, test=test
+        ).select_related("result")
+        is_passed = any(
+            hasattr(r, "result") and r.result is not None
+            and getattr(r.result, "attended", None) == True
+            and getattr(r.result, "passed", None) == True
+            for r in regs_for_test
+        )
+        if not is_passed:
+            next_test_number = test.running_number
+            next_test_title = test.title
+            # Count failed sittings for this test
+            fail_count = sum(
+                1 for r in regs_for_test
+                if hasattr(r, "result") and r.result is not None
+                and getattr(r.result, "attended", None) == True
+                and getattr(r.result, "passed", None) == False
+            )
+            open_failures = fail_count
+            break  # Only the first unpassed test counts
+
+    # Calculate days since last attended
+    days_since_last: int | None = None
+    if last_attended_dt:
+        delta = now - last_attended_dt
+        days_since_last = delta.days
+
+    return render(
+        request,
+        "courses/instructor/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": student,
+            "pace": pace,
+            "num_course_runs": num_course_runs,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_registrations": test_registrations,
+            "total_test_failures": total_test_failures,
+            "open_failures": open_failures,
+            "days_since_last_attended": days_since_last,
+            "has_future_registration": has_future_registration,
+            "next_test_number": next_test_number,
+            "next_test_title": next_test_title,
+            "overall_status": overall_status,
         },
     )

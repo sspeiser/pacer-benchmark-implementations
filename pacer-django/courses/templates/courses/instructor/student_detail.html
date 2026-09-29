@@ -1,0 +1,242 @@
+{% extends 'courses/course_base.html' %}
+
+{% block breadcrumb_extra %} / Instructor / <a href="{% url 'courses:participant_overview' course.slug %}">Participants</a> / {{ student.username }}{% endblock %}
+
+{% block course_content %}
+<div class="flex flex-between mb">
+    <h1>{{ student.get_full_name|default:student.username }}</h1>
+    <div>
+        <a href="{% url 'courses:participant_overview' course.slug %}" class="btn-secondary">Back to participants</a>
+    </div>
+</div>
+
+<section>
+    <!-- Summary section with aggregated statistics -->
+    <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Course runs</div>
+            <strong>{{ num_course_runs }}</strong>
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Test failures</div>
+            <strong>{{ total_test_failures }}</strong>
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Open failures</div>
+            <strong>{% if open_failures is not None %}{{ open_failures }}{% else %}&mdash;{% endif %}</strong>
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Days since last attended</div>
+            <strong>{% if days_since_last_attended is not None %}{{ days_since_last_attended }}{% else %}&mdash;{% endif %}</strong>
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Registered ahead</div>
+            {% if has_future_registration %}
+                <strong style="color: var(--primary);">yes</strong>
+            {% else %}
+                <strong>no</strong>
+            {% endif %}
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Next test</div>
+            {% if next_test_number %}
+                <strong>Test {{ next_test_number }}</strong>
+            {% else %}
+                <strong>&mdash;</strong>
+            {% endif %}
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Pace</div>
+            <strong>{{ pace|title }}</strong>
+        </div>
+        <div style="flex: 1; min-width: 150px; padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+            <div class="muted small">Status</div>
+            {% if overall_status.name == 'GREEN' %}
+                <span class="badge badge-green" style="font-weight:600;">On track</span>
+            {% elif overall_status.name == 'YELLOW' %}
+                <span class="badge badge-yellow" style="font-weight:600;">Behind</span>
+            {% else %}
+                <span class="badge badge-red" style="font-weight:600;">At risk</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Contact info -->
+    <div class="mb" style="padding: 0.75rem; background: var(--bg-secondary, #f5f5f5); border-radius: 4px;">
+        <strong>{{ student.username }}</strong> &middot; {{ student.email }}
+    </div>
+
+    <!-- Course runs section -->
+    <h2 style="margin-top: 1.5rem;">Course runs</h2>
+    {% if enrollments %}
+    <table class="student-detail-table">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Status</th>
+                <th>Start date</th>
+                <th>End date</th>
+                <th>Sequence</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for enrollment in enrollments %}
+            <tr>
+                <td>{{ enrollment.course_run.title }}</td>
+                <td>
+                    {% if enrollment.course_run.status == 'active' %}
+                        <span class="badge badge-blue">Active</span>
+                    {% elif enrollment.course_run.status == 'completed' %}
+                        <span class="badge badge-purple">Completed</span>
+                    {% elif enrollment.course_run.status == 'demo' %}
+                        <span class="badge badge-grey">Demo</span>
+                    {% else %}
+                        {{ enrollment.course_run.get_status_display }}
+                    {% endif %}
+                </td>
+                <td>{{ enrollment.course_run.start_date }}</td>
+                <td>{{ enrollment.course_run.end_date }}</td>
+                <td>{{ enrollment.sequence }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No course runs enrolled yet.</p>
+    {% endif %}
+
+    <!-- Unit progress section -->
+    <h2 style="margin-top: 1.5rem;">Unit progress</h2>
+
+    <!-- Finished units -->
+    <h3><span style="color: var(--success, #2e7d32);">finished</span>{% if finished_units %} ({{ finished_units|length }}){% endif %}</h3>
+    {% if finished_units %}
+    <table class="student-detail-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Title</th>
+                <th>Finished at</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in finished_units %}
+            <tr>
+                <td>{{ item.unit.running_number }}</td>
+                <td>{{ item.unit.title }}</td>
+                <td>{{ item.finished_at|date:"Y-m-d H:i" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No units finished yet.</p>
+    {% endif %}
+
+    <!-- In-progress units -->
+    <h3><span style="color: var(--primary, #1565c0);">in progress</span>{% if in_progress_units %} ({{ in_progress_units|length }}){% endif %}</h3>
+    {% if in_progress_units %}
+    <table class="student-detail-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Title</th>
+                <th>Started at</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in in_progress_units %}
+            <tr>
+                <td>{{ item.unit.running_number }}</td>
+                <td>{{ item.unit.title }}</td>
+                <td>{{ item.started_at|date:"Y-m-d H:i" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No units in progress.</p>
+    {% endif %}
+
+    <!-- Test history section -->
+    <h2 style="margin-top: 1.5rem;">Test history</h2>
+    {% if test_registrations %}
+    <table class="student-detail-table">
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Course run</th>
+                <th>Date</th>
+                <th>Attendance</th>
+                <th>Score</th>
+                <th>Result</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for reg in test_registrations %}
+            <tr>
+                <td>{{ reg.test.title }}</td>
+                <td>
+                    {% with run=reg.test_date.course_run %}
+                        {{ run.title }}
+                    {% endwith %}
+                </td>
+                <td>{{ reg.test_date.scheduled_at|date:"Y-m-d H:i" }}</td>
+                {% if reg.result %}
+                    {% if reg.result.attended %}
+                        <td class="attended-yes">Attended</td>
+                    {% else %}
+                        <td class="attended-no">Did not attend</td>
+                    {% endif %}
+                    {% if reg.result.percentage is not None %}
+                        <td>{{ reg.result.percentage|floatformat:0 }}%</td>
+                    {% else %}
+                        <td>&mdash;</td>
+                    {% endif %}
+                    {% if reg.result.passed == True %}
+                        <td class="passed"><span style="color: var(--success, #2e7d32); font-weight: 600;">passed</span></td>
+                    {% elif reg.result.passed == False %}
+                        <td class="failed"><span style="color: var(--danger, #c62828); font-weight: 600;">Failed</span></td>
+                    {% else %}
+                        <td><span style="font-style: italic; color: #999;">awaiting</span></td>
+                    {% endif %}
+                    <td>{{ reg.result.notes }}</td>
+                {% else %}
+                    <td>&mdash;</td>
+                    <td>&mdash;</td>
+                    <td><span style="font-style: italic; color: #999;">awaiting</span></td>
+                    <td>&mdash;</td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No test registrations found.</p>
+    {% endif %}
+
+</section>
+
+<style>
+.student-detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+}
+.student-detail-table th, .student-detail-table td {
+    padding: 0.5rem;
+    text-align: left;
+    border: 1px solid #ddd;
+}
+.student-detail-table th {
+    background: var(--bg-secondary, #f5f5f5);
+    font-weight: 600;
+}
+.badge-grey { background: #f0f0f0; color: #666; }
+.badge-blue { background: var(--primary-bg, #e3f2fd); color: var(--primary-text, #1565c0); }
+.badge-purple { background: #ede7f6; color: #4527a0; }
+.attended-yes { color: var(--success, #2e7d32); }
+.attended-no { color: #999; font-style: italic; }
+</style>
+{% endblock %}
