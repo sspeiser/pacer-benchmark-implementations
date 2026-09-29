@@ -28,7 +28,7 @@ from app.models import (
     User,
 )
 from app.services.activity import log_activity
-from app.services.progress import ProgressCalculator
+from app.services.progress import ProgressCalculator, ParticipantStatus, UnitStatus, TestStatus
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -666,6 +666,206 @@ def course_run_overview(
 
     base.update({"course_run": course_run, "participants": participants, "summaries": summaries})
     return _templates().TemplateResponse(request, "courses/run_overview.html", base)
+
+
+# ---- Student detail page ----
+
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+
+    # Verify the user is a participant of this course
+    course_user = (
+        db.query(CourseUser)
+        .filter(
+            CourseUser.user_id == user_id,
+            CourseUser.course_id == ctx.course.id,
+            CourseUser.is_participant == True,  # noqa: E712
+        )
+        .first()
+    )
+    if not course_user:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    calc = ProgressCalculator(db, ctx.course)
+    unit_infos = calc.get_unit_progress_for_user(user.id)
+    test_infos = calc.get_test_progress_for_user(user.id)
+
+    # Compute statistics
+    completed_units = sum(
+        1 for ui in unit_infos if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+    )
+    passed_tests = sum(
+        1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+    )
+
+    # Count course runs (non-demo)
+    course_runs_count = calc._count_enrolled_runs(user.id)
+
+    # Get all registrations across non-demo test dates (for consistent stats)
+    from app.models import CourseRun as CRM
+
+    non_demo_test_date_ids = (
+        db.query(TestDate.id)
+        .join(TestDate.course_run)
+        .filter(
+            CourseRun.course_id == ctx.course.id,
+            CourseRun.status != "demo",
+        )
+        .all()
+    )
+    non_demo_test_date_id_set = {td[0] for td in non_demo_test_date_ids}
+
+    all_registrations = []
+    if non_demo_test_date_id_set:
+        all_registrations = (
+            db.query(TestRegistration)
+            .filter(
+                TestRegistration.user_id == user_id,
+                TestRegistration.test_date_id.in_(non_demo_test_date_id_set),
+            )
+            .all()
+        )
+
+    # Total test failures
+    total_failures = sum(
+        1 for reg in all_registrations
+        if reg.result and reg.result.attended is True and reg.result.passed is False
+    )
+
+    # Open failures (failures of next test)
+    next_test_obj = None
+    tests_ordered = (
+        db.query(Test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(Test.running_number)
+        .all()
+    )
+    for test in tests_ordered:
+        passed_this_test = False
+        for reg in all_registrations:
+            if reg.test_id != test.id:
+                continue
+            result = reg.result
+            if result and result.attended and result.passed is True:
+                passed_this_test = True
+                break
+        if not passed_this_test:
+            next_test_obj = test
+            break
+
+    open_failures = None
+    if next_test_obj:
+        open_failures = sum(
+            1 for reg in all_registrations
+            if reg.test_id == next_test_obj.id
+            and reg.result and reg.result.attended is True and reg.result.passed is False
+        )
+
+    # Days since last attended
+    from datetime import datetime as dt
+    from zoneinfo import ZoneInfo
+    BERLIN_TZ = ZoneInfo("Europe/Berlin")
+    now = dt.now(tz=BERLIN_TZ)
+
+    last_attended_dt = None
+    for reg in all_registrations:
+        result = reg.result
+        if result and result.attended is True:
+            scheduled_at = reg.test_date.scheduled_at
+            if scheduled_at.tzinfo is None:
+                scheduled_at = scheduled_at.replace(tzinfo=BERLIN_TZ)
+            if last_attended_dt is None or scheduled_at > last_attended_dt:
+                last_attended_dt = scheduled_at
+
+    days_since_last_attended = None
+    if last_attended_dt is not None:
+        days_since_last_attended = (now - last_attended_dt).days
+
+    # Registered ahead
+    registered_ahead = False
+    for reg in all_registrations:
+        scheduled_at = reg.test_date.scheduled_at
+        if scheduled_at.tzinfo is None:
+            scheduled_at = scheduled_at.replace(tzinfo=BERLIN_TZ)
+        if scheduled_at > now:
+            registered_ahead = True
+            break
+
+    # Overdue units and tests for status
+    overdue_units = sum(
+        1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+    )
+    overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+
+    if overdue_units >= 4 or overdue_tests >= 2:
+        status = ParticipantStatus.RED
+    elif overdue_units >= 2 or overdue_tests >= 1:
+        status = ParticipantStatus.YELLOW
+    else:
+        status = ParticipantStatus.GREEN
+
+    # Course runs the student is enrolled in
+    enrollments = (
+        db.query(CourseRunEnrollment)
+        .join(CourseRunEnrollment.course_run)
+        .filter(
+            CourseRunEnrollment.user_id == user_id,
+            CourseRun.course_id == ctx.course.id,
+        )
+        .order_by(CourseRunEnrollment.sequence)
+        .all()
+    )
+
+    # All registrations for test history (including demo runs - show full history)
+    all_user_registrations = (
+        db.query(TestRegistration)
+        .filter(TestRegistration.user_id == user_id)
+        .join(TestRegistration.test)
+        .filter(Test.course_id == ctx.course.id)
+        .order_by(TestRegistration.test_date_id, TestRegistration.registered_at)
+        .all()
+    )
+
+    # Compute next_test title for display
+    next_test_title = next_test_obj.title if next_test_obj else ""
+
+    base.update({
+        "student_user": user,
+        "course_user": course_user,
+        "pace": course_user.pace,
+        "unit_infos": unit_infos,
+        "test_infos": test_infos,
+        "statistics": {
+            "course_runs_count": course_runs_count,
+            "completed_units": completed_units,
+            "total_units": len(unit_infos),
+            "passed_tests": passed_tests,
+            "total_tests": len(test_infos),
+            "total_test_failures": total_failures,
+            "open_failures": open_failures,
+            "days_since_last_attended": days_since_last_attended,
+            "registered_ahead": registered_ahead,
+            "next_test_title": next_test_title,
+            "status": status,
+        },
+        "course_runs_enrollments": enrollments,
+        "all_registrations": all_user_registrations,
+    })
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
 
 
 # ---- Course run enrollments ----
