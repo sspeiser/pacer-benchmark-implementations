@@ -56,6 +56,7 @@
           <td>{{ run.enrollments | length }}</td>
           <td>
             <div class="flex" style="gap:0.5rem;">
+              <a class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/overview/">View</a>
               <a class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/testdates/">Create test dates</a>
               <a class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/schedule/">Schedule</a>
               <a class="btn" style="font-size:0.8rem;padding:0.25rem 0.5rem" href="/courses/{{ course.slug }}/instructor/courseruns/{{ run.id }}/edit/">Edit</a>
