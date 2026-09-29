@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1488,5 +1489,163 @@ def record_test_results(
             "enriched_registrations": enriched_registrations,
             "course_tests": course_tests,
             "add_participants": add_participants,
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    Read-only detail page for a single student across their whole history in the
+    course.
+
+    Shows:
+    - Headline statistics (same as run overview but aggregated over all runs)
+    - Course runs they are enrolled in
+    - Unit progress (finished and in-progress units)
+    - Test history (all registrations with results or awaiting status)
+    """
+    from django.contrib.auth import get_user_model
+    from django.utils import timezone
+
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    User = get_user_model()
+
+    # Get the user (404 if not found)
+    student = get_object_or_404(User.objects.filter(is_active=True), id=user_id)
+
+    # Verify this user is a participant in this course
+    is_participant = CourseUser.objects.filter(
+        course=course, user=student, is_participant=True
+    ).exists()
+
+    if not is_participant:
+        return redirect("courses:instructor_dashboard", slug=slug)
+
+    # Get the CourseUser for pace info
+    course_user = CourseUser.objects.get(
+        course=course, user=student, is_participant=True
+    )
+    pace = course_user.pace or "normal"
+
+    # --- Statistics (same figures as run overview) ---
+    calc = ProgressCalculator(course)
+    # Get overview data for all participants and find this student's row
+    all_overview = calc.get_instructor_overview()
+    student_row = None
+    for row in all_overview:
+        if row.user_id == user_id:
+            student_row = row
+            break
+
+    # --- Course runs the student is enrolled in ---
+    enrollments = (
+        CourseRunEnrollment.objects.filter(
+            user=student, course_run__course=course,
+        ).exclude(
+            course_run__status=CourseRun.Status.DEMO  # Exclude demo runs.
+        )
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    # --- Unit progress finished / in-progress ---
+    all_units = list(
+        Unit.objects.filter(course=course).order_by("running_number")
+    )
+
+    # Load unit progress for this user
+    unit_progress_qs = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .select_related("unit")
+    )
+    progress_by_unit_id = {up.unit_id: up for up in unit_progress_qs}
+
+    finished_units = []
+    in_progress_units = []
+    for unit in all_units:
+        progress = progress_by_unit_id.get(unit.id)
+        if progress:
+            if progress.finished_at:
+                finished_units.append({
+                    "unit": unit,
+                    "finished_at": progress.finished_at,
+                })
+            elif progress.started_at:
+                in_progress_units.append({
+                    "unit": unit,
+                    "started_at": progress.started_at,
+                })
+
+    # --- Test history (all registrations with result info) ---
+    registrations = (
+        TestRegistration.objects.filter(
+            user=student, test__course=course,
+        ).exclude(
+            test_date__course_run__status=CourseRun.Status.DEMO
+        )
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    test_sittings = []
+    for reg in registrations:
+        result = getattr(reg, "result", None)
+        if result is not None:
+            # Has recorded result
+            score_pct = result.score_percentage
+            attendance_label = "yes" if result.attended else "no"
+            # Only show pass/fail if attended; no-shares have no pass/fail
+            if result.attended and result.passed is not None:
+                passed_label = "passed" if result.passed else "failed"
+            else:
+                passed_label = None  # No pass/fail for no-shows or ungraded
+            test_sittings.append({
+                "registration": reg,
+                "test": reg.test,
+                "test_date": reg.test_date.scheduled_at,
+                "has_result": True,
+                "attended": result.attended,
+                "attendance_label": attendance_label,
+                "score_percentage": score_pct,
+                "passed": result.passed,
+                "passed_label": passed_label,
+                "notes": result.notes,
+            })
+        else:
+            # No result recorded yet
+            test_sittings.append({
+                "registration": reg,
+                "test": reg.test,
+                "test_date": reg.test_date.scheduled_at,
+                "has_result": False,
+                "attended": None,
+                "attendance_label": "awaiting",
+                "score_percentage": None,
+                "passed": None,
+                "passed_label": "awaiting",
+                "notes": "",
+            })
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_course_runs",
+            "student": student,
+            "pace": pace,
+            "student_row": student_row,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_sittings": test_sittings,
         },
     )
