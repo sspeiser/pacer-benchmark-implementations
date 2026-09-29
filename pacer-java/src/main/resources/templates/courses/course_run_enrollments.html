@@ -41,10 +41,20 @@
             <tbody>
                 <tr th:each="cu : ${enrolled}">
                     <td th:text="${cu.user.username + ' (' + cu.user.email + ')'}">pam (pam@test.local)</td>
-                    <td>
-                        <form method="post"
+                    <td style="white-space:nowrap;">
+                        <form method="post" style="display:inline;"
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{u}/remove/(slug=${course.slug},id=${run.id},u=${cu.id})}">
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
+                        </form>
+                        <form th:if="${moveCandidates[cu.id] != null and not moveCandidates[cu.id].isEmpty()}"
+                              method="post" style="display:inline-flex;gap:0.4rem;align-items:center;margin-left:0.5rem;"
+                              th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{u}/move/(slug=${course.slug},id=${run.id},u=${cu.id})}">
+                            <select name="target_run_id" style="width:auto;">
+                                <option th:each="r : ${moveCandidates[cu.id]}"
+                                        th:value="${r.id}"
+                                        th:text="${r.title}">Run</option>
+                            </select>
+                            <button type="submit" class="btn" style="font-size:0.8rem;">Move to another run</button>
                         </form>
                     </td>
                 </tr>

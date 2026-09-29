@@ -16,6 +16,11 @@ public interface TestRegistrationRepository extends JpaRepository<TestRegistrati
 
     Optional<TestRegistration> findByUserAndTest(User user, Test test);
 
+    // Eagerly loads testDate/courseRun so the caller can check the run's status
+    // without open-in-view.
+    @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate JOIN FETCH tr.testDate.courseRun WHERE tr.user = :user AND tr.test = :test ORDER BY tr.testDate.scheduledAt")
+    List<TestRegistration> findWithRunByUserAndTest(@Param("user") User user, @Param("test") Test test);
+
     @Query("SELECT tr FROM TestRegistration tr JOIN FETCH tr.testDate WHERE tr.user = :user AND tr.test.course.id = :courseId")
     List<TestRegistration> findByUserAndCourseId(@Param("user") User user, @Param("courseId") Long courseId);
 

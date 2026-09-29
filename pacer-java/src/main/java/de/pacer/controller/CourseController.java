@@ -432,26 +432,27 @@ public class CourseController {
             enrollmentByCourseRunId.put(e.getCourseRun().getId(), e);
         }
 
-        // User's test registrations
-        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
-        Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
-        for (TestRegistration tr : registrations) {
-            registrationByTestId.put(tr.getTest().getId(), tr);
-        }
-
         Map<Long, LocalDateTime> testSchedule = progressService.buildTestSchedule(course, ctx.pace(), user);
         LocalDateTime now = LocalDateTime.now();
 
         List<TestRow> testRows = new ArrayList<>();
         for (Test test : tests) {
-            TestRegistration reg = registrationByTestId.get(test.getId());
-            TestResult result = null;
-            if (reg != null) {
-                result = testResultRepository.findByTestRegistration(reg).orElse(null);
-            }
+            // Aggregated across every (non-Demo) run the participant is enrolled in:
+            // a pass in any run wins, then a recorded failure, then a bare registration.
+            ProgressService.TestOutcome outcome = progressService.summarizeTest(user, test);
             LocalDateTime due = testSchedule.get(test.getId());
-            ProgressService.TestStatus status = progressService.calculateTestStatus(reg, result, due, now);
-            testRows.add(new TestRow(test, reg, result, due, status));
+            ProgressService.TestStatus status;
+            if (outcome.passed()) {
+                status = ProgressService.TestStatus.PASSED;
+            } else if (outcome.failed()) {
+                status = ProgressService.TestStatus.FAILED;
+            } else if (outcome.registration() != null) {
+                status = ProgressService.TestStatus.REGISTERED;
+            } else {
+                status = (due != null && now.isAfter(due)) ? ProgressService.TestStatus.OVERDUE
+                        : ProgressService.TestStatus.NOT_REGISTERED;
+            }
+            testRows.add(new TestRow(test, outcome.registration(), outcome.result(), due, status));
         }
 
         // Test dates per course run (for enrollment info)
