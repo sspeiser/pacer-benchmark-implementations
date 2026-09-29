@@ -79,7 +79,7 @@ class TestStatus(Enum):
         return {
             "not_yet_due": "Not yet due",
             "overdue": "Overdue",
-            "registered_not_graded": "Registered",
+            "registered_not_graded": "Pending grade",
             "passed_on_time": "Passed",
             "passed_late": "Passed (late)",
             "failed": "Failed",
@@ -282,13 +282,21 @@ class ProgressCalculator:
         result: TestResult | None,
         now: datetime,
     ) -> TestStatus:
-        if result:
-            if result.passed:
-                if due_date and registration and registration.test_date.scheduled_at > due_date:
-                    return TestStatus.PASSED_LATE
-                return TestStatus.PASSED_ON_TIME
+        # Attendance is authoritative: a recorded absence is a test not taken,
+        # whatever else is stored against it.
+        if result and not result.attended:
+            if due_date is None or now < due_date:
+                return TestStatus.NOT_YET_DUE
+            return TestStatus.OVERDUE
+        if result and result.passed is True:
+            if due_date and registration and registration.test_date.scheduled_at > due_date:
+                return TestStatus.PASSED_LATE
+            return TestStatus.PASSED_ON_TIME
+        if result and result.passed is False:
             return TestStatus.FAILED
-        if registration:
+        # Registered or attended but no pass/fail recorded yet (a bare score
+        # is not a pass/fail decision).
+        if result or registration:
             return TestStatus.REGISTERED_NOT_GRADED
         if due_date is None or now < due_date:
             return TestStatus.NOT_YET_DUE

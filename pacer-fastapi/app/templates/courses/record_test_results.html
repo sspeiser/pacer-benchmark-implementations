@@ -36,6 +36,9 @@
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
+              {% if reg.result and reg.result.passed is not none and not reg.result.attended %}
+                <div class="muted small">Result recorded without attendance — review</div>
+              {% endif %}
             </td>
             <td>
               <input type="number" name="percentage_{{ reg.id }}" min="0" max="100" step="any" style="width:90px"
