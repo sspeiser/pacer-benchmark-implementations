@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 
 from app.auth import add_flash, get_and_clear_flash, get_csrf_token, verify_csrf_token
 from app.database import get_db
-from app.deps import CourseContext, get_current_user, require_instructor
+from app.deps import (
+    CourseContext,
+    get_current_user,
+    require_course_access,
+    require_instructor,
+)
 from app.models import (
     Course,
     CourseAccessRequest,
@@ -28,6 +33,8 @@ from app.models import (
 )
 from app.services.activity import log_activity
 from app.services.progress import ProgressCalculator
+
+ONLY_INSTRUCTORS_CAN_CHANGE = "Only instructors can change enrollments."
 
 router = APIRouter(prefix="/courses", tags=["instructor"])
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -978,6 +985,15 @@ def course_run_overview(
 
 # ---- Course run enrollments (per-run roster management) ----
 
+def _enrollment_change_denied(slug: str, course_run_id: int, request: Request) -> RedirectResponse:
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/",
+        status_code=303,
+    )
+    add_flash(redirect, request, ONLY_INSTRUCTORS_CAN_CHANGE, "error")
+    return redirect
+
+
 def _run_enrollment(
     db: Session, course_run: CourseRun, user_id: int
 ) -> CourseRunEnrollment | None:
@@ -997,7 +1013,7 @@ def course_run_enrollments(
     course_run_id: int,
     request: Request,
     response: Response,
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1006,6 +1022,7 @@ def course_run_enrollments(
         raise HTTPException(status_code=404)
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["can_manage_enrollments"] = ctx.is_instructor or current_user.is_staff
     all_runs = (
         db.query(CourseRun)
         .filter(CourseRun.course_id == ctx.course.id)
@@ -1082,7 +1099,7 @@ async def course_run_enroll_participant(
     request: Request,
     course_user_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1092,6 +1109,9 @@ async def course_run_enroll_participant(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    if not (ctx.is_instructor or current_user.is_staff):
+        return _enrollment_change_denied(slug, course_run_id, request)
 
     course_user = db.get(CourseUser, course_user_id)
     if (
@@ -1140,7 +1160,7 @@ async def course_run_remove_participant(
     course_user_id: int,
     request: Request,
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1150,6 +1170,9 @@ async def course_run_remove_participant(
     course_run = db.get(CourseRun, course_run_id)
     if not course_run or course_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    if not (ctx.is_instructor or current_user.is_staff):
+        return _enrollment_change_denied(slug, course_run_id, request)
 
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id:
@@ -1187,7 +1210,7 @@ async def course_run_move_participant(
     request: Request,
     target_run_id: int = Form(...),
     csrf_token: str = Form(...),
-    ctx: CourseContext = Depends(require_instructor),
+    ctx: CourseContext = Depends(require_course_access),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1197,6 +1220,9 @@ async def course_run_move_participant(
     source_run = db.get(CourseRun, course_run_id)
     if not source_run or source_run.course_id != ctx.course.id:
         raise HTTPException(status_code=404)
+
+    if not (ctx.is_instructor or current_user.is_staff):
+        return _enrollment_change_denied(slug, course_run_id, request)
 
     course_user = db.get(CourseUser, course_user_id)
     if not course_user or course_user.course_id != ctx.course.id:

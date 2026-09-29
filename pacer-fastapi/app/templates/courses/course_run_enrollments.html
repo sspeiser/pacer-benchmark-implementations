@@ -8,6 +8,7 @@
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">Back to course run</a>
 </div>
 
+{% if can_manage_enrollments %}
 <div class="card mb" style="max-width:600px">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll/" style="display:flex;gap:0.5rem;align-items:flex-end">
@@ -23,6 +24,9 @@
     <button type="submit" class="btn btn-primary">Enroll participant</button>
   </form>
 </div>
+{% else %}
+<div class="alert alert-error mb">Only instructors can change enrollments.</div>
+{% endif %}
 
 {% if enrolled_course_users %}
   <table>
@@ -30,16 +34,19 @@
       <tr>
         <th>Name</th>
         <th>Email</th>
-        <th>Actions</th>
+        {% if can_manage_enrollments %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
       {% for cu in enrolled_course_users %}
+        {% if can_manage_enrollments %}
         {% set enrolled_ids = enrolled_run_ids_by_user.get(cu.user.id, []) %}
         {% set move_candidates = all_runs | rejectattr("id", "in", enrolled_ids) | list %}
+        {% endif %}
         <tr>
           <td>{{ cu.user.username }}</td>
           <td>{{ cu.user.email }}</td>
+          {% if can_manage_enrollments %}
           <td>
             <div class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove/" style="display:inline">
@@ -59,6 +66,7 @@
               {% endif %}
             </div>
           </td>
+          {% endif %}
         </tr>
       {% endfor %}
     </tbody>
