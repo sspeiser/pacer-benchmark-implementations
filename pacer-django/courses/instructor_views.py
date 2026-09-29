@@ -12,7 +12,6 @@ The ctx object provides:
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import json
 import math
@@ -468,7 +467,7 @@ def export_test_date_registrations(
             if hasattr(past_reg, "result"):
                 history_entry["attended"] = past_reg.result.attended
                 history_entry["passed"] = past_reg.result.passed
-                history_entry["points"] = past_reg.result.points
+                history_entry["percentage"] = past_reg.result.percentage
             history.append(history_entry)
         
         history_json = json.dumps(history)
@@ -783,6 +782,8 @@ def record_test_results(
     """
     Record or edit test results for all registrations on a test date.
 
+    Scores are entered and stored directly as a 0-100 percentage.
+
     GET: Shows form pre-filled with existing results.
     POST: Creates or updates TestResult for each registration.
     """
@@ -801,17 +802,38 @@ def record_test_results(
     )
 
     if request.method == "POST":
+        rejected: list[str] = []
         for reg in registrations:
             prefix = f"reg_{reg.id}"
             attended = request.POST.get(f"{prefix}_attended") == "on"
-            points_str = request.POST.get(f"{prefix}_points", "").strip()
+            percentage_str = request.POST.get(f"{prefix}_percentage", "").strip()
+            if not percentage_str:
+                # Tolerate the legacy field name from pre-rename form posts
+                percentage_str = request.POST.get(f"{prefix}_points", "").strip()
             passed_str = request.POST.get(f"{prefix}_passed", "")
             notes = request.POST.get(f"{prefix}_notes", "").strip()
 
-            points: int | None = None
-            if points_str:
-                with contextlib.suppress(ValueError):
-                    points = int(points_str)
+            percentage: float | None = None
+            if percentage_str:
+                percentage_error: str | None
+                try:
+                    percentage = float(percentage_str)
+                    percentage_error = None
+                except ValueError:
+                    percentage_error = "is not a valid number"
+                else:
+                    if percentage != percentage or percentage in (float("inf"), float("-inf")):
+                        percentage_error = "is not a valid number"
+                    elif not (0 <= percentage <= 100):
+                        percentage_error = "must be a percentage between 0 and 100"
+                if percentage_error is not None:
+                    student = reg.user.get_full_name() or reg.user.username
+                    messages.error(
+                        request,
+                        f"Score not saved for {student}: {percentage_str} {percentage_error}",
+                    )
+                    rejected.append(reg.id)
+                    continue
 
             passed: bool | None = None
             if passed_str == "true":
@@ -823,14 +845,21 @@ def record_test_results(
                 test_registration=reg,
                 defaults={
                     "attended": attended,
-                    "points": points,
+                    "percentage": percentage,
                     "passed": passed,
                     "notes": notes,
                     "recorded_by": request.user,
                 },
             )
 
-        messages.success(request, "Test results saved successfully.")
+        if rejected:
+            messages.error(
+                request,
+                "Some results were not saved. Check the messages for details; "
+                "their previous scores are unchanged.",
+            )
+        else:
+            messages.success(request, "Test results saved successfully.")
         return redirect(
             "courses:record_test_results",
             slug=slug,
