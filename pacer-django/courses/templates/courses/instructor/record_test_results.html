@@ -24,7 +24,7 @@
                 <th>Student</th>
                 <th>Test</th>
                 <th>Attended</th>
-                <th>Points</th>
+                <th>Percentage (0–100)</th>
                 <th>Passed</th>
                 <th>Notes</th>
             </tr>
@@ -43,9 +43,11 @@
                 </td>
                 <td>
                     <input type="number"
-                           name="reg_{{ reg.id }}_points"
-                           value="{% if reg.result and reg.result.points is not None %}{{ reg.result.points }}{% endif %}"
+                           name="reg_{{ reg.id }}_percentage"
+                           value="{% if reg.result and reg.result.percentage is not None %}{{ reg.result.percentage }}{% endif %}"
                            min="0"
+                           max="100"
+                           step="0.01"
                            style="width: 5rem;">
                 </td>
                 <td>
