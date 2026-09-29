@@ -33,6 +33,10 @@ func Open(path string) (*sql.DB, error) {
 
 	database.SetMaxOpenConns(10)
 
+	if err := Migrate(database); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil

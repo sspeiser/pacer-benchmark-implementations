@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -298,11 +299,11 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *b
 		},
-		"derefIntPtr": func(i *int) int {
-			if i == nil {
-				return 0
+		"scoreText": func(f *float64) string {
+			if f == nil {
+				return ""
 			}
-			return *i
+			return strconv.FormatFloat(*f, 'f', -1, 64)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
