@@ -10,6 +10,14 @@
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})
     </p>
 
+    <p class="muted small">
+        <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+        {% if course_run.semester %}{{ course_run.semester }} · {% endif %}
+        {% if course_run.study_program %}{{ course_run.get_study_program_display }} · {% endif %}
+        {% if course_run.course_level %}{{ course_run.get_course_level_display }}{% endif %}
+        {% if course_run.instructor %} · {{ course_run.instructor.username }}{% endif %}
+    </p>
+
     <div class="flex" style="gap: 0.5rem; margin-bottom: 1rem;">
         <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back to Course Runs</a>
     </div>
