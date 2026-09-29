@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"fmt"
@@ -29,6 +30,11 @@ func Open(path string) (*sql.DB, error) {
 	// Apply schema
 	if _, err := database.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+
+	// Run one-time migrations (idempotent, safe against existing data).
+	if err := MigratePointsToPercentages(context.Background(), database); err != nil {
+		return nil, fmt.Errorf("migrate test results: %w", err)
 	}
 
 	database.SetMaxOpenConns(10)
