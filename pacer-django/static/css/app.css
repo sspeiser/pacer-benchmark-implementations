@@ -145,6 +145,10 @@ button:hover, .btn:hover { background: var(--bg); }
 .status.status-failed, .status.status-red { background: #fee2e2; color: var(--danger); }
 .status.status-registered, .status.status-yellow { background: #fef3c7; color: var(--warning); }
 .status.status-grey, .status.status-pending { background: var(--bg); color: var(--muted); }
+.status.status-run-active { background: #dcfce7; color: var(--success); }
+.status.status-run-completed { background: var(--bg); color: var(--muted); }
+.status.status-run-demo { background: #fef3c7; color: var(--warning); }
+.needs-review { color: var(--warning); font-style: italic; }
 
 /* Alerts */
 .alert {
