@@ -15,6 +15,7 @@
         </div>
 
         <form method="post"
+              th:if="${ctx.canInstruct()}"
               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/enroll/(slug=${course.slug},id=${run.id})}"
               class="card mb enroll-form" style="display:flex;gap:0.75rem;align-items:flex-end;flex-wrap:wrap;">
             <label>
@@ -43,10 +44,11 @@
                     <td th:text="${cu.user.username + ' (' + cu.user.email + ')'}">pam (pam@test.local)</td>
                     <td class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap;">
                         <form method="post"
+                              th:if="${ctx.canInstruct()}"
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{u}/remove/(slug=${course.slug},id=${run.id},u=${cu.id})}">
                             <button type="submit" class="btn" style="font-size:0.8rem;">Remove from run</button>
                         </form>
-                        <form th:if="${moveOptions[cu.user.id] != null}"
+                        <form th:if="${ctx.canInstruct()} and ${moveOptions[cu.user.id] != null}"
                               method="post"
                               th:action="@{/courses/{slug}/instructor/courseruns/{id}/enrollments/{u}/move/(slug=${course.slug},id=${run.id},u=${cu.id})}"
                               style="display:inline-flex;gap:0.4rem;align-items:center;">

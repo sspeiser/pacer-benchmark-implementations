@@ -105,7 +105,7 @@
                            th:value="${values['test_date_count'] ?: '6'}"/>
                 </div>
 
-                <button type="submit" class="btn btn-primary">Save</button>
+                <button type="submit" class="btn btn-primary" th:disabled="${ctx != null and !ctx.canInstruct()}">Save</button>
             </form>
         </div>
     </main>
