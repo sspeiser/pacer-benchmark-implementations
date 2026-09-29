@@ -523,6 +523,33 @@ public class InstructorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         List<TestRegistration> registrations = testRegistrationRepository.findByTestDateWithDetails(testDate);
+
+        // First pass: validate every entered score. A score is a percentage in 0-100;
+        // if any value is invalid, save nothing and tell the person why.
+        for (TestRegistration reg : registrations) {
+            String prefix = "reg_" + reg.getId() + "_";
+            String attendedStr = params.get(prefix + "attended");
+            if (attendedStr == null) continue;
+
+            String pointsStr = params.get(prefix + "points");
+            if (pointsStr == null || pointsStr.isBlank()) continue;
+            String trimmed = pointsStr.trim();
+
+            Double percentage;
+            try {
+                percentage = Double.parseDouble(trimmed);
+            } catch (NumberFormatException e) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Score for " + reg.getUser().getDisplayName() + " (“" + trimmed + "”) is not a valid percentage — scores must be between 0 and 100. Nothing was saved.");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+            if (Double.isNaN(percentage) || percentage < 0 || percentage > 100) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Score for " + reg.getUser().getDisplayName() + " (" + trimmed + ") is outside the allowed range 0-100. Nothing was saved.");
+                return "redirect:/courses/" + slug + "/instructor/test-dates/" + id + "/results";
+            }
+        }
+
         for (TestRegistration reg : registrations) {
             String prefix = "reg_" + reg.getId() + "_";
             String attendedStr = params.get(prefix + "attended");
@@ -537,9 +564,7 @@ public class InstructorController {
 
             String pointsStr = params.get(prefix + "points");
             if (pointsStr != null && !pointsStr.isBlank()) {
-                try {
-                    result.setPoints(Integer.parseInt(pointsStr.trim()));
-                } catch (NumberFormatException ignored) {}
+                result.setPercentage(Double.parseDouble(pointsStr.trim()));
             }
 
             String passedStr = params.get(prefix + "passed");
