@@ -40,6 +40,23 @@
     <a th:href="@{/legal/privacy}">Privacy Policy</a>
 </footer>
 
+<!-- ===== COURSE RUN IDENTITY (shown wherever a run is opened) ===== -->
+<div th:fragment="run-identity(run)" class="card mb run-identity">
+    <div class="flex" style="flex-wrap:wrap; gap:1.25rem;">
+        <span>Semester:
+            <b th:text="${run.semester != null ? run.semester : 'Needs review'}">–</b></span>
+        <span>Study program:
+            <b th:text="${run.studyProgram != null ? run.studyProgram : 'Needs review'}">–</b></span>
+        <span>Course level:
+            <b th:text="${run.courseLevel != null ? run.courseLevel : 'Needs review'}">–</b></span>
+        <span>Instructor:
+            <b th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</b></span>
+        <span class="status"
+              th:classappend="${run.status == 'active'} ? 'status-green' : (${run.status == 'completed'} ? 'status-grey' : 'status-yellow')"
+              th:text="${run.status == 'active'} ? 'Active' : (${run.status == 'completed'} ? 'Completed' : 'Demo')">–</span>
+    </div>
+</div>
+
 <!-- ===== SIDEBAR FRAGMENT (course navigation) ===== -->
 <aside th:fragment="course-sidebar(course, ctx, activePage)" class="app-sidebar">
     <h3 th:text="${course.title}">Course</h3>

@@ -24,6 +24,24 @@ public class CourseRun {
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
+    // Identity attributes (all optional; unset means "needs review" in the UI)
+    @Column(name = "semester")
+    private String semester;
+
+    @Column(name = "study_program")
+    private String studyProgram;
+
+    @Column(name = "course_level")
+    private String courseLevel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "instructor_id")
+    private User instructor;
+
+    // "active" / "completed" / "demo"
+    @Column(name = "status")
+    private String status = "active";
+
     @Column(nullable = false)
     private int weeks = 12;
 
@@ -47,6 +65,21 @@ public class CourseRun {
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+
+    public String getSemester() { return semester; }
+    public void setSemester(String semester) { this.semester = semester; }
+
+    public String getStudyProgram() { return studyProgram; }
+    public void setStudyProgram(String studyProgram) { this.studyProgram = studyProgram; }
+
+    public String getCourseLevel() { return courseLevel; }
+    public void setCourseLevel(String courseLevel) { this.courseLevel = courseLevel; }
+
+    public User getInstructor() { return instructor; }
+    public void setInstructor(User instructor) { this.instructor = instructor; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }

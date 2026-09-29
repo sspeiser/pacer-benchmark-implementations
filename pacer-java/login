@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Login – Pacer</title>
+    <link rel="stylesheet" href="/css/app.css"/>
+</head>
+<body>
+<header class="app-header">
+    <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+    <a href="/courses/" class="app-title">Pacer</a>
+    <nav class="app-nav">
+        <a href="/courses/">Courses</a>
+    </nav>
+    <div class="app-user">
+        
+        <a href="/accounts/login" style="color: var(--muted);">Login</a>
+    </div>
+</header>
+
+<div class="container-sm">
+    <h1>Sign In</h1>
+
+    
+    
+
+    <div class="card">
+        <form action="/accounts/login" method="post"><input type="hidden" name="_csrf" value="PIzVg2HVeu3VXjesOyToO89IMEB2g1W5hNN70JAU5sSNnWL7C-qwtFawSd74alKYAwncDal7HSJD4GGUseUf4KBw16Hs_1TP"/>
+            <input type="hidden" name="_csrf" value="PIzVg2HVeu3VXjesOyToO89IMEB2g1W5hNN70JAU5sSNnWL7C-qwtFawSd74alKYAwncDal7HSJD4GGUseUf4KBw16Hs_1TP"/>
+            <div class="field">
+                <label for="username">Email</label>
+                <input type="email" id="username" name="username" required autofocus autocomplete="email"/>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password"/>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%">Sign In</button>
+        </form>
+    </div>
+</div>
+
+<footer class="app-footer">
+    <a href="/legal/impressum">Impressum</a> &middot;
+    <a href="/legal/privacy">Privacy Policy</a>
+</footer>
+<script>
+function toggleSidebar() {
+    document.body.classList.toggle('sidebar-collapsed');
+}
+</script>
+</body>
+</html>
