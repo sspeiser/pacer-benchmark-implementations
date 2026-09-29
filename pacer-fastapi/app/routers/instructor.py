@@ -504,14 +504,18 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)"])
     for reg in registrations:
+        score: float | str = ""
+        if reg.result is not None and reg.result.percentage is not None:
+            score = reg.result.percentage
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score,
             ]
         )
 
@@ -571,6 +575,10 @@ async def test_results_post(
 
     form = await request.form()
 
+    redirect = RedirectResponse(
+        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
+    )
+
     registrations = (
         db.query(TestRegistration)
         .filter(TestRegistration.test_date_id == test_date_id)
@@ -579,21 +587,29 @@ async def test_results_post(
 
     for reg in registrations:
         attended_key = f"attended_{reg.id}"
-        points_key = f"points_{reg.id}"
+        percentage_key = f"percentage_{reg.id}"
         passed_key = f"passed_{reg.id}"
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        percentage_str = str(form.get(percentage_key, "")).strip()
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        percentage: float | None = None
+        if percentage_str:
             try:
-                points = int(points_str)
+                value = float(percentage_str)
             except ValueError:
-                pass
+                value = None
+            if value is None or value < 0 or value > 100:
+                error = (
+                    f"{reg.user.full_name}: score '{percentage_str}' was not saved "
+                    "(must be a number between 0 and 100)."
+                )
+                add_flash(redirect, request, error, "error")
+                return redirect
+            percentage = value
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +619,7 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +628,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -622,8 +638,5 @@ async def test_results_post(
 
     db.commit()
 
-    redirect = RedirectResponse(
-        url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
-    )
     add_flash(redirect, request, "Test results saved.", "success")
     return redirect

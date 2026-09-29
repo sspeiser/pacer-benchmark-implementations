@@ -44,8 +44,19 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_pct(value: float | int | None) -> str:
+    """Render a score percentage: whole values get one decimal (75 -> 75.0)."""
+    if value is None:
+        return ""
+    f = float(value)
+    if f == int(f):
+        return f"{f:.1f}"
+    return f"{f}"
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_pct"] = format_pct
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
