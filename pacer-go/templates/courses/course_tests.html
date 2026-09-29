@@ -36,7 +36,13 @@
             {{if .Registration}}
             {{if .TestDate}}{{formatDateTime .TestDate.ScheduledAt}}{{end}}
             {{if .Result}}
-                — {{if .Result.Passed}}{{if derefBoolPtr .Result.Passed}}<span class="status status-passed">Passed</span>{{else}}<span class="status status-failed">Failed</span>{{end}}{{end}}
+                {{if and .Result.Attended .Result.Passed}}
+                {{if derefBoolPtr .Result.Passed}}<span class="status status-passed">Passed</span>{{else}}<span class="status status-failed">Failed</span>{{end}}
+                {{else if .Result.Attended}}
+                <span class="muted small">Pending grade</span>
+                {{else}}
+                <span class="muted small">Absent</span>
+                {{end}}
                 {{if .Result.Percentage}}&nbsp;({{fmtNum (derefFloatPtr .Result.Percentage)}}%){{end}}
             {{else}}
             <form method="post" action="/courses/{{$.Course.Slug}}/tests/unregister/{{.Registration.ID}}/" style="display:inline;">

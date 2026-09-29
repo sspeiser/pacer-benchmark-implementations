@@ -158,6 +158,8 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			  AND COALESCE(cr.status, 'active') <> 'demo'`,
 			p.UserID, course.ID).Scan(&p.TestsDone)
 
+		// Failed means: the student attended and a failing result was recorded.
+		// Ungraded tests and recorded absences never count as failed.
 		db.QueryRow(`
 			SELECT COUNT(DISTINCT t.id)
 			FROM test_registrations tr
@@ -167,7 +169,7 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			LEFT JOIN course_runs cr ON cr.id = td.course_run_id
 			WHERE tr.user_id = ? AND t.course_id = ?
 			  AND COALESCE(cr.status, 'active') <> 'demo'
-			  AND COALESCE(res.passed, 0) = 0`,
+			  AND res.attended = 1 AND res.passed = 0`,
 			p.UserID, course.ID).Scan(&p.TestsFailed)
 
 		db.QueryRow(`
@@ -187,7 +189,7 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 					JOIN test_results res ON res.test_registration_id = tr.id
 					LEFT JOIN test_dates td ON td.id = tr.test_date_id
 					LEFT JOIN course_runs cr ON cr.id = td.course_run_id
-					WHERE tr.user_id = ? AND tr.test_id = t.id AND res.passed = 1
+					WHERE tr.user_id = ? AND tr.test_id = t.id AND res.attended = 1 AND res.passed = 1
 					  AND COALESCE(cr.status, 'active') <> 'demo')
 			ORDER BY t.running_number ASC LIMIT 1`,
 			course.ID, p.UserID).Scan(&p.NextTest)
