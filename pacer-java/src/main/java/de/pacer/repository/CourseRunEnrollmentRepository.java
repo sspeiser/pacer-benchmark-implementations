@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEnrollment, Long> {
+    @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.id = :id")
+    Optional<CourseRunEnrollment> findWithUserById(@Param("id") Long id);
+
     Optional<CourseRunEnrollment> findByUserAndCourseRun(User user, CourseRun courseRun);
 
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.courseRun WHERE e.user = :user AND e.courseRun.course.id = :courseId")
