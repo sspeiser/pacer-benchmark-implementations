@@ -1372,7 +1372,15 @@ def test_results_get(
     )
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
-    base.update({"test_date": test_date, "registrations": registrations})
+    # Data-quality signal: a recorded pass/fail with no recorded attendance.
+    # Attendance is authoritative, so these no longer report as passed/failed;
+    # surface them for review instead of silently reinterpreting them.
+    needs_review = [
+        r.user.full_name
+        for r in registrations
+        if r.result is not None and not r.result.attended and r.result.passed is not None
+    ]
+    base.update({"test_date": test_date, "registrations": registrations, "needs_review": needs_review})
     return _templates().TemplateResponse(request, "courses/record_test_results.html", base)
 
 

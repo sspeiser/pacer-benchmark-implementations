@@ -15,6 +15,12 @@
 </div>
 
 {% if registrations %}
+  {% if needs_review %}
+    <div class="alert alert-info">
+      The following recorded pass/fail results have no recorded attendance and are therefore
+      reported as tests not taken. Please review and record attendance for: {{ needs_review | join(", ") }}.
+    </div>
+  {% endif %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
