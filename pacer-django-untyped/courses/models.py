@@ -391,12 +391,48 @@ class CourseRun(models.Model):
 
     Course runs define the actual schedule with weeks, exclusion dates,
     and test dates. Test dates are auto-generated based on scheduling parameters.
+
+    A run also carries identity attributes (semester, study program,
+    course level, assigned instructor) and a status.
     """
+
+    class StudyProgram(models.TextChoices):
+        BIF = "BIF", "BIF"
+        BWI = "BWI", "BWI"
+
+    class Level(models.TextChoices):
+        PRO1 = "PRO-1", "PRO-1"
+        PRO2 = "PRO-2", "PRO-2"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        DEMO = "demo", "Demo"
 
     course = models.ForeignKey(
         "Course", on_delete=models.CASCADE, related_name="course_runs"
     )
-    title = models.CharField(max_length=255, help_text='e.g., "Spring 2026", "Fall 2025"')
+    title = models.CharField(max_length=255, help_text='e.g., "2026-WS_BIF_PRO-1"')
+    semester = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        help_text='Four-digit year, hyphen, SS or WS (e.g., "2026-WS")',
+    )
+    study_program = models.CharField(
+        max_length=10, blank=True, default="", choices=StudyProgram.choices
+    )
+    course_level = models.CharField(
+        max_length=10, blank=True, default="", choices=Level.choices
+    )
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_course_runs",
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     start_date = models.DateField()
     end_date = models.DateField()
 
@@ -425,6 +461,7 @@ class CourseRun(models.Model):
         ordering = ["course", "-start_date"]
         indexes = [
             models.Index(fields=["course", "start_date"]),
+            models.Index(fields=["course", "semester", "study_program", "course_level"]),
         ]
 
     def __str__(self):
