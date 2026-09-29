@@ -244,15 +244,20 @@ public class ProgressService {
     }
 
     public TestStatus calculateTestStatus(TestRegistration registration, TestResult result, LocalDateTime dueDate, LocalDateTime now) {
-        if (registration == null) {
+        // Attendance is authoritative: a result the student did not attend (an
+        // absence, or a contradictory graded-but-not-attended record) is treated
+        // as not taken — not yet due before the due date, overdue after it.
+        if (registration == null || (result != null && !result.isAttended())) {
             boolean overdue = dueDate != null && now.isAfter(dueDate);
             return overdue ? TestStatus.OVERDUE : TestStatus.NOT_REGISTERED;
         }
-        if (result != null) {
-            if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
-            if (Boolean.FALSE.equals(result.getPassed())) return TestStatus.FAILED;
+        // Registered and attended but with no pass/fail decision recorded yet:
+        // awaiting a grade — never failed and never overdue.
+        if (result == null || result.getPassed() == null) {
+            return TestStatus.REGISTERED;
         }
-        return TestStatus.REGISTERED;
+        if (Boolean.TRUE.equals(result.getPassed())) return TestStatus.PASSED;
+        return TestStatus.FAILED;
     }
 
     // =========================================================================
@@ -338,8 +343,10 @@ public class ProgressService {
                 if ("demo".equalsIgnoreCase(tr.getTestDate().getCourseRun().getStatus())) continue;
                 Long testId = tr.getTest().getId();
                 anyRegistrationByTestId.putIfAbsent(testId, tr);
+                // Only attended results decide pass/fail: an absence is not a failure,
+                // and a grade without recorded attendance is not an outcome.
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent()) {
+                if (result.isPresent() && result.get().isAttended()) {
                     if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
                     else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
                 }
