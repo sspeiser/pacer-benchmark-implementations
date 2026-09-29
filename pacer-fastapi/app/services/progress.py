@@ -133,6 +133,7 @@ class RunParticipantInfo:
     username: str
     email: str
     full_name: str
+    course_run_count: int
     completed_units: int
     total_units: int
     passed_tests: int
@@ -151,6 +152,49 @@ class ProgressCalculator:
     def __init__(self, db: Session, course: Course) -> None:
         self.db = db
         self.course = course
+
+    @staticmethod
+    def _preferred_registration(registrations: list[TestRegistration]) -> TestRegistration:
+        """Pick the registration representing a participant's outcome for one
+        test, aggregated by test number across runs: a passed result in any
+        run wins; otherwise the most recently graded result; otherwise the
+        most recent registration."""
+        passed = [r for r in registrations if r.result is not None and r.result.passed]
+        if passed:
+            return max(
+                passed,
+                key=lambda r: r.result.recorded_at if r.result is not None else datetime.min,
+            )
+        graded = [r for r in registrations if r.result is not None]
+        if graded:
+            return max(
+                graded,
+                key=lambda r: r.result.recorded_at if r.result is not None else datetime.min,
+            )
+        return max(registrations, key=lambda r: r.registered_at)
+
+    @staticmethod
+    def _registration_is_demo(registration: TestRegistration | None) -> bool:
+        """True if the result was recorded in a Demo-run test date."""
+        return (
+            registration is not None
+            and registration.test_date is not None
+            and registration.test_date.course_run is not None
+            and registration.test_date.course_run.status == "demo"
+        )
+
+    def _course_run_count(self, user_id: int) -> int:
+        """Number of non-Demo course runs the user is enrolled in."""
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
 
     def _build_schedule(self, pace: str, runs: list[CourseRun]) -> dict[int, datetime]:
         """
@@ -377,11 +421,15 @@ class ProgressCalculator:
             .filter(Test.course_id == self.course.id)
             .all()
         )
-        reg_by_test: dict[int, TestRegistration] = {}
+        # Aggregate by test number across every run: one representative
+        # registration per test (a passed result wins over a failed one).
+        regs_by_test: dict[int, list[TestRegistration]] = {}
         for reg in registrations:
-            # Keep the most recent
-            if reg.test_id not in reg_by_test or reg.registered_at > reg_by_test[reg.test_id].registered_at:
-                reg_by_test[reg.test_id] = reg
+            regs_by_test.setdefault(reg.test_id, []).append(reg)
+        reg_by_test = {
+            test_id: self._preferred_registration(regs)
+            for test_id, regs in regs_by_test.items()
+        }
 
         # Available test dates per test (for enrolled runs)
         all_test_dates: dict[int, list[TestDate]] = {}
@@ -431,6 +479,9 @@ class ProgressCalculator:
         participants = []
         for cu in course_users:
             user = cu.user
+            # Staff-role users are excluded from progression figures.
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
 
@@ -490,8 +541,21 @@ class ProgressCalculator:
         participants: list[RunParticipantInfo] = []
         for enrollment in enrollments:
             user = enrollment.user
+            # Staff-role users never appear on a run's overview.
+            if user.is_staff:
+                continue
             unit_infos = self.get_unit_progress_for_user(user.id)
             test_infos = self.get_test_progress_for_user(user.id)
+
+            # Results recorded in a Demo run must not count toward this run's
+            # figures.
+            def _counts(statuses: tuple[TestStatus, ...]) -> int:
+                return sum(
+                    1
+                    for ti in test_infos
+                    if ti.status in statuses
+                    and not self._registration_is_demo(ti.registration)
+                )
 
             overdue_units = sum(
                 1
@@ -504,12 +568,8 @@ class ProgressCalculator:
                 for ui in unit_infos
                 if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
             )
-            passed_tests = sum(
-                1
-                for ti in test_infos
-                if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
-            )
-            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
+            passed_tests = _counts((TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE))
+            failed_tests = _counts((TestStatus.FAILED,))
             next_unit = next(
                 (
                     ui.unit
@@ -545,6 +605,7 @@ class ProgressCalculator:
                     username=user.username,
                     email=user.email,
                     full_name=user.full_name,
+                    course_run_count=self._course_run_count(user.id),
                     completed_units=completed_units,
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
