@@ -53,6 +53,9 @@
                     <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
                     <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
                 </select>
+                {{if and .Result (not .Result.Attended) (not (isNil .Result.Passed))}}
+                <br><span class="muted small" style="color:var(--warning)">Pass/fail recorded although marked as not attended — needs review</span>
+                {{end}}
             </td>
             <td>
                 <input type="text" name="notes_{{$regID}}" style="width:12rem;"
