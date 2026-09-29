@@ -1,4 +1,5 @@
 <aside class="app-sidebar">
+    {% load course_extras %}
     {% if course %}
     <h3>{{ course.title }}</h3>
     <nav>
@@ -15,10 +16,13 @@
         <h4>Instructor</h4>
         <a href="{% url 'courses:instructor_dashboard' course.slug %}"
            class="{% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
-        <a href="{% url 'courses:participant_overview' course.slug %}"
-           class="{% if active_tab == 'participant_overview' %}active{% endif %}">Overview</a>
+        {% active_instructor_runs user course as instructor_runs %}
+        {% for course_run in instructor_runs %}
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}"
+           class="run-entry {% if active_run_id == course_run.id %}active{% endif %}">{{ course_run.title }}</a>
+        {% endfor %}
         <a href="{% url 'courses:manage_course_runs' course.slug %}"
-           class="{% if active_tab == 'manage_courseruns' %}active{% endif %}">Course runs</a>
+           class="{% if active_tab == 'manage_course_runs' %}active{% endif %}">Course runs</a>
         <a href="{% url 'courses:manage_access_requests' course.slug %}"
            class="{% if active_tab == 'manage_access' %}active{% endif %}">Access requests</a>
         <a href="{% url 'courses:manage_participants' course.slug %}"
