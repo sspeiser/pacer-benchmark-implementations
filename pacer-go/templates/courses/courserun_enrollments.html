@@ -1,0 +1,61 @@
+{{define "courses/courserun_enrollments.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}Enrollments – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$title := index .Data "Title"}}
+{{$runID := index .Data "RunID"}}
+{{$members := index .Data "Members"}}
+{{$candidates := index .Data "Candidates"}}
+
+<h1>Enrollments — {{$title}}</h1>
+
+<p><a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/overview/" class="btn">Back to course run</a></p>
+
+<div class="card mb">
+    <h2 style="margin-top:0;">Enroll participant</h2>
+    {{if not $candidates}}
+    <p class="muted">All course participants are already enrolled in this run.</p>
+    {{else}}
+    <form method="post" action="/courses/{{.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments">
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <select name="course_user_id" style="min-width:22rem;">
+                {{range $candidates}}
+                <option value="{{.CourseUserID}}">{{.Text}}</option>
+                {{end}}
+            </select>
+            <button type="submit" class="btn-primary">Enroll</button>
+        </div>
+    </form>
+    {{end}}
+</div>
+
+{{if not $members}}
+<div class="alert alert-info">No participants enrolled in this run yet.</div>
+{{else}}
+<table>
+    <thead>
+        <tr>
+            <th>Email</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $members}}
+    <tr>
+        <td>{{.Email}}</td>
+        <td>
+            <form method="post" action="/courses/{{$.Course.Slug}}/instructor/courseruns/{{$runID}}/enrollments/user/{{.UserID}}/remove/" style="display:inline;">
+                <button type="submit" class="btn" style="color:var(--danger);font-size:0.85rem;">Remove from run</button>
+            </form>
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Course runs</a>
+</div>
+{{end}}

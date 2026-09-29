@@ -30,7 +30,14 @@ type PageData struct {
 	Course     *models.Course
 	Flash      []FlashMessage
 	ActiveTab  string
+	MenuRuns   []MenuRun
 	Data       map[string]any
+}
+
+// MenuRun is one Active course run in the instructor menu.
+type MenuRun struct {
+	ID    int64
+	Title string
 }
 
 // FlashMessage is a single-use UI notification.
@@ -50,15 +57,50 @@ type TemplateRenderer interface {
 // {{define "content"}} blocks from different pages from colliding in one set.
 type DefaultRenderer struct {
 	base *template.Template
+	db   *sql.DB
 }
 
 // NewRenderer creates a renderer from a pre-parsed base template.
-func NewRenderer(base *template.Template) *DefaultRenderer {
-	return &DefaultRenderer{base: base}
+func NewRenderer(base *template.Template, db *sql.DB) *DefaultRenderer {
+	return &DefaultRenderer{base: base, db: db}
+}
+
+// loadMenuRuns returns every Active course run the user is the assigned
+// instructor of, for the course sidebar menu.
+func loadMenuRuns(db *sql.DB, courseID, userID int64) []MenuRun {
+	rows, err := db.Query(`
+		SELECT cr.id, cr.title
+		FROM course_runs cr
+		WHERE cr.course_id = ? AND cr.instructor_id = ?
+		  AND (cr.status IS NULL OR cr.status = 'active')
+		ORDER BY (cr.semester IS NULL) ASC, cr.semester DESC,
+		         COALESCE(cr.study_program, '') ASC, COALESCE(cr.course_level, '') ASC,
+		         cr.id ASC`, courseID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var runs []MenuRun
+	for rows.Next() {
+		var mr MenuRun
+		if err := rows.Scan(&mr.ID, &mr.Title); err == nil {
+			runs = append(runs, mr)
+		}
+	}
+	return runs
 }
 
 // Render writes the template to the response.
 func (r *DefaultRenderer) Render(w http.ResponseWriter, name string, data PageData) {
+	// Populate the instructor menu's per-run entries for every course page
+	// rendered on behalf of an instructor of that course.
+	if r.db != nil && data.User != nil && data.Course != nil &&
+		data.CourseUser != nil && data.CourseUser.IsInstructor &&
+		len(data.MenuRuns) == 0 {
+		data.MenuRuns = loadMenuRuns(r.db, data.Course.ID, data.User.ID)
+	}
+
 	cloned, err := r.base.Clone()
 	if err != nil {
 		log.Printf("template clone error: %v", err)
