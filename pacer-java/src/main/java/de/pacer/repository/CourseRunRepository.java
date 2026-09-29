@@ -2,6 +2,7 @@ package de.pacer.repository;
 
 import de.pacer.domain.Course;
 import de.pacer.domain.CourseRun;
+import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +13,7 @@ import java.util.Optional;
 public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     List<CourseRun> findByCourseOrderByStartDate(Course course);
     List<CourseRun> findByCourseAndEnrollmentOpenTrue(Course course);
+    List<CourseRun> findByCourseAndInstructorAndStatus(Course course, User instructor, String status);
 
     // JOIN FETCH instructor so the association is initialized before the
     // session closes (spring.jpa.open-in-view=false).

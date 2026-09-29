@@ -159,6 +159,7 @@ public class CourseController {
         }
 
         model.addAttribute("ctx", ctx);
+        model.addAttribute("myRuns", courseRunRepository.findByCourseAndInstructorAndStatus(course, user, "active"));
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
         model.addAttribute("currentUser", user);
@@ -238,6 +239,7 @@ public class CourseController {
         }
 
         model.addAttribute("ctx", ctx);
+        model.addAttribute("myRuns", courseRunRepository.findByCourseAndInstructorAndStatus(course, user, "active"));
         model.addAttribute("course", course);
         model.addAttribute("unitRows", unitRows);
         model.addAttribute("currentUser", user);
@@ -291,6 +293,7 @@ public class CourseController {
         boolean allGoalsAchieved = goals.isEmpty() || achievedGoalIds.containsAll(goals.stream().map(LearningGoal::getId).toList());
 
         model.addAttribute("ctx", ctx);
+        model.addAttribute("myRuns", courseRunRepository.findByCourseAndInstructorAndStatus(course, user, "active"));
         model.addAttribute("course", course);
         model.addAttribute("unit", unit);
         model.addAttribute("progress", progress);
@@ -458,6 +461,7 @@ public class CourseController {
         }
 
         model.addAttribute("ctx", ctx);
+        model.addAttribute("myRuns", courseRunRepository.findByCourseAndInstructorAndStatus(course, user, "active"));
         model.addAttribute("course", course);
         model.addAttribute("testRows", testRows);
         model.addAttribute("runs", runs);
@@ -635,6 +639,7 @@ public class CourseController {
         { String denied = requireAccess(ctx, slug); if (denied != null) return denied; }
 
         model.addAttribute("ctx", ctx);
+        model.addAttribute("myRuns", courseRunRepository.findByCourseAndInstructorAndStatus(course, user, "active"));
         model.addAttribute("course", course);
         model.addAttribute("currentUser", user);
         return "courses/help";
