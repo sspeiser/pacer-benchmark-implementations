@@ -9,9 +9,9 @@
     <main class="app-main">
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
-            <h1>Create Test Dates – <span th:text="${run.title}">Run</span></h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule(slug=${course.slug},id=${run.id})}"
-               class="btn">← Back to Schedule</a>
+            <h1>Create Test Dates &#8211; <span th:text="${run.title}">Run</span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates/(slug=${course.slug},id=${run.id})}"
+               class="btn">&#8592; Test dates</a>
         </div>
 
         <div class="card container-md">
@@ -26,13 +26,13 @@
 
                 <div class="field">
                     <label for="firstDate">First Test Date</label>
-                    <input type="date" id="firstDate" name="firstDate" required
+                    <input type="date" id="firstDate" name="first_date" required
                            th:value="${#temporals.format(run.startDate, 'yyyy-MM-dd')}"/>
                 </div>
 
                 <div class="field">
-                    <label for="firstTime">Time</label>
-                    <input type="time" id="firstTime" name="firstTime" value="09:00" required/>
+                    <label for="firstTime">First Time</label>
+                    <input type="time" id="firstTime" name="first_time" value="09:00" required/>
                 </div>
 
                 <div class="field">
@@ -47,7 +47,7 @@
 
                 <div class="field">
                     <label for="skipDates">Skip Dates (one per line, yyyy-MM-dd)</label>
-                    <textarea id="skipDates" name="skipDates" rows="4" placeholder="2025-12-25&#10;2026-01-01"></textarea>
+                    <textarea id="skipDates" name="skip_dates" rows="4" placeholder="2025-12-25&#10;2026-01-01"></textarea>
                 </div>
 
                 <button type="submit" class="btn btn-primary">Generate Test Dates</button>

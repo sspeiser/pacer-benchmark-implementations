@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{base :: head('Test dates')}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+
+<div class="app-layout">
+    <div th:replace="~{base :: course-sidebar(${course}, ${ctx}, 'instructor-courseruns')}"></div>
+    <main class="app-main">
+        <div th:replace="~{base :: flash}"></div>
+        <div class="flex flex-between mb">
+            <h1>Test dates &#8211; <span th:text="${run.title}">Run</span></h1>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/(slug=${course.slug})}"
+               class="btn">&#8592; Course runs</a>
+        </div>
+
+        <p class="muted small">
+            <span th:if="${run.semester != null}" th:text="${run.semester + ' · '}"></span>
+            <span th:if="${run.studyProgram != null}" th:text="${run.studyProgram + ' · '}"></span>
+            <span th:if="${run.courseLevel != null}" th:text="${run.courseLevel + ' · '}"></span>
+            <span>
+                <span class="status" th:classappend="'run-status-' + ${run.status}"
+                      th:text="${run.status == null ? '' : #strings.capitalize(run.status)}">Active</span>
+                &#183;
+            </span>
+            <span th:text="${#temporals.format(run.startDate, 'dd.MM.yyyy')}">–</span> &#8211;
+            <span th:text="${#temporals.format(run.endDate, 'dd.MM.yyyy')}">–</span>
+        </p>
+
+        <div class="flex mb" style="gap:0.5rem;">
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates/(slug=${course.slug},id=${run.id})}"
+               class="btn btn-primary">Create test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/schedule/(slug=${course.slug},id=${run.id})}"
+               class="btn">Schedule</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit/(slug=${course.slug},id=${run.id})}"
+               class="btn">Edit</a>
+        </div>
+
+        <div th:if="${testDates.isEmpty()}" class="card muted">No test dates scheduled for this run.
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates/(slug=${course.slug},id=${run.id})}">Create test dates</a>
+        </div>
+
+        <table th:unless="${testDates.isEmpty()}">
+            <thead>
+                <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Registration Deadline</th>
+                    <th>Registrations</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="td : ${testDates}">
+                    <td th:text="${#temporals.format(td.scheduledAt, 'dd.MM.yyyy HH:mm')}">–</td>
+                    <td>
+                        <span th:if="${td.registrationDeadline != null}"
+                              th:text="${#temporals.format(td.registrationDeadline, 'dd.MM.yyyy HH:mm')}"></span>
+                        <span th:unless="${td.registrationDeadline != null}" class="muted">&#8212;</span>
+                    </td>
+                    <td th:text="${registrationCounts[td.id] ?: 0}">0</td>
+                    <td class="flex" style="gap:0.4rem;">
+                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${td.id})}"
+                           class="btn" style="font-size:0.8rem;">Record results</a>
+                        <a th:href="@{/courses/{slug}/instructor/test-dates/{id}/export/(slug=${course.slug},id=${td.id})}"
+                           class="btn" style="font-size:0.8rem;">Export CSV</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </main>
+</div>
+
+<footer th:replace="~{base :: footer}"></footer>
+<script th:replace="~{base :: sidebar-script}"></script>
+</body>
+</html>
