@@ -513,6 +513,10 @@ def manage_course_runs(
             "current_status": status,
             "current_scope": scope,
             "needs_review": NEEDS_REVIEW,
+            # Enrolled count excludes staff-role users (Requirement 6).
+            "enrolled_counts": {
+                run.id: sum(1 for e in run.enrollments if not e.user.is_staff) for run in runs
+            },
         }
     )
     return _templates().TemplateResponse(request, "courses/manage_course_runs.html", base)
@@ -937,13 +941,14 @@ def course_run_overview(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Units", "Tests", "Failed", "Next unit", "Next test", "Status"]
+            ["Name", "Email", "Course runs", "Units", "Tests", "Failed", "Next unit", "Next test", "Status"]
         )
         for p in participants:
             writer.writerow(
                 [
                     p.full_name,
                     p.email,
+                    p.course_runs,
                     f"{p.completed_units} / {p.total_units}",
                     f"{p.passed_tests} / {p.total_tests}",
                     p.failed_tests,
@@ -1001,11 +1006,32 @@ def course_run_enrollments(
         raise HTTPException(status_code=404)
 
     base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    all_runs = (
+        db.query(CourseRun)
+        .filter(CourseRun.course_id == ctx.course.id)
+        .order_by(CourseRun.start_date)
+        .all()
+    )
+    enrolled_course_users = _enrolled_course_users(db, course_run)
+    enrolled_run_ids_by_user: dict[int, list[int]] = {cu.user_id: [] for cu in enrolled_course_users}
+    if all_runs:
+        course_enrollments = (
+            db.query(CourseRunEnrollment)
+            .filter(CourseRunEnrollment.course_run_id.in_([r.id for r in all_runs]))
+            .all()
+        )
+    else:
+        course_enrollments = []
+    for e in course_enrollments:
+        if e.user_id in enrolled_run_ids_by_user:
+            enrolled_run_ids_by_user[e.user_id].append(e.course_run_id)
     base.update(
         {
             "course_run": course_run,
-            "enrolled_course_users": _enrolled_course_users(db, course_run),
+            "enrolled_course_users": enrolled_course_users,
             "enrollable_candidates": _enrollable_course_users(db, ctx.course, course_run),
+            "all_runs": all_runs,
+            "enrolled_run_ids_by_user": enrolled_run_ids_by_user,
         }
     )
     return _templates().TemplateResponse(request, "courses/course_run_enrollments.html", base)
@@ -1149,6 +1175,80 @@ async def course_run_remove_participant(
     add_flash(
         redirect, request,
         f"Removed {course_user.user.username} from {course_run.title}.", "success",
+    )
+    return redirect
+
+
+@router.post("/{slug}/instructor/courseruns/{course_run_id}/enrollments/{course_user_id}/move/")
+async def course_run_move_participant(
+    slug: str,
+    course_run_id: int,
+    course_user_id: int,
+    request: Request,
+    target_run_id: int = Form(...),
+    csrf_token: str = Form(...),
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+    source_run = db.get(CourseRun, course_run_id)
+    if not source_run or source_run.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    course_user = db.get(CourseUser, course_user_id)
+    if not course_user or course_user.course_id != ctx.course.id:
+        raise HTTPException(status_code=404)
+
+    back_url = f"/courses/{slug}/instructor/courseruns/{course_run_id}/enrollments/"
+
+    target_run = db.get(CourseRun, target_run_id)
+    if not target_run or target_run.course_id != ctx.course.id:
+        redirect = RedirectResponse(url=back_url, status_code=303)
+        add_flash(redirect, request, "Target run is not a valid selection.", "error")
+        return redirect
+
+    source_enrollment = _run_enrollment(db, source_run, course_user.user_id)
+    if source_enrollment is None:
+        redirect = RedirectResponse(url=back_url, status_code=303)
+        add_flash(
+            redirect, request,
+            f"{course_user.user.username} is not enrolled in this run.", "error",
+        )
+        return redirect
+
+    if _run_enrollment(db, target_run, course_user.user_id) is not None:
+        redirect = RedirectResponse(url=back_url, status_code=303)
+        add_flash(
+            redirect, request,
+            f"{course_user.user.username} is already enrolled in {target_run.title}.", "error",
+        )
+        return redirect
+
+    # Moving keeps every recorded test result intact: results live on the
+    # registrations and are not touched here (Requirement 3).
+    db.delete(source_enrollment)
+    sequence = (
+        db.query(CourseRunEnrollment)
+        .filter(CourseRunEnrollment.course_run_id == target_run.id)
+        .count()
+    ) + 1
+    db.add(
+        CourseRunEnrollment(
+            user_id=course_user.user_id,
+            course_run_id=target_run.id,
+            sequence=sequence,
+        )
+    )
+    log_activity(db, current_user.id, ctx.course.id, "COURSE_RUN_MOVE", "course_run", target_run.id)
+    db.commit()
+
+    redirect = RedirectResponse(url=back_url, status_code=303)
+    add_flash(
+        redirect, request,
+        f"Moved {course_user.user.username} to {target_run.title}.", "success",
     )
     return redirect
 
