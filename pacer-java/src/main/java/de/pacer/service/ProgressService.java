@@ -398,7 +398,7 @@ public class ProgressService {
     /**
      * Get best registration/result for status calculation. Prefer passed, then any with result.
      */
-    private TestStatusResult getBestTestStatus(User user, Long testId) {
+    public TestStatusResult getBestTestStatus(User user, Long testId) {
         List<TestRegistration> regs = testRegistrationRepository.findByUserAndTestId(user, testId);
         
         TestRegistration bestReg = null;
@@ -437,7 +437,7 @@ public class ProgressService {
         return new TestStatusResult(bestReg, bestResult);
     }
     
-    private record TestStatusResult(TestRegistration reg, TestResult result) {}
+    public record TestStatusResult(TestRegistration reg, TestResult result) {}
 
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
@@ -559,7 +559,7 @@ public class ProgressService {
      * Count the total number of failed sittings (attended + graded as fail) for a user
      * across all tests and all runs. Each individual failure counts separately.
      */
-    private int countTotalTestFailures(User user, Long courseId) {
+    public int countTotalTestFailures(User user, Long courseId) {
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, courseId);
         int failures = 0;
         for (TestRegistration tr : registrations) {
@@ -579,7 +579,7 @@ public class ProgressService {
      * Count the number of failed sittings specifically for a given test.
      * Only attended results with passed=false count.
      */
-    private int countFailedSittingsOfTest(User user, Test test) {
+    public int countFailedSittingsOfTest(User user, Test test) {
         List<TestRegistration> regs = testRegistrationRepository.findByUserAndTestId(user, test.getId());
         int failures = 0;
         for (TestRegistration reg : regs) {
@@ -598,7 +598,7 @@ public class ProgressService {
      * Find the user's next test — the lowest-numbered test they haven't passed.
      * Returns null if they've passed all tests.
      */
-    private Test getNextTest(User user, List<Test> tests) {
+    public Test getNextTest(User user, List<Test> tests) {
         for (Test test : tests) {
             if (!hasTestPassResult(user, test)) {
                 return test;
@@ -611,7 +611,7 @@ public class ProgressService {
      * Find the most recent date a user attended any test, across all courses.
      * Returns null if they've never attended a test.
      */
-    private LocalDate getLastAttendedDate(User user, Long courseId) {
+    public LocalDate getLastAttendedDate(User user, Long courseId) {
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, courseId);
         LocalDate lastDate = null;
         for (TestRegistration tr : registrations) {
@@ -633,7 +633,7 @@ public class ProgressService {
     /**
      * Check whether a user has any test registration for a date still in the future.
      */
-    private boolean hasFutureRegistration(User user, Long courseId) {
+    public boolean hasFutureRegistration(User user, Long courseId) {
         LocalDateTime now = LocalDateTime.now();
         List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, courseId);
         for (TestRegistration tr : registrations) {
