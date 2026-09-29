@@ -60,11 +60,28 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user)
 
 
+def require_course_access(
+    ctx: CourseContext = Depends(get_course_context),
+    current_user: User = Depends(get_current_user),
+) -> CourseContext:
+    # Any participant or instructor of the course, plus staff users, may view the page.
+    if ctx.has_course_access or current_user.is_staff:
+        return ctx
+    raise HTTPException(status_code=403, detail="Course access required")
+
+
+def can_manage_enrollments(
+    ctx: CourseContext, current_user: User
+) -> bool:
+    # Only an instructor of the course, or a staff user, may change enrollments.
+    return ctx.is_instructor or current_user.is_staff
+
+
 def require_instructor(
     ctx: CourseContext = Depends(get_course_context),
     current_user: User = Depends(get_current_user),
 ) -> CourseContext:
     # Any instructor of the course, or any staff user, may manage it.
-    if ctx.is_instructor or current_user.is_staff:
+    if can_manage_enrollments(ctx, current_user):
         return ctx
     raise HTTPException(status_code=403, detail="Instructor access required")

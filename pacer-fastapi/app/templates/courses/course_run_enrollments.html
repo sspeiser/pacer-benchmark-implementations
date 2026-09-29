@@ -8,6 +8,11 @@
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">Back to course run</a>
 </div>
 
+{% if not can_manage %}
+  <div class="alert alert-error">Only instructors can change enrollments.</div>
+{% endif %}
+
+{% if can_manage %}
 <div class="card mb" style="max-width:600px">
   <h2>Enroll participant</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/enroll/" style="display:flex;gap:0.5rem;align-items:flex-end">
@@ -23,6 +28,7 @@
     <button type="submit" class="btn btn-primary">Enroll participant</button>
   </form>
 </div>
+{% endif %}
 
 {% if enrolled_course_users %}
   <table>
@@ -30,7 +36,7 @@
       <tr>
         <th>Name</th>
         <th>Email</th>
-        <th>Actions</th>
+        {% if can_manage %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -41,6 +47,7 @@
           <td>{{ cu.user.username }}</td>
           <td>{{ cu.user.email }}</td>
           <td>
+            {% if can_manage %}
             <div class="flex" style="gap:0.5rem;align-items:center;flex-wrap:wrap">
               <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/enrollments/{{ cu.id }}/remove/" style="display:inline">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -58,6 +65,7 @@
                 </form>
               {% endif %}
             </div>
+            {% endif %}
           </td>
         </tr>
       {% endfor %}
