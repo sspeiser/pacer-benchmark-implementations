@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=0,
     ):
         self.user_id = user_id
         self.username = username
@@ -184,6 +185,7 @@ class ParticipantOverviewRow:
         self.email = email
         self.pace = pace
         self.earliest_course_run = earliest_course_run
+        self.course_runs_count = course_runs_count
         self.units_completed = units_completed
         self.units_due = units_due
         self.tests_completed = tests_completed
@@ -614,12 +616,15 @@ class ProgressCalculator:
         """
         from django.contrib.auth import get_user_model
 
-        from courses.models import CourseRunEnrollment, CourseUser
+        from courses.models import CourseRun, CourseRunEnrollment, CourseUser
 
+        # Progression figures exclude staff-role users (Requirement 6)
         enrolled_user_ids = list(
-            CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
-                "user_id", flat=True
-            )
+            CourseRunEnrollment.objects.filter(
+                course_run=course_run,
+                user__is_staff=False,
+                user__is_superuser=False,
+            ).values_list("user_id", flat=True)
         )
 
         if not enrolled_user_ids:
@@ -641,7 +646,8 @@ class ProgressCalculator:
 
         enrollments = CourseRunEnrollment.objects.filter(
             course_run__course=self.course, user_id__in=enrolled_user_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        ).exclude(course_run__status=CourseRun.Status.DEMO)
+        enrollments = enrollments.select_related("course_run").order_by("user_id", "sequence")
 
         user_runs_map = {}
         for enrollment in enrollments:
@@ -653,7 +659,7 @@ class ProgressCalculator:
 
     def _build_overview_rows(self, users, pace_by_user, user_runs_map):
         """Build ParticipantOverviewRow objects for the given roster."""
-        from courses.models import Test, TestRegistration, Unit, UnitProgress
+        from courses.models import CourseRun, Test, TestRegistration, Unit, UnitProgress
 
         participant_ids = [u.id for u in users]
 
@@ -783,6 +789,12 @@ class ProgressCalculator:
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
 
+            # Number of course runs enrolled in; Demo-run enrollments do
+            # not count toward progression figures (Requirement 6)
+            course_runs_count = sum(
+                1 for r in runs if r.status != CourseRun.Status.DEMO
+            )
+
             results.append(
                 ParticipantOverviewRow(
                     user_id=user.id,
@@ -804,6 +816,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=course_runs_count,
                 )
             )
 

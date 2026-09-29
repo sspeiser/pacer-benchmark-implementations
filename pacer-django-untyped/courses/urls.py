@@ -48,6 +48,7 @@ path('<slug:slug>/instructor/courseruns/<int:course_run_id>/overview/', instruct
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/', instructor_views.run_enrollments, name='course_run_enrollments'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/enroll/', instructor_views.enroll_in_run, name='enroll_in_run'),
     path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/<int:enrollment_id>/remove/', instructor_views.remove_from_run, name='remove_from_run'),
+    path('<slug:slug>/instructor/courseruns/<int:course_run_id>/enrollments/<int:enrollment_id>/move/', instructor_views.move_to_another_run, name='move_to_run'),
     path('<slug:slug>/courseruns/<int:course_run_id>/testdates/', instructor_views.run_test_dates, name='run_test_dates_short'),
     path('<slug:slug>/courseruns/<int:course_run_id>/schedule/', instructor_views.course_run_schedule, name='course_run_schedule_short'),
     path('<slug:slug>/instructor/test-dates/<int:test_date_id>/export/', instructor_views.export_test_date_registrations, name='export_test_date_registrations'),
