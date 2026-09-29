@@ -323,18 +323,37 @@ public class ProgressService {
             List<LearningGoalProgress> goalProgresses = learningGoalProgressRepository.findByUserAndCourseId(user, course.getId());
             int goalsAchieved = goalProgresses.size();
 
-            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseWithDetails(user, course.getId());
             Map<Long, TestRegistration> registrationByTestId = new HashMap<>();
             int registered = registrations.size();
-            int passed = 0;
-            int failed = 0;
             for (TestRegistration tr : registrations) {
                 registrationByTestId.put(tr.getTest().getId(), tr);
+            }
+
+            // Course progress is the user's test results aggregated by test number
+            // across every run they have ever been enrolled in (Requirements 2/3):
+            // a result recorded in one run and one in another run count toward the
+            // same progress, and moving the user between runs changes nothing.
+            // Registrations made in a Demo run never contribute (Requirement 6).
+            Map<Long, TestResult> resultByTestId = new HashMap<>();
+            for (TestRegistration tr : registrations) {
+                CourseRun regRun = tr.getTestDate() != null ? tr.getTestDate().getCourseRun() : null;
+                if (regRun != null && "demo".equalsIgnoreCase(regRun.getStatus())) continue;
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
-                if (result.isPresent()) {
-                    if (Boolean.TRUE.equals(result.get().getPassed())) passed++;
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failed++;
+                if (result.isEmpty()) continue;
+                TestResult candidate = result.get();
+                TestResult current = resultByTestId.get(tr.getTest().getId());
+                if (current == null
+                        || (candidate.getRecordedAt() != null
+                            && (current.getRecordedAt() == null || candidate.getRecordedAt().isAfter(current.getRecordedAt())))) {
+                    resultByTestId.put(tr.getTest().getId(), candidate);
                 }
+            }
+            int passed = 0;
+            int failed = 0;
+            for (TestResult result : resultByTestId.values()) {
+                if (Boolean.TRUE.equals(result.getPassed())) passed++;
+                else if (Boolean.FALSE.equals(result.getPassed())) failed++;
             }
 
             Map<Long, LocalDateTime> unitSchedule = buildUnitSchedule(course, pace, user);

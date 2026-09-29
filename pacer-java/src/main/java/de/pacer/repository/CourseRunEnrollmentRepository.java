@@ -18,6 +18,10 @@ public interface CourseRunEnrollmentRepository extends JpaRepository<CourseRunEn
 
     long countByCourseRun(CourseRun courseRun);
 
+    // Progression figures exclude staff users and every Demo-run enrollment.
+    @Query("SELECT COUNT(e) FROM CourseRunEnrollment e WHERE e.courseRun = :courseRun AND e.user.isStaff = false AND COALESCE(e.courseRun.status, 'active') <> 'demo'")
+    long countRealNonStaffByCourseRun(@Param("courseRun") CourseRun courseRun);
+
     @Query("SELECT e FROM CourseRunEnrollment e JOIN FETCH e.user WHERE e.courseRun = :courseRun")
     List<CourseRunEnrollment> findByCourseRun(@Param("courseRun") CourseRun courseRun);
 }
