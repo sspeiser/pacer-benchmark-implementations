@@ -173,13 +173,26 @@ def approve_access_request(
         messages.error(request, f"Invalid pace level: {pace}")
         return redirect("courses:instructor_dashboard", slug=slug)
 
-    # Create CourseUser enrollment
-    CourseUser.objects.create(
-        user=access_request.user, course=ctx.course, is_participant=True, pace=pace
+    # Create or update CourseUser enrollment (handle unique constraint)
+    username = access_request.user.username
+    course_user, created = CourseUser.objects.get_or_create(
+        user=access_request.user,
+        course=ctx.course,
+        defaults={"is_participant": True, "pace": pace},
     )
 
+    if not created:
+        # Update existing enrollment flags if needed
+        updates = {}
+        if not course_user.is_participant:
+            updates["is_participant"] = True
+        if course_user.pace != pace:
+            updates["pace"] = pace
+        if updates:
+            course_user.__dict__.update(updates)
+            course_user.save(update_fields=list(updates.keys()))
+
     # Delete the access request
-    username = access_request.user.username
     access_request.delete()
 
     messages.success(
