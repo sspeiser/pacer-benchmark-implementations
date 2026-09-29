@@ -30,6 +30,37 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// onlyInstructorsMessage is shown to a user who may view a run's enrollments
+// page but is not allowed to change them.
+const onlyInstructorsMessage = "Only instructors can change enrollments."
+
+// canManageRun reports whether the signed-in user may manage the course's
+// enrollment surface: any instructor of the course, or a staff user.
+func canManageRun(user *models.User, cu *models.CourseUser) bool {
+	if user.IsStaff {
+		return true
+	}
+	return cu != nil && cu.IsInstructor
+}
+
+// requireInstructorOrStaff is requireInstructor relaxed for staff users:
+// the course must exist (404) and the user must be a course instructor or a
+// staff user (403 otherwise). Any instructor of the course may act on any
+// of its runs.
+func requireInstructorOrStaff(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if cu == nil || (!cu.IsInstructor && !user.IsStaff) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -404,7 +435,7 @@ func CourseRunSchedule(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -464,7 +495,7 @@ func CreateTestDatesForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -501,7 +532,7 @@ func CreateTestDatesPost(db *sql.DB) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, _ := requireInstructor(w, r, db, slug)
+		course, _ := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}

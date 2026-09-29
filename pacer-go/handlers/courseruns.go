@@ -173,7 +173,7 @@ func CourseRunList(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -351,7 +351,7 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -380,7 +380,7 @@ func CourseRunCreatePost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -439,7 +439,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -499,7 +499,7 @@ func CourseRunEditPost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -606,7 +606,7 @@ func CourseRunTestDates(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}

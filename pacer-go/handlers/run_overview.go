@@ -220,7 +220,7 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireInstructorOrStaff(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -300,6 +300,9 @@ type RunOption struct {
 
 // CourseRunEnrollments is the run's enrollments page: the run's roster,
 // the enroll-a-participant form, and one Remove from run action per member.
+// Course participants without instructor rights (not a staff user either)
+// may still open the page: they see the roster but none of the controls,
+// and are told why.
 func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := MustGetUser(r)
@@ -308,8 +311,13 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
-		if course == nil {
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if cu == nil && !user.IsStaff {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		if err != nil {
@@ -322,8 +330,12 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			return
 		}
 
+		canManage := canManageRun(user, cu)
 		members := loadRunEnrolledMembers(db, course.ID, runID)
-		candidates := loadRunEnrollCandidates(db, course.ID, runID)
+		var candidates []EnrollCandidate
+		if canManage {
+			candidates = loadRunEnrollCandidates(db, course.ID, runID)
+		}
 
 		tmpl.Render(w, "courses/course_run_enrollments.html", PageData{
 			User:       user,
@@ -335,6 +347,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Members":    members,
 				"Candidates": candidates,
+				"CanManage":  canManage,
 			},
 		})
 	}
@@ -438,8 +451,15 @@ func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !canManageRun(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: onlyInstructorsMessage})
+			http.Redirect(w, r, backURL, http.StatusSeeOther)
 			return
 		}
 		if _, err := loadRunTitle(db, course.ID, runID); err != nil {
@@ -497,8 +517,15 @@ func CourseRunUnenrollPost(db *sql.DB) http.HandlerFunc {
 		uid, _ := strconv.ParseInt(uidStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !canManageRun(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: onlyInstructorsMessage})
+			http.Redirect(w, r, backURL, http.StatusSeeOther)
 			return
 		}
 		runTitle, err := loadRunTitle(db, course.ID, runID)
@@ -541,8 +568,15 @@ func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 		uid, _ := strconv.ParseInt(uidStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
+		user := MustGetUser(r)
+		course, cu, loadErr := LoadCourseAndCourseUser(db, slug, user.ID)
+		if loadErr != nil || course == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if !canManageRun(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: onlyInstructorsMessage})
+			http.Redirect(w, r, backURL, http.StatusSeeOther)
 			return
 		}
 		if _, err := loadRunTitle(db, course.ID, runID); err != nil {
