@@ -1,0 +1,45 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>{{ heading }}</h1>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<div class="card">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="alert alert-error">
+            {{ form.non_field_errors }}
+        </div>
+        {% endif %}
+        <table>
+            {% for field in form %}
+            <tr>
+                <td>
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<div class="muted small">{{ field.help_text }}</div>{% endif %}
+                    {% if field.errors %}
+                    <div class="alert alert-error">
+                        {% for error in field.errors %}
+                        <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        <button type="submit" class="btn-primary">{{ heading }}</button>
+    </form>
+</div>
+
+<a href="{% url 'courses:manage_course_runs' course.slug %}" class="muted">Back to course runs</a>
+
+{% endblock %}
