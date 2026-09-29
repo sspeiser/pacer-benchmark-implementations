@@ -1,0 +1,144 @@
+{{define "courses/student_detail.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{$student := index .Data "Student"}}{{$student.User.Username}} – Student Detail – Pacer{{end}}
+
+{{define "content"}}
+<h1>Student: {{$student := index .Data "Student"}>{{$student.User.Username}}</h1>
+
+<!-- Statistics -->
+<div class="card mb">
+    <h2>Statistics</h2>
+    <table>
+        <tr><td>Course runs</td><td>{{$student.RunCount}}</td></tr>
+        <tr><td>Units done</td><td>{{$student.UnitsDone}} / {{$student.TotalUnits}}</td></tr>
+        <tr><td>Tests done</td><td>{{$student.TestsDone}} / {{$student.TotalTests}}</td></tr>
+        <tr><td>Test failures</td><td>{{$student.TestFailures}}</td></tr>
+        <tr><td>Next test</td><td>{{if $student.NextTestTitle}}{{$student.NextTestTitle}}{{else}}None{{end}}</td></tr>
+        {{if $student.OpenFailures}}
+        <tr><td>Open failures (next test)</td><td>{{$student.OpenFailures}}</td></tr>
+        {{end}}
+        {{if $student.DaysSinceLastAttended}}
+        <tr><td>Days since last attended</td><td>{{$student.DaysSinceLastAttended}}</td></tr>
+        {{end}}
+        <tr><td>Pace</td><td>{{$student.Pace}}</td></tr>
+        <tr><td>Status</td><td><span class="badge {{$student.StatusClass}}">{{$student.StatusLabel}}</span></td></tr>
+    </table>
+</div>
+
+<!-- Course Runs -->
+<div class="card mb">
+    <h2>Course runs</h2>
+    {{if not $student.EnrolledRuns}}
+    <p class="muted">No course runs enrolled.</p>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Start – End</th>
+                <th>Status</th>
+                <th>Sequence</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $student.EnrolledRuns}}
+        <tr>
+            <td>{{.Title}}</td>
+            <td>{{.StartDate}} – {{.EndDate}}</td>
+            <td>{{.Status}}</td>
+            <td>{{.Sequence}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+<!-- Unit progress -->
+<div class="card mb">
+    <h2>Unit progress</h2>
+    
+    {{if $student.FinishedUnits}}
+    <h3>finished</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Title</th>
+                <th>Finished</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $student.FinishedUnits}}
+        <tr>
+            <td>{{.RunningNumber}}</td>
+            <td>{{.Title}}</td>
+            <td>{{if .FinishedAt}}{{.FinishedAt.Format "02.01.2006"}}{{else}}—{{end}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+
+    {{if $student.InProgressUnits}}
+    <h3>in progress</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Title</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $student.InProgressUnits}}
+        <tr>
+            <td>{{.RunningNumber}}</td>
+            <td>{{.Title}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+
+    {{if and (not $student.FinishedUnits) (not $student.InProgressUnits)}}
+    <p class="muted">No unit progress to display.</p>
+    {{end}}
+</div>
+
+<!-- Test history -->
+<div class="card mb">
+    <h2>Test history</h2>
+    {{if not $student.TestSittings}}
+    <p class="muted">No test registrations found for this student.</p>
+    {{else}}
+    <table>
+        <thead>
+            <tr>
+                <th>Test</th>
+                <th>Date</th>
+                <th>Attended</th>
+                <th>Score %</th>
+                <th>Pass / Fail</th>
+                <th>Note</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{range $student.TestSittings}}
+        <tr>
+            <td>Test {{.TestRunningNumber}}: {{.TestTitle}}</td>
+            <td>{{.TestDate.Format "02.01.2006"}}</td>
+            <td>{{if .Attended}}{{if derefBoolPtr .Attended}}yes{{else}}no{{end}}{{else}}—{{end}}</td>
+            <td>{{if .ScorePercent}}{{formatPercent .ScorePercent}}{{else}}—{{end}}</td>
+            <td>{{if .Passed}}{{if derefBoolPtr .Passed}}passed{{else}}failed{{end}}{{else}}awaiting{{end}}</td>
+            <td>{{.Note}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    {{end}}
+</div>
+
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/participants" class="btn">← Back to participants</a>
+</div>
+{{end}}
