@@ -308,7 +308,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireViewer(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -335,6 +335,7 @@ func CourseRunEnrollments(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":        run,
 				"Members":    members,
 				"Candidates": candidates,
+				"CanManage":  canChangeEnrollments(user, cu),
 			},
 		})
 	}
@@ -430,19 +431,25 @@ func loadRunEnrollCandidates(db *sql.DB, courseID, runID int64) []EnrollCandidat
 	return candidates
 }
 
-// CourseRunEnrollPost enrolls the selected course participant in this run.
-func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		slug := r.PathValue("slug")
-		runIDStr := r.PathValue("id")
-		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
+	// CourseRunEnrollPost enrolls the selected course participant in this run.
+	func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			slug := r.PathValue("slug")
+			runIDStr := r.PathValue("id")
+			runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+			backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-		if _, err := loadRunTitle(db, course.ID, runID); err != nil {
+			user := MustGetUser(r)
+			course, cu := requireViewer(w, r, db, slug)
+			if course == nil {
+				return
+			}
+			if !canChangeEnrollments(user, cu) {
+				SetFlash(w, FlashMessage{Type: "error", Message: instructorOnlyMessage})
+				http.Redirect(w, r, backURL, http.StatusFound)
+				return
+			}
+			if _, err := loadRunTitle(db, course.ID, runID); err != nil {
 			http.NotFound(w, r)
 			return
 		}
@@ -487,21 +494,27 @@ func CourseRunEnrollPost(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-// CourseRunUnenrollPost removes a participant from this run.
-func CourseRunUnenrollPost(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		slug := r.PathValue("slug")
-		runIDStr := r.PathValue("id")
-		runID, _ := strconv.ParseInt(runIDStr, 10, 64)
-		uidStr := r.PathValue("uid")
-		uid, _ := strconv.ParseInt(uidStr, 10, 64)
-		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
+	// CourseRunUnenrollPost removes a participant from this run.
+	func CourseRunUnenrollPost(db *sql.DB) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			slug := r.PathValue("slug")
+			runIDStr := r.PathValue("id")
+			runID, _ := strconv.ParseInt(runIDStr, 10, 64)
+			uidStr := r.PathValue("uid")
+			uid, _ := strconv.ParseInt(uidStr, 10, 64)
+			backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
-		if course == nil {
-			return
-		}
-		runTitle, err := loadRunTitle(db, course.ID, runID)
+			user := MustGetUser(r)
+			course, cu := requireViewer(w, r, db, slug)
+			if course == nil {
+				return
+			}
+			if !canChangeEnrollments(user, cu) {
+				SetFlash(w, FlashMessage{Type: "error", Message: instructorOnlyMessage})
+				http.Redirect(w, r, backURL, http.StatusFound)
+				return
+			}
+			runTitle, err := loadRunTitle(db, course.ID, runID)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -541,8 +554,14 @@ func CourseRunMovePost(db *sql.DB) http.HandlerFunc {
 		uid, _ := strconv.ParseInt(uidStr, 10, 64)
 		backURL := "/courses/" + slug + "/instructor/courseruns/" + runIDStr + "/enrollments"
 
-		course, _ := requireInstructor(w, r, db, slug)
+		user := MustGetUser(r)
+		course, cu := requireViewer(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canChangeEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: instructorOnlyMessage})
+			http.Redirect(w, r, backURL, http.StatusFound)
 			return
 		}
 		if _, err := loadRunTitle(db, course.ID, runID); err != nil {

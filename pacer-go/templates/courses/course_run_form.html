@@ -5,6 +5,7 @@
 {{define "content"}}
 {{$form := index .Data "Form"}}
 {{$error := index .Data "Error"}}
+{{$canEdit := index .Data "CanEdit"}}
 
 <h1>{{index .Data "Heading"}}</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
@@ -13,6 +14,12 @@
 <div class="alert alert-error">{{$error}}</div>
 {{end}}
 
+{{if not $canEdit}}
+<div class="alert alert-error">Only instructors can change enrollments.</div>
+<div class="mt">
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Back to course runs</a>
+</div>
+{{else}}
 <form method="post" action="{{index .Data "Action"}}">
     <div class="card">
         <div class="grid grid-2">
@@ -89,4 +96,5 @@
         </div>
     </div>
 </form>
+{{end}}
 {{end}}

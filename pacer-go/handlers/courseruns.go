@@ -351,7 +351,7 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		slug := r.PathValue("slug")
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireViewer(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -361,15 +361,17 @@ func CourseRunCreateForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			Weeks:         12,
 			TestDateCount: 6,
 		}
+		data := runFormHandlerData(slug, "Create course run",
+			"/courses/"+slug+"/instructor/courseruns/new",
+			form, loadInstructorCandidates(db, course.ID), "")
+		data["CanEdit"] = canChangeEnrollments(user, cu)
 		tmpl.Render(w, "courses/course_run_form.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: runFormHandlerData(slug, "Create course run",
-				"/courses/"+slug+"/instructor/courseruns/new",
-				form, loadInstructorCandidates(db, course.ID), ""),
+			Data:       data,
 		})
 	}
 }
@@ -380,8 +382,13 @@ func CourseRunCreatePost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		user := MustGetUser(r)
 		slug := r.PathValue("slug")
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireViewer(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canChangeEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: instructorOnlyMessage})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/new", http.StatusFound)
 			return
 		}
 		if err := r.ParseForm(); err != nil {
@@ -439,7 +446,7 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 		flash := ConsumeFlash(w, r)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireViewer(w, r, db, slug)
 		if course == nil {
 			return
 		}
@@ -478,15 +485,17 @@ func CourseRunEditForm(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			form.ExcludedWeeks += strconv.Itoa(week)
 		}
 
+		data := runFormHandlerData(slug, "Edit course run",
+			"/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit",
+			form, loadInstructorCandidates(db, course.ID, parseInt64(form.InstructorID)), "")
+		data["CanEdit"] = canChangeEnrollments(user, cu)
 		tmpl.Render(w, "courses/course_run_form.html", PageData{
 			User:       user,
 			Course:     course,
 			CourseUser: cu,
 			Flash:      flash,
 			ActiveTab:  "instructor",
-			Data: runFormHandlerData(slug, "Edit course run",
-				"/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit",
-				form, loadInstructorCandidates(db, course.ID, parseInt64(form.InstructorID)), ""),
+			Data:       data,
 		})
 	}
 }
@@ -499,8 +508,13 @@ func CourseRunEditPost(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 		runIDStr := r.PathValue("id")
 		runID, err := strconv.ParseInt(runIDStr, 10, 64)
 
-		course, cu := requireInstructor(w, r, db, slug)
+		course, cu := requireViewer(w, r, db, slug)
 		if course == nil {
+			return
+		}
+		if !canChangeEnrollments(user, cu) {
+			SetFlash(w, FlashMessage{Type: "error", Message: instructorOnlyMessage})
+			http.Redirect(w, r, "/courses/"+slug+"/instructor/courseruns/"+runIDStr+"/edit", http.StatusFound)
 			return
 		}
 		if err != nil {

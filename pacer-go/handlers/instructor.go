@@ -30,6 +30,34 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 	return course, cu
 }
 
+// instructorOnlyMessage is the page-visible and flash-shown explanation for
+// course members who have no right to change run or enrollment data.
+const instructorOnlyMessage = "Only instructors can change enrollments."
+
+// canChangeEnrollments reports whether the user may create or edit course
+// runs, or enroll, move or remove a participant of a run: any staff user or
+// any instructor of the course.
+func canChangeEnrollments(user *models.User, cu *models.CourseUser) bool {
+	return user != nil && (user.IsStaff || (cu != nil && cu.IsInstructor))
+}
+
+// requireViewer loads the course (404 when missing) and the user's course
+// membership for pages a participant may view without the mutating controls.
+// Unrelated users who are not staff are refused (403).
+func requireViewer(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
+	user := MustGetUser(r)
+	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
+	if err != nil || course == nil {
+		http.NotFound(w, r)
+		return nil, nil
+	}
+	if cu == nil && !user.IsStaff {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return nil, nil
+	}
+	return course, cu
+}
+
 // InstructorDashboard shows the instructor dashboard.
 func InstructorDashboard(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
