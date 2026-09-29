@@ -504,14 +504,16 @@ def export_test_date(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Email", "Test", "Registered At"])
+    writer.writerow(["Name", "Email", "Test", "Registered At", "Score (%)"])
     for reg in registrations:
+        score = "" if (reg.result is None or reg.result.percentage is None) else reg.result.percentage
         writer.writerow(
             [
                 reg.user.full_name,
                 reg.user.email,
                 reg.test.title if reg.test else "",
                 reg.registered_at.strftime("%d.%m.%Y %H:%M"),
+                score,
             ]
         )
 
@@ -570,6 +572,7 @@ async def test_results_post(
         raise HTTPException(status_code=404)
 
     form = await request.form()
+    errors: list[str] = []
 
     registrations = (
         db.query(TestRegistration)
@@ -584,16 +587,36 @@ async def test_results_post(
         notes_key = f"notes_{reg.id}"
 
         attended = attended_key in form
-        points_str = form.get(points_key, "")
+        points_raw = form.get(points_key)
+        points_provided = isinstance(points_raw, str) and points_raw != ""
+        points_str = str(points_raw) if points_provided else ""
         passed_str = form.get(passed_key, "")
         notes = str(form.get(notes_key, ""))
 
-        points: int | None = None
-        if points_str:
+        # Score is a 0-100 percentage. Empty input means "not yet graded" (null).
+        percentage: float | None = None
+        score_rejected = False
+        if points_provided:
             try:
-                points = int(points_str)
+                parsed = float(points_str)
             except ValueError:
-                pass
+                score_rejected = True
+                errors.append(
+                    f"{reg.user.full_name}: score \"{points_str}\" was not saved — "
+                    "it is not a number."
+                )
+            else:
+                if not 0.0 <= parsed <= 100.0:
+                    score_rejected = True
+                    errors.append(
+                        f"{reg.user.full_name}: score {points_str} was not saved — "
+                        "it must be a percentage between 0 and 100."
+                    )
+                else:
+                    percentage = parsed
+
+        # Sentinel: score must stay unchanged for this row.
+        keep_score = score_rejected
 
         passed: bool | None = None
         if passed_str == "true":
@@ -603,7 +626,8 @@ async def test_results_post(
 
         if reg.result:
             reg.result.attended = attended
-            reg.result.points = points
+            if not keep_score:
+                reg.result.percentage = percentage
             reg.result.passed = passed
             reg.result.notes = notes
             reg.result.recorded_at = datetime.utcnow()
@@ -612,7 +636,7 @@ async def test_results_post(
             result = TestResult(
                 test_registration_id=reg.id,
                 attended=attended,
-                points=points,
+                percentage=None if keep_score else percentage,
                 passed=passed,
                 notes=notes,
                 recorded_at=datetime.utcnow(),
@@ -625,5 +649,8 @@ async def test_results_post(
     redirect = RedirectResponse(
         url=f"/courses/{slug}/instructor/test-dates/{test_date_id}/results/", status_code=302
     )
-    add_flash(redirect, request, "Test results saved.", "success")
+    if errors:
+        add_flash(redirect, request, " ".join(errors + ["Other fields were saved."]), "error")
+    else:
+        add_flash(redirect, request, "Test results saved.", "success")
     return redirect
