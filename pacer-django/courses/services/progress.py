@@ -26,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -190,6 +190,7 @@ class ParticipantOverviewRow:
     overdue_units: int
     overdue_tests: int
     status: ParticipantStatus
+    course_runs: int = 0
 
     @property
     def units_percentage(self) -> int:
@@ -567,12 +568,17 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from django.db.models import Q
+
         from courses.models import CourseUser
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        # Get all participants (excludes staff-role users)
+        participants = (
+            CourseUser.objects.filter(course=self.course, is_participant=True)
+            .exclude(Q(user__is_staff=True) | Q(user__is_superuser=True))
+            .select_related("user")
+            .order_by("user__last_name", "user__first_name", "user__username")
+        )
 
         if not participants:
             return []
@@ -591,11 +597,19 @@ class ProgressCalculator:
         """
         Get the same per-participant overview rows as get_instructor_overview,
         scoped to the participants enrolled in one specific course run.
+
+        Excludes staff-role users and any enrollment made in a Demo run.
         """
-        from courses.models import CourseRunEnrollment, CourseUser
+        from django.db.models import Q
+
+        from courses.models import CourseRun, CourseRunEnrollment, CourseUser
+
+        if course_run.status == CourseRun.Status.DEMO:
+            return []
 
         enrollments = (
             CourseRunEnrollment.objects.filter(course_run=course_run)
+            .exclude(Q(user__is_staff=True) | Q(user__is_superuser=True))
             .select_related("user")
             .order_by("user__last_name", "user__first_name", "user__username")
         )
@@ -621,11 +635,15 @@ class ProgressCalculator:
         self, user_ids: list[int]
     ) -> dict[int, list[CourseRun]]:
         """Group each user's enrolled course runs (ordered by sequence)."""
-        from courses.models import CourseRunEnrollment
+        from courses.models import CourseRun, CourseRunEnrollment
 
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=user_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+        enrollments = (
+            CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=user_ids
+            )
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .select_related("course_run").order_by("user_id", "sequence")
+        )
 
         user_runs_map: dict[int, list[CourseRun]] = {}
         for enrollment in enrollments:
@@ -643,6 +661,8 @@ class ProgressCalculator:
     ) -> list[ParticipantOverviewRow]:
         """Compute the overview rows for a given roster of participants."""
         from courses.models import (
+            CourseRun,
+            CourseRunEnrollment,
             Test,
             TestRegistration,
             Unit,
@@ -653,6 +673,18 @@ class ProgressCalculator:
             return []
 
         participant_ids = [u.id for u in participant_users]
+
+        # Number of (non-Demo) course runs each participant is enrolled in.
+        course_runs_by_user: dict[int, int] = {
+            item["user_id"]: item["count"]
+            for item in CourseRunEnrollment.objects.filter(
+                user_id__in=participant_ids,
+                course_run__course=self.course,
+            )
+            .exclude(course_run__status=CourseRun.Status.DEMO)
+            .values("user_id")
+            .annotate(count=Count("id"))
+        }
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -749,15 +781,18 @@ class ProgressCalculator:
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
 
+                # Course progress aggregates results by test number across
+                # every run the participant has been enrolled in, so it reads
+                # the same regardless of which run's overview is open.
+                if is_passed:
+                    tests_completed += 1
                 if is_failed:
                     tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -801,6 +836,7 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs=course_runs_by_user.get(user.id, 0),
                 )
             )
 
@@ -820,11 +856,13 @@ class ProgressCalculator:
 
     def _get_runs_for_user(self, user: User) -> list[CourseRun]:
         """Get course runs the user is enrolled in, ordered by sequence."""
-        from courses.models import CourseRunEnrollment
+        from courses.models import CourseRun, CourseRunEnrollment
 
         enrollments = CourseRunEnrollment.objects.filter(
             user=user, course_run__course=self.course
-        ).select_related("course_run").order_by("sequence")
+        ).exclude(course_run__status=CourseRun.Status.DEMO).select_related(
+            "course_run"
+        ).order_by("sequence")
 
         return [e.course_run for e in enrollments]
 
