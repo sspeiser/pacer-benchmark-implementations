@@ -3,8 +3,7 @@
 {% block title %}Test dates – {{ course.title }} – Pacer{% endblock %}
 
 {% block content %}
-<h1>Test dates</h1>
-<h2 class="muted" style="font-weight:400">{{ course_run.title }}</h2>
+<h1>Test dates — {{ course_run.title }}</h1>
 
 {% if existing_dates %}
   <table>
@@ -86,6 +85,7 @@
 </div>
 
 <div class="flex mt" style="gap:0.5rem">
+  <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/overview/" class="btn">Back to course run</a>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/edit/" class="btn">Edit course run</a>
   <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">&larr; Back to course runs</a>
 </div>

@@ -51,6 +51,31 @@ templates.env.filters["format_datetime"] = format_datetime
 templates.env.globals["now"] = datetime.utcnow
 
 
+def my_active_runs(course, current_user):
+    """Active runs of this course assigned to the signed-in user (instructor menu)."""
+    from app.database import SessionLocal
+    from app.models import CourseRun
+
+    db = SessionLocal()
+    try:
+        return (
+            db.query(CourseRun)
+            .filter(
+                CourseRun.course_id == course.id,
+                CourseRun.status == "active",
+                CourseRun.instructor_id == current_user.id,
+            )
+            .order_by(CourseRun.start_date)
+            .all()
+        )
+    finally:
+        db.close()
+
+
+# Expose to templates globally
+templates.env.globals["my_active_runs"] = my_active_runs
+
+
 # --- Middleware ---
 
 # Paths that don't require auth
