@@ -1,0 +1,92 @@
+{{define "courses/course_run_form.html"}}{{template "base" .}}{{end}}
+
+{{define "title"}}{{index .Data "Heading"}} – {{.Course.Title}} – Pacer{{end}}
+
+{{define "content"}}
+{{$form := index .Data "Form"}}
+{{$error := index .Data "Error"}}
+
+<h1>{{index .Data "Heading"}}</h1>
+<h2 style="font-weight:400;color:var(--muted);">{{.Course.Title}}</h2>
+
+{{if $error}}
+<div class="alert alert-error">{{$error}}</div>
+{{end}}
+
+<form method="post" action="{{index .Data "Action"}}">
+    <div class="card">
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="title">Title</label>
+                <input type="text" id="title" name="title" value="{{$form.Title}}" placeholder="e.g. 2026-WS_BIF_PRO-1">
+                <p class="muted small">By convention: &lt;semester&gt;_&lt;study program&gt;_&lt;course level&gt; (not enforced).</p>
+            </div>
+            <div class="field">
+                <label for="semester">Semester</label>
+                <input type="text" id="semester" name="semester" value="{{$form.Semester}}" placeholder="e.g. 2026-WS">
+                <p class="muted small">Four-digit year, hyphen, then SS (summer) or WS (winter). Demo runs may use any value.</p>
+            </div>
+            <div class="field">
+                <label for="study_program">Study program</label>
+                <select id="study_program" name="study_program" style="width:auto;">
+                    <option value="" {{if eq $form.StudyProgram ""}}selected{{end}}>—</option>
+                    {{range index .Data "StudyPrograms"}}
+                    <option value="{{.}}" {{if eq . $form.StudyProgram}}selected{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="course_level">Course level</label>
+                <select id="course_level" name="course_level" style="width:auto;">
+                    <option value="" {{if eq $form.CourseLevel ""}}selected{{end}}>—</option>
+                    {{range index .Data "CourseLevels"}}
+                    <option value="{{.}}" {{if eq . $form.CourseLevel}}selected{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="instructor">Instructor</label>
+                <select id="instructor" name="instructor" style="width:auto;">
+                    <option value="" {{if eq $form.InstructorID ""}}selected{{end}}>—</option>
+                    {{range index .Data "InstructorOptions"}}
+                    <option value="{{.ID}}" {{if eq (printf "%d" .ID) $form.InstructorID}}selected{{end}}>{{.Text}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status" style="width:auto;">
+                    <option value="active" {{if eq $form.Status "active"}}selected{{end}}>Active</option>
+                    <option value="completed" {{if eq $form.Status "completed"}}selected{{end}}>Completed</option>
+                    <option value="demo" {{if eq $form.Status "demo"}}selected{{end}}>Demo</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="start_date">Start date</label>
+                <input type="date" id="start_date" name="start_date" value="{{$form.StartDate}}">
+            </div>
+            <div class="field">
+                <label for="end_date">End date</label>
+                <input type="date" id="end_date" name="end_date" value="{{$form.EndDate}}">
+            </div>
+            <div class="field">
+                <label for="weeks">Weeks</label>
+                <input type="number" id="weeks" name="weeks" min="1" value="{{$form.Weeks}}">
+            </div>
+            <div class="field">
+                <label for="excluded_weeks">Excluded weeks</label>
+                <input type="text" id="excluded_weeks" name="excluded_weeks" value="{{$form.ExcludedWeeks}}" placeholder="comma-separated week numbers, e.g. 2,9">
+                <p class="muted small">Weeks to omit from scheduling. Leave empty for none.</p>
+            </div>
+            <div class="field">
+                <label for="test_date_count">Test date count</label>
+                <input type="number" id="test_date_count" name="test_date_count" min="1" value="{{$form.TestDateCount}}">
+            </div>
+        </div>
+        <div class="mt">
+            <button type="submit" class="btn-primary">{{if eq (index .Data "Heading") "Create course run"}}Create{{else}}Save{{end}}</button>
+            <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">Cancel</a>
+        </div>
+    </div>
+</form>
+{{end}}

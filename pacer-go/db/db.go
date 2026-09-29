@@ -39,6 +39,12 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("migrate points to percentage: %w", err)
 	}
 
+	// One-time migration: course-run identity attributes + status.
+	// Runs on every startup; a no-op once applied.
+	if err := migrateCourseRunIdentity(database); err != nil {
+		return nil, fmt.Errorf("migrate course run identity: %w", err)
+	}
+
 	DB = database
 	log.Printf("Database opened: %s", path)
 	return database, nil
@@ -241,5 +247,54 @@ func migratePointsToPercentage(database *sql.DB) error {
 	}
 
 	log.Printf("Migrated test_results.points → test_results.percentage (%d result rows, %d converted)", len(results), len(converted))
+	return nil
+}
+
+// migrateCourseRunIdentity adds the identity attributes (semester, study
+// program, course level, assigned instructor) and the status to course_runs
+// that were created before those existed.
+//
+//   - The four identity attributes are left unset (NULL) for pre-existing
+//     runs — nothing is fabricated or derived; they are entered later
+//     through the edit form.
+//   - Status is assigned as a pure function of the run's existing end date:
+//     Completed if the offering period has already ended, otherwise Active.
+//
+// Idempotent: columns are only added if missing, and the status backfill
+// only touches rows whose status is still NULL. It touches no results,
+// registrations, enrollments or participants.
+func migrateCourseRunIdentity(database *sql.DB) error {
+	present, err := tableHasColumn(database, "course_runs", "semester")
+	if err != nil {
+		return err
+	}
+	if !present {
+		for _, stmt := range []string{
+			`ALTER TABLE course_runs ADD COLUMN semester TEXT`,
+			`ALTER TABLE course_runs ADD COLUMN study_program TEXT`,
+			`ALTER TABLE course_runs ADD COLUMN course_level TEXT`,
+			`ALTER TABLE course_runs ADD COLUMN instructor_id INTEGER`,
+			`ALTER TABLE course_runs ADD COLUMN status TEXT`,
+		} {
+			if _, err := database.Exec(stmt); err != nil {
+				return err
+			}
+		}
+		log.Printf("course_runs: added identity columns (semester, study_program, course_level, instructor_id, status)")
+	}
+
+	// Backfill status only for runs that have none yet — the rule is a pure
+	// function of the existing dates and no pre-existing data is otherwise
+	// modified. A second run of the migration is a no-op.
+	res, err := database.Exec(`
+		UPDATE course_runs
+		SET status = CASE WHEN date(end_date) < date('now') THEN 'completed' ELSE 'active' END
+		WHERE status IS NULL`)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		log.Printf("course_runs: assigned status to %d pre-existing run(s)", n)
+	}
 	return nil
 }

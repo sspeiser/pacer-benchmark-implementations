@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -151,6 +152,26 @@ type CourseRun struct {
 	ExcludedWeeks  ExcludedWeeks
 	TestDateCount  int
 	EnrollmentOpen bool
+
+	// Identity attributes. NULL means "not set" and is surfaced as
+	// "Needs review" in the UI.
+	Semester     sql.NullString
+	StudyProgram sql.NullString
+	CourseLevel  sql.NullString
+	InstructorID sql.NullInt64
+	Status       string // "active", "completed" or "demo"
+}
+
+// StatusLabel returns the displayed label for the run status.
+func (cr *CourseRun) StatusLabel() string {
+	switch cr.Status {
+	case "completed":
+		return "Completed"
+	case "demo":
+		return "Demo"
+	default:
+		return "Active"
+	}
 }
 
 // StartDateParsed parses the StartDate string into time.Time.

@@ -15,19 +15,29 @@
     <table>
         <thead>
             <tr>
-                <th>Date</th>
+                <th>Date &amp; Time</th>
                 <th>Registration Deadline</th>
+                <th>Registrations</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
         {{range $existing}}
         <tr>
-            <td>{{formatDateTime .ScheduledAt}}</td>
-            <td>{{formatDateTimePtr .RegistrationDeadline}}</td>
+            <td>{{formatDateTime .TestDate.ScheduledAt}}</td>
+            <td>{{formatDateTimePtr .TestDate.RegistrationDeadline}}</td>
+            <td>{{.RegistrationCount}}</td>
+            <td class="actions">
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/results/" class="btn-primary" style="font-size:0.8rem;">Record results</a>
+                <a href="/courses/{{$.Course.Slug}}/instructor/test-dates/{{.TestDate.ID}}/export/" class="btn-secondary" style="font-size:0.8rem;">Export CSV</a>
+            </td>
         </tr>
         {{end}}
         </tbody>
     </table>
+    <div class="mt">
+        <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates" class="btn">Run test dates</a>
+    </div>
 </div>
 {{end}}
 
@@ -71,6 +81,8 @@
 </div>
 
 <div class="mt">
-    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course Runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/testdates" class="btn">Run test dates</a>
+    <a href="/courses/{{.Course.Slug}}/instructor/courseruns/{{$run.ID}}/schedule" class="btn">View schedule</a>
 </div>
 {{end}}
