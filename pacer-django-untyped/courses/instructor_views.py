@@ -37,6 +37,8 @@ from .models import (
 )
 from .services import ProgressCalculator
 
+ENROLLMENT_CHANGE_DENIED = "Only instructors can change enrollments."
+
 
 @login_required
 @with_course_context(require_instructor=True)
@@ -374,7 +376,7 @@ def manage_course_runs(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_create(
     request, slug, ctx = None
 ):
@@ -384,6 +386,10 @@ def course_run_create(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_DENIED)
+        return redirect("courses:detail", slug=slug)
 
     if request.method == "POST":
         form = CourseRunForm(request.POST, course=course)
@@ -410,7 +416,7 @@ def course_run_create(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def course_run_edit(
     request, slug, course_run_id, ctx = None
 ):
@@ -420,6 +426,10 @@ def course_run_edit(
     assert ctx is not None
     course = ctx.course
     assert course is not None
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_DENIED)
+        return redirect("courses:detail", slug=slug)
 
     course_run = get_object_or_404(CourseRun, id=course_run_id, course=course)
 
@@ -531,7 +541,7 @@ def run_overview(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def run_enrollments(
     request, slug, course_run_id, ctx = None
 ):
@@ -598,7 +608,7 @@ def run_enrollments(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def enroll_in_run(
     request, slug, course_run_id, ctx = None
 ):
@@ -608,6 +618,10 @@ def enroll_in_run(
     """
     assert ctx is not None
     redirect_to = "courses:course_run_enrollments"
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_DENIED)
+        return redirect(redirect_to, slug=slug, course_run_id=course_run_id)
 
     if request.method != "POST":
         return redirect(redirect_to, slug=slug, course_run_id=course_run_id)
@@ -638,7 +652,7 @@ def enroll_in_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def remove_from_run(
     request, slug, course_run_id, enrollment_id, ctx = None
 ):
@@ -647,6 +661,10 @@ def remove_from_run(
     """
     assert ctx is not None
     redirect_to = "courses:course_run_enrollments"
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_DENIED)
+        return redirect(redirect_to, slug=slug, course_run_id=course_run_id)
 
     if request.method != "POST":
         return redirect(redirect_to, slug=slug, course_run_id=course_run_id)
@@ -666,7 +684,7 @@ def remove_from_run(
 
 
 @login_required
-@with_course_context(require_instructor=True)
+@with_course_context()
 def move_to_another_run(
     request, slug, enrollment_id, ctx = None
 ):
@@ -684,6 +702,10 @@ def move_to_another_run(
     )
     source_run = enrollment.course_run
     redirect_to = "courses:course_run_enrollments"
+
+    if not ctx.is_instructor:
+        messages.error(request, ENROLLMENT_CHANGE_DENIED)
+        return redirect(redirect_to, slug=slug, course_run_id=source_run.id)
 
     if request.method != "POST":
         return redirect(
