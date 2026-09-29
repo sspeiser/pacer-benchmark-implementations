@@ -63,6 +63,21 @@ class CourseContext:
         return self.course_user.is_participant or self.course_user.is_instructor
 
     @property
+    def my_active_runs(self):
+        """Active course runs where this user is the assigned instructor."""
+        if not self.course or self.user_id is None:
+            return []
+        from .models import CourseRun
+
+        return list(
+            CourseRun.objects.filter(
+                course=self.course,
+                status=CourseRun.Status.ACTIVE,
+                instructor_id=self.user_id,
+            )
+        )
+
+    @property
     def pace(self):
         """Get participant's pace level, if enrolled."""
         if self.course_user and self.course_user.is_participant:

@@ -1,0 +1,59 @@
+{% extends 'courses/course_base.html' %}
+
+{% block course_content %}
+
+<h1>Enrollments — {{ course_run.title }}</h1>
+
+<div class="flex mb">
+    <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn-secondary">Back to course run</a>
+</div>
+
+{% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
+<table>
+    <thead>
+        <tr>
+            <th>Participant</th>
+            <th>Email</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for enrollment in enrolled %}
+        <tr>
+            <td><strong>{{ enrollment.user.username }}</strong></td>
+            <td>{{ enrollment.user.email }}</td>
+            <td>
+                <form method="post" action="{% url 'courses:run_enrollment_remove' course.slug course_run.id enrollment.user_id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-secondary">Remove from run</button>
+                </form>
+            </td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="3" class="muted">No participants enrolled in this run yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<div class="card mt">
+    <h2>Enroll participant</h2>
+    <form method="post" action="{% url 'courses:run_enrollment_enroll' course.slug course_run.id %}" class="flex">
+        {% csrf_token %}
+        <label for="course-user-select">Participant</label>
+        <select name="course_user_id" id="course-user-select">
+            {% for cu in available_participants %}
+            <option value="{{ cu.id }}">{{ cu.user.username }} ({{ cu.user.email }})</option>
+            {% empty %}
+            <option value="" disabled selected>All participants are already enrolled in this run</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary">Enroll</button>
+    </form>
+</div>
+
+{% endblock %}

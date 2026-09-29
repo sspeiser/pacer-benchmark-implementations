@@ -555,9 +555,13 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self):
+    def get_instructor_overview(self, course_run=None):
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for participants.
+
+        Without course_run: all course participants, using each one's
+        enrolled runs. With course_run: exactly the participants enrolled
+        in that run, scheduled against that run only.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -569,6 +573,8 @@ class ProgressCalculator:
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
+        from django.contrib.auth import get_user_model
+
         from courses.models import (
             CourseRunEnrollment,
             CourseUser,
@@ -578,27 +584,51 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
-        participants = CourseUser.objects.filter(
-            course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        if course_run is not None:
+            user_ids = set(
+                CourseRunEnrollment.objects.filter(
+                    course_run=course_run
+                ).values_list("user_id", flat=True)
+            )
+            if not user_ids:
+                return []
 
-        if not participants:
-            return []
+            users = list(
+                get_user_model().objects.filter(id__in=user_ids).order_by(
+                    "last_name", "first_name", "username"
+                )
+            )
+            pace_by_user = {
+                cu.user_id: cu.pace
+                for cu in CourseUser.objects.filter(
+                    course=self.course, is_participant=True, user_id__in=user_ids
+                )
+            }
+            user_runs_map = {user_id: [course_run] for user_id in user_ids}
+        else:
+            # Get all participants
+            participants = CourseUser.objects.filter(
+                course=self.course, is_participant=True
+            ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
-        participant_ids = [p.user_id for p in participants]
+            if not participants:
+                return []
 
-        # Get all enrollments for all participants
-        enrollments = CourseRunEnrollment.objects.filter(
-            course_run__course=self.course, user_id__in=participant_ids
-        ).select_related("course_run").order_by("user_id", "sequence")
+            users = [participant.user for participant in participants]
+            user_ids = [participant.user_id for participant in participants]
+            pace_by_user = {participant.user_id: participant.pace for participant in participants}
 
-        # Group runs by user
-        user_runs_map = {}
-        for enrollment in enrollments:
-            if enrollment.user_id not in user_runs_map:
-                user_runs_map[enrollment.user_id] = []
-            user_runs_map[enrollment.user_id].append(enrollment.course_run)
+            # Get all enrollments for all participants
+            enrollments = CourseRunEnrollment.objects.filter(
+                course_run__course=self.course, user_id__in=user_ids
+            ).select_related("course_run").order_by("user_id", "sequence")
+
+            # Group runs by user
+            user_runs_map = {}
+            for enrollment in enrollments:
+                if enrollment.user_id not in user_runs_map:
+                    user_runs_map[enrollment.user_id] = []
+                user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
         # Load all units and tests
         units = list(Unit.objects.filter(course=self.course).order_by("running_number"))
@@ -606,7 +636,7 @@ class ProgressCalculator:
 
         # Batch load all unit progress records
         all_progress = UnitProgress.objects.filter(
-            unit__course=self.course, user_id__in=participant_ids
+            unit__course=self.course, user_id__in=user_ids
         )
         progress_lookup = {
             (p.user_id, p.unit_id): p for p in all_progress
@@ -615,7 +645,7 @@ class ProgressCalculator:
         # Batch load all test registrations with results
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
-            user_id__in=participant_ids,
+            user_id__in=user_ids,
         ).select_related("result", "test", "test_date")
 
         # Build lookups for test data
@@ -637,9 +667,8 @@ class ProgressCalculator:
 
         results = []
 
-        for participant in participants:
-            user = participant.user
-            pace = participant.pace or "normal"
+        for user in users:
+            pace = pace_by_user.get(user.id) or "normal"
 
             # Get user specific runs
             runs = user_runs_map.get(user.id, [])
