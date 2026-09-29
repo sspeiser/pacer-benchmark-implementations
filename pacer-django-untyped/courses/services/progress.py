@@ -176,6 +176,7 @@ class ParticipantOverviewRow:
         overdue_units,
         overdue_tests,
         status,
+        course_runs_count=None,
     ):
         self.user_id = user_id
         self.username = username
@@ -196,6 +197,7 @@ class ParticipantOverviewRow:
         self.overdue_units = overdue_units
         self.overdue_tests = overdue_tests
         self.status = status
+        self.course_runs_count = course_runs_count
 
     @property
     def units_percentage(self):
@@ -606,24 +608,28 @@ class ProgressCalculator:
         Get the instructor overview rows, scoped to the participants
         enrolled in one course run.
 
-        The per-participant figures are the same ones the course-wide
-        overview shows; only the roster is the run's own enrollment.
+        Figures aggregate each participant's progress across every run
+        they are enrolled in, except that a real run never shows the
+        figures of a Demo run's enrollments, and staff users are never
+        listed.
 
         Returns:
             List of ParticipantOverviewRow
         """
         from django.contrib.auth import get_user_model
 
-        from courses.models import CourseRunEnrollment, CourseUser
+        from courses.models import CourseRun, CourseRunEnrollment, CourseUser
 
         enrolled_user_ids = list(
-            CourseRunEnrollment.objects.filter(course_run=course_run).values_list(
-                "user_id", flat=True
-            )
+            CourseRunEnrollment.objects.filter(
+                course_run=course_run, user__is_staff=False
+            ).values_list("user_id", flat=True)
         )
 
         if not enrolled_user_ids:
             return []
+
+        is_demo_run = course_run.status == CourseRun.Status.DEMO
 
         user_model = get_user_model()
         users = list(
@@ -649,11 +655,28 @@ class ProgressCalculator:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
-        return self._build_overview_rows(users, pace_by_user, user_runs_map)
+        if not is_demo_run:
+            # A Demo run's enrollment must not leak into a real run's figures.
+            for uid in user_runs_map:
+                user_runs_map[uid] = [
+                    r for r in user_runs_map[uid] if r.status != CourseRun.Status.DEMO
+                ]
 
-    def _build_overview_rows(self, users, pace_by_user, user_runs_map):
+        course_runs_count = {uid: len(runs) for uid, runs in user_runs_map.items()}
+
+        return self._build_overview_rows(
+            users,
+            pace_by_user,
+            user_runs_map,
+            course_runs_count=course_runs_count,
+            exclude_demo_results=not is_demo_run,
+        )
+
+    def _build_overview_rows(
+        self, users, pace_by_user, user_runs_map, course_runs_count = None, exclude_demo_results = False
+    ):
         """Build ParticipantOverviewRow objects for the given roster."""
-        from courses.models import Test, TestRegistration, Unit, UnitProgress
+        from courses.models import CourseRun, Test, TestRegistration, Unit, UnitProgress
 
         participant_ids = [u.id for u in users]
 
@@ -673,7 +696,12 @@ class ProgressCalculator:
         all_registrations = TestRegistration.objects.filter(
             test__course=self.course,
             user_id__in=participant_ids,
-        ).select_related("result", "test", "test_date")
+        )
+        if exclude_demo_results:
+            all_registrations = all_registrations.exclude(
+                test_date__course_run__status=CourseRun.Status.DEMO
+            )
+        all_registrations = all_registrations.select_related("result", "test", "test_date")
 
         # Build lookups for test data
         # {user_id: {test_id: registration}}
@@ -681,10 +709,17 @@ class ProgressCalculator:
         for reg in all_registrations:
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
-            # Keep the most recent registration for each test
+            # Keep one registration per test: prefer one with a recorded
+            # result, otherwise the most recent one.
             existing = registration_lookup[reg.user_id].get(reg.test_id)
-            if existing is None or (reg.test_date and existing.test_date and
-                                    reg.test_date.scheduled_at > existing.test_date.scheduled_at):
+            if existing is None:
+                registration_lookup[reg.user_id][reg.test_id] = reg
+                continue
+            existing_has_result = hasattr(existing, "result") and existing.result is not None
+            reg_has_result = hasattr(reg, "result") and reg.result is not None
+            if (not existing_has_result and reg_has_result) or (reg.test_date and existing.test_date and (
+                reg.test_date.scheduled_at > existing.test_date.scheduled_at
+            )):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
         # Build schedules cache
@@ -755,12 +790,15 @@ class ProgressCalculator:
                 if is_failed:
                     tests_failed += 1
 
+                # Completed tests count across every enrolled run, regardless
+                # of whether the due date has passed yet.
+                if is_passed:
+                    tests_completed += 1
+
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if not is_passed and not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -804,6 +842,9 @@ class ProgressCalculator:
                     overdue_units=overdue_units,
                     overdue_tests=overdue_tests,
                     status=status,
+                    course_runs_count=(
+                        course_runs_count.get(user.id) if course_runs_count is not None else len(runs)
+                    ),
                 )
             )
 

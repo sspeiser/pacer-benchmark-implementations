@@ -33,6 +33,7 @@
     <thead>
         <tr>
             <th>Name</th>
+            <th>Course runs</th>
             <th>Email</th>
             <th>Pace</th>
             <th>Units</th>
@@ -50,6 +51,7 @@
                 <strong>{{ p.display_name }}</strong>
                 <div class="muted small">{{ p.username }}</div>
             </td>
+            <td>{{ p.course_runs_count }}</td>
             <td>{{ p.email }}</td>
             <td>{{ p.pace|title }}</td>
             <td>
