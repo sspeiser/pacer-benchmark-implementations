@@ -40,6 +40,7 @@
   <p class="muted">No test dates for this run yet.</p>
 {% endif %}
 
+{% if can_manage %}
 <div class="card mt" style="max-width:600px">
   <h2>Create test dates</h2>
   <form method="post" action="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/testdates/generate">
@@ -86,9 +87,12 @@
     <button type="submit" class="btn btn-primary">Create test dates</button>
   </form>
 </div>
+{% endif %}
 
 <div class="flex mt" style="gap:0.5rem">
+  {% if can_manage %}
   <a href="/courses/{{ course.slug }}/instructor/courseruns/{{ course_run.id }}/edit/" class="btn">Edit course run</a>
+  {% endif %}
   <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">&larr; Back to course runs</a>
 </div>
 {% endblock %}

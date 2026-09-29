@@ -9,6 +9,9 @@
 {% for error in errors %}
   <div class="alert alert-error">{{ error }}</div>
 {% endfor %}
+{% if not can_manage %}
+  <div class="alert alert-error">Only instructors can change enrollments.</div>
+{% endif %}
 
 <div class="card" style="max-width:640px">
   <form method="post" action="{{ form_action }}">
@@ -95,7 +98,9 @@
     </div>
 
     <div class="flex" style="gap:0.5rem;margin-top:1rem;">
+      {% if can_manage %}
       <button type="submit" class="btn btn-primary">{{ 'Save' if heading == 'Edit course run' else 'Create' }}</button>
+      {% endif %}
       <a href="/courses/{{ course.slug }}/instructor/courseruns/" class="btn">Back to course runs</a>
     </div>
   </form>
