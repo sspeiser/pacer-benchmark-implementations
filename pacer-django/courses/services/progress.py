@@ -178,6 +178,7 @@ class ParticipantOverviewRow:
     email: str
     pace: str
     earliest_course_run: str | None
+    course_runs: int
     units_completed: int
     units_due: int
     tests_completed: int
@@ -308,7 +309,10 @@ class ProgressCalculator:
         Returns:
             Dict mapping user_id to list of UnitStatusResult
         """
+        from django.db.models import Q
+
         from courses.models import (
+            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             TestRegistration,
@@ -316,9 +320,14 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all enrollments for this course, ordered by user and sequence
+        # Get all enrollments for this course, ordered by user and sequence.
+        # Staff users and demo-run enrollments never contribute to figures.
+
         all_enrollments = (
             CourseRunEnrollment.objects.filter(course_run__course=self.course)
+            .exclude(
+                Q(user__is_staff=True) | Q(course_run__status=CourseRun.Status.DEMO)
+            )
             .select_related("user", "course_run")
             .order_by("user_id", "sequence")
         )
@@ -572,7 +581,7 @@ class ProgressCalculator:
         # Get all participants
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        ).exclude(user__is_staff=True).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
 
         if not participants:
             return []
@@ -596,6 +605,7 @@ class ProgressCalculator:
 
         enrollments = (
             CourseRunEnrollment.objects.filter(course_run=course_run)
+            .exclude(user__is_staff=True)
             .select_related("user")
             .order_by("user__last_name", "user__first_name", "user__username")
         )
@@ -643,6 +653,7 @@ class ProgressCalculator:
     ) -> list[ParticipantOverviewRow]:
         """Compute the overview rows for a given roster of participants."""
         from courses.models import (
+            CourseRun,
             Test,
             TestRegistration,
             Unit,
@@ -676,6 +687,9 @@ class ProgressCalculator:
         # {user_id: {test_id: registration}}
         registration_lookup: dict[int, dict[int, TestRegistration]] = {}
         for reg in all_registrations:
+            # Results recorded in a demo run never contribute to figures.
+            if reg.test_date.course_run.status == CourseRun.Status.DEMO:
+                continue
             if reg.user_id not in registration_lookup:
                 registration_lookup[reg.user_id] = {}
             # Keep the most recent registration for each test
@@ -694,8 +708,8 @@ class ProgressCalculator:
         for user in participant_users:
             pace = pace_by_user.get(user.id, "normal")
 
-            # Get user specific runs
-            runs = user_runs_map.get(user.id, [])
+            # Get user specific runs (demo runs never contribute to figures)
+            runs = [r for r in user_runs_map.get(user.id, []) if r.status != CourseRun.Status.DEMO]
             run_ids = tuple(r.id for r in runs)
             cache_key = (pace, run_ids)
 
@@ -732,7 +746,9 @@ class ProgressCalculator:
                     next_unit_number = unit.running_number
                     next_unit_title = unit.title
 
-            # Calculate test stats
+            # Calculate test stats. Aggregate figures are the results
+            # aggregated by test number across every run the user is enrolled
+            # in, so they survive moving between runs.
             tests_completed = 0
             tests_due = 0
             tests_failed = 0
@@ -749,15 +765,15 @@ class ProgressCalculator:
                 is_passed = reg and hasattr(reg, "result") and reg.result and reg.result.passed
                 is_failed = reg and hasattr(reg, "result") and reg.result and not reg.result.passed
 
+                if is_passed:
+                    tests_completed += 1
                 if is_failed:
                     tests_failed += 1
 
                 # Count due tests
                 if due_date and due_date <= now:
                     tests_due += 1
-                    if is_passed:
-                        tests_completed += 1
-                    elif not reg:
+                    if not reg:
                         # Not registered and overdue
                         overdue_tests += 1
 
@@ -789,6 +805,7 @@ class ProgressCalculator:
                     email=user.email,
                     pace=pace,
                     earliest_course_run=earliest_run_title,
+                    course_runs=len(runs),
                     units_completed=units_completed,
                     units_due=units_due,
                     tests_completed=tests_completed,
