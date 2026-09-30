@@ -137,15 +137,26 @@ class RunParticipantInfo:
     total_units: int
     passed_tests: int
     total_tests: int
-    failed_tests: int
+    total_failed_sittings: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
     course_runs: int
-    next_unit: Unit | None
     next_test: Test | None
     status: ParticipantStatus
 
     @property
     def status_label(self) -> str:
         return {"green": "On track", "yellow": "Behind", "red": "At risk"}[self.status.value]
+
+
+@dataclass
+class RunNextTestSummary:
+    """Per-test next-test distribution for one course run's participants."""
+
+    test: Test
+    up_next: int
+    second_plus_tries: int
 
 
 class ProgressCalculator:
@@ -500,6 +511,38 @@ class ProgressCalculator:
 
         return participants
 
+    def _user_course_registrations(self, user_id: int) -> list[TestRegistration]:
+        """All of the user's registrations for this course's tests, excluding Demo runs."""
+        return (
+            self.db.query(TestRegistration)
+            .join(TestDate, TestDate.id == TestRegistration.test_date_id)
+            .join(CourseRun, CourseRun.id == TestDate.course_run_id)
+            .join(Test, Test.id == TestRegistration.test_id)
+            .filter(
+                TestRegistration.user_id == user_id,
+                Test.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .all()
+        )
+
+    def _user_failed_sittings(self, user_id: int) -> list[TestRegistration]:
+        """Registrations the user attended and was graded as failing."""
+        return [
+            r
+            for r in self._user_course_registrations(user_id)
+            if r.result is not None and r.result.attended and r.result.passed is False
+        ]
+
+    def _next_test_for_user(self, user_id: int) -> Test | None:
+        """Lowest-numbered course test with no recorded passing result, or None."""
+        passed_ids = {
+            r.test_id
+            for r in self._user_course_registrations(user_id)
+            if r.result is not None and r.result.attended and r.result.passed is True
+        }
+        return next((t for t in self.course.tests if t.id not in passed_ids), None)
+
     def get_run_overview(self, course_run: CourseRun) -> list[RunParticipantInfo]:
         """Return per-participant figures for the participants enrolled in one run."""
         enrollments = (
@@ -538,27 +581,29 @@ class ProgressCalculator:
                 for ti in test_infos
                 if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
             )
-            failed_tests = sum(1 for ti in test_infos if ti.status == TestStatus.FAILED)
-            next_unit = next(
-                (
-                    ui.unit
-                    for ui in unit_infos
-                    if ui.status not in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
-                ),
-                None,
+            registrations = self._user_course_registrations(user.id)
+            failed_sittings = self._user_failed_sittings(user.id)
+            total_failed_sittings = len(failed_sittings)
+            next_test = self._next_test_for_user(user.id)
+            open_failures: int | None
+            if next_test is None:
+                open_failures = None
+            else:
+                open_failures = sum(
+                    1 for r in failed_sittings if r.test_id == next_test.id
+                )
+            now = datetime.now(tz=BERLIN_TZ)
+            today = now.date()
+            attended_dates = [
+                r.test_date.scheduled_at
+                for r in registrations
+                if r.result is not None and r.result.attended
+            ]
+            days_since_last_attended = (
+                (today - max(attended_dates).date()).days if attended_dates else None
             )
-            next_test = next(
-                (
-                    ti.test
-                    for ti in test_infos
-                    if ti.status
-                    not in (
-                        TestStatus.PASSED_ON_TIME,
-                        TestStatus.PASSED_LATE,
-                        TestStatus.FAILED,
-                    )
-                ),
-                None,
+            registered_ahead = any(
+                r.test_date.scheduled_at.date() > today for r in registrations
             )
 
             if overdue_units >= 4 or overdue_tests >= 2:
@@ -578,12 +623,37 @@ class ProgressCalculator:
                     total_units=len(unit_infos),
                     passed_tests=passed_tests,
                     total_tests=len(test_infos),
-                    failed_tests=failed_tests,
+                    total_failed_sittings=total_failed_sittings,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
                     course_runs=course_runs_count,
-                    next_unit=next_unit,
                     next_test=next_test,
                     status=status,
                 )
             )
 
         return participants
+
+    def get_run_next_test_summary(self, course_run: CourseRun) -> list[RunNextTestSummary]:
+        """For each course test in order, how many of this run's participants
+        have it as their next test, and of those, how many have failed it before.
+        """
+        participants = self.get_run_overview(course_run)
+        summary: list[RunNextTestSummary] = []
+        for test in self.course.tests:
+            up_next = [
+                p
+                for p in participants
+                if p.next_test is not None and p.next_test.id == test.id
+            ]
+            summary.append(
+                RunNextTestSummary(
+                    test=test,
+                    up_next=len(up_next),
+                    second_plus_tries=sum(
+                        1 for p in up_next if (p.open_failures or 0) > 0
+                    ),
+                )
+            )
+        return summary
