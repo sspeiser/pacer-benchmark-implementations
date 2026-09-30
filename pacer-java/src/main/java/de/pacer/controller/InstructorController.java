@@ -765,13 +765,17 @@ public class InstructorController {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=\"run_overview.csv\"");
             PrintWriter writer = response.getWriter();
-            writer.println("Name,Email,Units Completed,Tests Completed,Failed,Next Unit,Next Test,Status");
+            writer.println("Name,Email,Course runs,Units Completed,Tests Completed,Test failures,Open failures,Days since last attended,Registered ahead,Status");
             for (ProgressService.ParticipantOverviewRow row : rows) {
-                writer.printf("%s,%s,%d,%d,%d,%s,%s,%s%n",
+                writer.printf("%s,%s,%d,%d / %d,%d / %d,%d,%s,%s,%s,%s%n",
                         row.user().getDisplayName(), row.user().getEmail(),
-                        row.unitsCompleted(), row.testsPassed(), row.failedTests(),
-                        row.nextUnit() != null ? row.nextUnit().getTitle() : "",
-                        row.nextTest() != null ? row.nextTest().getTitle() : "",
+                        row.courseRuns(),
+                        row.unitsCompleted(), row.totalUnits(),
+                        row.testsPassed(), row.totalTests(),
+                        row.totalFailedSittings(),
+                        row.openFailures() == null ? "" : String.valueOf(row.openFailures()),
+                        row.daysSinceLastAttended() == null ? "" : String.valueOf(row.daysSinceLastAttended()),
+                        row.registeredAhead() ? "Yes" : "",
                         row.status().label());
             }
             return null;
@@ -781,6 +785,7 @@ public class InstructorController {
         model.addAttribute("course", course);
         model.addAttribute("run", run);
         model.addAttribute("rows", rows);
+        model.addAttribute("nextTestSummary", progressService.getNextTestSummary(course, rows));
         model.addAttribute("myRuns", myActiveRuns(course, user));
         model.addAttribute("activeRunId", run.getId());
         model.addAttribute("currentUser", user);

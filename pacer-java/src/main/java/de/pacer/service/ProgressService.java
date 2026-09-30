@@ -293,17 +293,42 @@ public class ProgressService {
             int testsRegistered,
             int testsPassed,
             int failedTests,
+            int totalFailedSittings,
+            Integer openFailures,
+            Integer daysSinceLastAttended,
+            boolean registeredAhead,
             Unit nextUnit,
             Test nextTest,
             ParticipantStatus status,
-            int courseRuns
+            int courseRuns,
+            int totalTests
     ) {}
+
+    public record NextTestSummary(Test test, int upNext, int secondPlusTry) {}
+
+    public List<NextTestSummary> getNextTestSummary(Course course, List<ParticipantOverviewRow> rows) {
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<NextTestSummary> summary = new ArrayList<>();
+        for (Test test : tests) {
+            int upNext = 0;
+            int secondPlus = 0;
+            for (ParticipantOverviewRow row : rows) {
+                if (row.nextTest() != null && row.nextTest().getId().equals(test.getId())) {
+                    upNext++;
+                    if (row.openFailures() != null && row.openFailures() > 0) secondPlus++;
+                }
+            }
+            summary.add(new NextTestSummary(test, upNext, secondPlus));
+        }
+        return summary;
+    }
 
     @Transactional(readOnly = true)
     public List<ParticipantOverviewRow> getInstructorOverview(Course course, List<de.pacer.domain.CourseUser> participants) {
         List<Unit> units = unitRepository.findByCourseOrderByRunningNumber(course);
         List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
         int totalUnits = units.size();
+        // totalTests is exposed per row, see ParticipantOverviewRow.
         LocalDateTime now = LocalDateTime.now();
 
         // Precompute goal counts per unit
@@ -339,16 +364,27 @@ public class ProgressService {
             Map<Long, TestRegistration> passedByTestId = new HashMap<>();
             Map<Long, TestRegistration> failedByTestId = new HashMap<>();
             Map<Long, TestRegistration> anyRegistrationByTestId = new HashMap<>();
+            Map<Long, Integer> failedSittingsByTestId = new HashMap<>();
+            LocalDateTime lastAttendedAt = null;
+            boolean registeredAhead = false;
             for (TestRegistration tr : registrations) {
                 if ("demo".equalsIgnoreCase(tr.getTestDate().getCourseRun().getStatus())) continue;
                 Long testId = tr.getTest().getId();
                 anyRegistrationByTestId.putIfAbsent(testId, tr);
+                LocalDateTime scheduledAt = tr.getTestDate().getScheduledAt();
+                if (scheduledAt != null && scheduledAt.isAfter(now)) registeredAhead = true;
                 // Only attended results decide pass/fail: an absence is not a failure,
                 // and a grade without recorded attendance is not an outcome.
                 Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
                 if (result.isPresent() && result.get().isAttended()) {
+                    if (scheduledAt != null && (lastAttendedAt == null || scheduledAt.isAfter(lastAttendedAt))) {
+                        lastAttendedAt = scheduledAt;
+                    }
                     if (Boolean.TRUE.equals(result.get().getPassed())) passedByTestId.put(testId, tr);
-                    else if (Boolean.FALSE.equals(result.get().getPassed())) failedByTestId.put(testId, tr);
+                    else if (Boolean.FALSE.equals(result.get().getPassed())) {
+                        failedByTestId.put(testId, tr);
+                        failedSittingsByTestId.merge(testId, 1, Integer::sum);
+                    }
                 }
             }
             int registered = anyRegistrationByTestId.size();
@@ -406,9 +442,18 @@ public class ProgressService {
                     .filter(e -> !"demo".equalsIgnoreCase(e.getCourseRun().getStatus()))
                     .count();
 
+            int totalFailedSittings = failedSittingsByTestId.values().stream().mapToInt(Integer::intValue).sum();
+            Integer openFailures = nextTest == null
+                    ? null
+                    : failedSittingsByTestId.getOrDefault(nextTest.getId(), 0);
+            Integer daysSinceLastAttended = lastAttendedAt == null
+                    ? null
+                    : (int) java.time.Duration.between(lastAttendedAt, now).toDays();
+
             rows.add(new ParticipantOverviewRow(user, pace, started, completed, totalUnits,
-                    goalsAchieved, totalGoals, registered, passed, failed, nextUnit, nextTest, overall,
-                    courseRuns));
+                    goalsAchieved, totalGoals, registered, passed, failed, totalFailedSittings,
+                    openFailures, daysSinceLastAttended, registeredAhead, nextUnit, nextTest, overall,
+                    courseRuns, tests.size()));
         }
         return rows;
     }
