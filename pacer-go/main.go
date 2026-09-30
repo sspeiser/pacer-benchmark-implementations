@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"bytes"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -107,9 +109,12 @@ func main() {
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/export/", handlers.ExportTestDateCSV(database))
 	mux.HandleFunc("GET /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsForm(database, renderer))
 	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/results/", handlers.RecordTestResultsPost(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/add-participant/", handlers.AddTestDateParticipant(database))
+	mux.HandleFunc("POST /courses/{slug}/instructor/test-dates/{id}/change-test/", handlers.ChangeTestRegistration(database))
 
 	// Wrap with middleware
 	chain := stripTrailingSlash(privacyConsentMiddleware(database, authMiddleware(database, mux)))
+	chain = reqLog(chain)
 
 	log.Printf("Starting Pacer on :%s", port)
 	if err := http.ListenAndServe(":"+port, chain); err != nil {
@@ -204,6 +209,8 @@ var slashTerminatedRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^POST /courses/[^/]+/instructor/courseruns/[^/]+/enrollments/move/[^/]+/$`),
 	regexp.MustCompile(`^GET /courses/[^/]+/instructor/test-dates/[^/]+/export/$`),
 	regexp.MustCompile(`^(GET|POST) /courses/[^/]+/instructor/test-dates/[^/]+/results/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/add-participant/$`),
+	regexp.MustCompile(`^POST /courses/[^/]+/instructor/test-dates/[^/]+/change-test/$`),
 }
 
 // stripTrailingSlash redirects URLs with a trailing slash to the canonical
@@ -376,4 +383,37 @@ func getenv(key, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// reqLog is a TEMPORARY debug middleware: appends every request to a
+// fixed file so the acceptance traffic can be inspected. Remove before finalizing.
+func reqLog(next http.Handler) http.HandlerFunc {
+	const path = "/localscratch/tmpdir.135090/task-4/tmp/pacer-agent-sandbox-a84zmgvn/pacer-go/REQLOG.tmp"
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body []byte
+		if r.Method == "POST" && r.Body != nil {
+			body, _ = io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		if len(body) > 400 {
+			body = body[:400]
+		}
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(sw, r)
+		rec := fmt.Sprintf("%s %s %s ?%s status=%d body=%q\n", time.Now().Format("15:04:05.000"), r.Method, r.URL.Path, r.URL.RawQuery, sw.status, string(body))
+		if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644); err == nil {
+			f.WriteString(rec)
+			f.Close()
+		}
+	}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusWriter) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
 }
