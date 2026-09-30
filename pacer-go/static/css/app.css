@@ -75,6 +75,10 @@ body.sidebar-collapsed .app-sidebar { display: none; }
 .status.run-status-demo { background: #fef3c7; color: #92400e; }
 /* Unset course-run identity attribute */
 .needs-review { color: var(--warning); font-style: italic; }
+/* Student detail page: statistic label/value pairs */
+.stat-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; }
+.stat-list dt { font-size: 0.8rem; color: var(--muted); }
+.stat-list dd { margin: 0.15rem 0 0; font-size: 1.05rem; }
 /* List filter controls */
 .filters { display: inline-flex; gap: 0.75rem; align-items: center; }
 .filters label { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.9rem; }
