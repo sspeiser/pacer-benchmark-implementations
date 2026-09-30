@@ -38,6 +38,7 @@ public class InstructorController {
     private final TestRepository testRepository;
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final UserRepository userRepository;
     private final ProgressService progressService;
 
@@ -51,6 +52,7 @@ public class InstructorController {
                                 TestRepository testRepository,
                                 TestRegistrationRepository testRegistrationRepository,
                                 TestResultRepository testResultRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 UserRepository userRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
@@ -63,6 +65,7 @@ public class InstructorController {
         this.testRepository = testRepository;
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.userRepository = userRepository;
         this.progressService = progressService;
     }
@@ -309,6 +312,104 @@ public class InstructorController {
         courseUserRepository.save(cu);
         redirectAttributes.addFlashAttribute("successMessage", "Pace updated.");
         return "redirect:/courses/" + slug + "/instructor/participants";
+    }
+
+    // =========================================================================
+    // Participant detail (read-only)
+    // =========================================================================
+
+    public record UnitProgressRow(Unit unit, boolean finished, LocalDateTime finishedAt) {}
+
+    public record TestSittingRow(Test test,
+                                 LocalDateTime testDate,
+                                 boolean recorded,
+                                 boolean attended,
+                                 Double percentage,
+                                 Boolean passed,
+                                 String note) {}
+
+    @GetMapping("/participants/{userId}")
+    @Transactional(readOnly = true)
+    public String participantDetail(@PathVariable String slug,
+                                    @PathVariable Long userId,
+                                    @AuthenticationPrincipal UserDetails principal,
+                                    Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User participant = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+        CourseUser cu = courseUserRepository.findByUserAndCourse(participant, course)
+                .filter(CourseUser::isParticipant)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found"));
+
+        // Same headline figures as the run overview for this course.
+        List<ProgressService.ParticipantOverviewRow> overview =
+                progressService.getInstructorOverview(course, List.of(cu));
+        if (overview.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Participant not found");
+        }
+        ProgressService.ParticipantOverviewRow row = overview.get(0);
+
+        // Course runs the participant is enrolled in, in enrollment order.
+        List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository
+                .findByUserAndCourseId(participant, course.getId()).stream()
+                .filter(e -> !"demo".equalsIgnoreCase(e.getCourseRun().getStatus()))
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .toList();
+
+        // Finished and in-progress units, in running order.
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(participant, course.getId())) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+        List<UnitProgressRow> unitRows = new ArrayList<>();
+        for (Unit unit : unitRepository.findByCourseOrderByRunningNumber(course)) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up == null) continue;
+            if (up.getFinishedAt() != null) {
+                unitRows.add(new UnitProgressRow(unit, true, up.getFinishedAt()));
+            } else if (up.getStartedAt() != null) {
+                unitRows.add(new UnitProgressRow(unit, false, null));
+            }
+        }
+
+        // Test sittings: one row per registration, in test date order.
+        List<TestRegistration> registrations = testRegistrationRepository
+                .findByUserAndCourseId(participant, course.getId()).stream()
+                .filter(r -> !"demo".equalsIgnoreCase(r.getTestDate().getCourseRun().getStatus()))
+                .sorted(Comparator
+                        .comparing((TestRegistration r) -> r.getTestDate().getScheduledAt(),
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparingInt(r -> r.getTest().getRunningNumber()))
+                .toList();
+        List<TestSittingRow> sittings = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            Optional<TestResult> result = testResultRepository.findByTestRegistration(reg);
+            if (result.isEmpty()) {
+                sittings.add(new TestSittingRow(reg.getTest(), reg.getTestDate().getScheduledAt(),
+                        false, false, null, null, null));
+                continue;
+            }
+            TestResult r = result.get();
+            // A no-show is not a pass or a fail: only attended results state an outcome.
+            Boolean passed = r.isAttended() && r.getPassed() != null ? r.getPassed() : null;
+            sittings.add(new TestSittingRow(reg.getTest(), reg.getTestDate().getScheduledAt(),
+                    true, r.isAttended(), r.getPercentage(), passed, r.getNotes()));
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("participant", participant);
+        model.addAttribute("row", row);
+        model.addAttribute("enrollments", enrollments);
+        model.addAttribute("unitProgress", unitRows);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("myRuns", myActiveRuns(course, user));
+        model.addAttribute("currentUser", user);
+        return "courses/participant_detail";
     }
 
     // =========================================================================

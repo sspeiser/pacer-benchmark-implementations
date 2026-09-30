@@ -43,3 +43,8 @@ button:hover, .btn:hover { background: var(--bg); }
 .container-sm { max-width: 400px; margin: 2rem auto; } .container-md { max-width: 600px; margin: 0 auto; }
 body.sidebar-collapsed .app-layout { grid-template-columns: 1fr; } body.sidebar-collapsed .app-sidebar { display: none; }
 @media (max-width: 768px) { .app-layout { grid-template-columns: 1fr; } .app-sidebar { position: fixed; inset: var(--header-height) auto 0 0; width: var(--sidebar-width); transform: translateX(-100%); transition: transform 0.15s; z-index: 10; } body.sidebar-open .app-sidebar { transform: translateX(0); } .grid-2 { grid-template-columns: 1fr; } }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.25rem 1.5rem; margin: 0 0 1rem; }
+.stats-grid > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+.stats-grid dt { color: var(--muted); } .stats-grid dd { margin: 0; font-weight: 600; text-align: right; }
+.run-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.run-list li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
