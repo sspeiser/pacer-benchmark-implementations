@@ -47,7 +47,7 @@
             <tr>
                 <td>
                     <strong>{{ p.display_name }}</strong>
-                    <div class="muted small">{{ p.username }} ({{ p.email }})</div>
+                    <div class="muted small"><a href="{% url 'courses:participant_detail' course.slug p.user_id %}">{{ p.username }}</a> ({{ p.email }})</div>
                 </td>
                 <td>{{ p.course_runs }}</td>
                 <td>
