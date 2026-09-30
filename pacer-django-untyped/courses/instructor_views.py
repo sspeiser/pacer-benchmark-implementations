@@ -495,9 +495,10 @@ def run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -516,15 +517,28 @@ def run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_failures,
+                "" if p.open_failures is None else p.open_failures,
+                "" if p.days_since_last_attended is None else p.days_since_last_attended,
+                "Y" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
             ])
 
         return response
+
+    tests = list(Test.objects.filter(course=course).order_by("running_number"))
+    next_test_summary = []
+    for test in tests:
+        up_next = [p for p in participants if p.next_test_id == test.id]
+        next_test_summary.append({
+            "test": test,
+            "up_next": len(up_next),
+            "second_plus": sum(
+                1 for p in up_next if p.open_failures and p.open_failures > 0
+            ),
+        })
 
     return render(
         request,
@@ -536,6 +550,7 @@ def run_overview(
             "active_run": course_run,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary if participants else [],
         },
     )
 
