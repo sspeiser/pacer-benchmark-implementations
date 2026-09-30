@@ -191,6 +191,10 @@ class ParticipantOverviewRow:
     overdue_tests: int
     status: ParticipantStatus
     course_runs: int = 0
+    total_test_failures: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
 
     @property
     def units_percentage(self) -> int:
@@ -716,10 +720,32 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        now = timezone.now()
+
+        # Per-user figures over the whole history (every registration, not
+        # just the most recent one per test).
+        failed_sittings_by_test: dict[int, dict[int, int]] = {}
+        last_attended_by_user: dict[int, Any] = {}
+        registered_ahead_by_user: dict[int, bool] = {}
+        for reg in all_registrations:
+            if reg.test_date is None:
+                continue
+            result = getattr(reg, "result", None)
+            if result and result.attended:
+                if result.passed is False:
+                    by_test = failed_sittings_by_test.setdefault(reg.user_id, {})
+                    by_test[reg.test_id] = by_test.get(reg.test_id, 0) + 1
+                if reg.user_id not in last_attended_by_user or (
+                    reg.test_date.scheduled_at
+                    > last_attended_by_user[reg.user_id].scheduled_at
+                ):
+                    last_attended_by_user[reg.user_id] = reg.test_date
+            if reg.test_date.scheduled_at > now:
+                registered_ahead_by_user[reg.user_id] = True
+
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
-        now = timezone.now()
 
         results: list[ParticipantOverviewRow] = []
 
@@ -771,6 +797,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number: int | None = None
             next_test_title: str | None = None
+            next_test_id: int | None = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -805,6 +832,7 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -819,6 +847,16 @@ class ProgressCalculator:
 
             # Get earliest course run (first in the list as it's sorted)
             earliest_run_title = runs[0].title if runs else None
+
+            failed_by_test = failed_sittings_by_test.get(user.id, {})
+            days_since_last_attended: int | None
+            last_attended = last_attended_by_user.get(user.id)
+            if last_attended is None:
+                days_since_last_attended = None
+            else:
+                days_since_last_attended = (
+                    now.date() - last_attended.scheduled_at.date()
+                ).days
 
             results.append(
                 ParticipantOverviewRow(
@@ -842,6 +880,14 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs=course_runs_by_user.get(user.id, 0),
+                    total_test_failures=sum(failed_by_test.values()),
+                    open_failures=(
+                        failed_by_test.get(next_test_id, 0)
+                        if next_test_id is not None
+                        else None
+                    ),
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead_by_user.get(user.id, False),
                 )
             )
 
