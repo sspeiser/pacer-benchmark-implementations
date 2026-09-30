@@ -115,12 +115,6 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 	}
 	defer rows.Close()
 
-	var totalUnits, totalTests int
-	db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
-	db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
-
-	pc := services.NewProgressCalculator(db, *course)
-
 	var participants []RunParticipantRow
 	for rows.Next() {
 		var p RunParticipantRow
@@ -140,26 +134,44 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			p.Pace = pace
 		}
 
-		p.TotalUnits = totalUnits
-		p.TotalTests = totalTests
+		p = *loadParticipantFigures(db, course, &p)
+		participants = append(participants, p)
+	}
+	return participants
+}
 
-		// Course runs count: how many runs of this course the participant is
-		// enrolled in; reads the same regardless of which run's overview is
-		// open. Demo-run enrollments never contribute to a real run's figures.
-		db.QueryRow(`
+// loadParticipantFigures fills in the per-student progress figures (runs,
+// units, tests, failures, next test, registration, status) on the row. The
+// figures are scoped to the whole course — every run of the course the
+// student is enrolled in — so the student detail page and the run overview
+// always agree.
+func loadParticipantFigures(db *sql.DB, course *models.Course, p *RunParticipantRow) *RunParticipantRow {
+	var totalUnits, totalTests int
+	db.QueryRow(`SELECT COUNT(*) FROM units WHERE course_id = ?`, course.ID).Scan(&totalUnits)
+	db.QueryRow(`SELECT COUNT(*) FROM tests WHERE course_id = ?`, course.ID).Scan(&totalTests)
+
+	pc := services.NewProgressCalculator(db, *course)
+
+	p.TotalUnits = totalUnits
+	p.TotalTests = totalTests
+
+	// Course runs count: how many runs of this course the participant is
+	// enrolled in; reads the same regardless of which run's overview is
+	// open. Demo-run enrollments never contribute to a real run's figures.
+	db.QueryRow(`
 			SELECT COUNT(*) FROM course_run_enrollments cre
 			JOIN course_runs cr ON cr.id = cre.course_run_id
 			WHERE cre.user_id = ? AND cr.course_id = ?
 			  AND COALESCE(cr.status, 'active') <> 'demo'`,
-			p.UserID, course.ID).Scan(&p.RunCount)
+		p.UserID, course.ID).Scan(&p.RunCount)
 
-		db.QueryRow(`
+	db.QueryRow(`
 			SELECT COUNT(*) FROM unit_progress up
 			JOIN units u ON u.id = up.unit_id
 			WHERE up.user_id = ? AND u.course_id = ? AND up.finished_at IS NOT NULL`,
-			p.UserID, course.ID).Scan(&p.UnitsDone)
+		p.UserID, course.ID).Scan(&p.UnitsDone)
 
-		db.QueryRow(`
+	db.QueryRow(`
 			SELECT COUNT(DISTINCT t.id)
 			FROM test_registrations tr
 			JOIN tests t ON t.id = tr.test_id
@@ -168,12 +180,12 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			LEFT JOIN course_runs cr ON cr.id = td.course_run_id
 			WHERE tr.user_id = ? AND t.course_id = ?
 			  AND COALESCE(cr.status, 'active') <> 'demo'`,
-			p.UserID, course.ID).Scan(&p.TestsDone)
+		p.UserID, course.ID).Scan(&p.TestsDone)
 
-		// Test failures: every sitting the student attended that was graded as
-		// failing — failed twice counts twice, a failure later erased by a pass
-		// still counts. Ungraded tests and recorded absences never count.
-		db.QueryRow(`
+	// Test failures: every sitting the student attended that was graded as
+	// failing — failed twice counts twice, a failure later erased by a pass
+	// still counts. Ungraded tests and recorded absences never count.
+	db.QueryRow(`
 			SELECT COUNT(*)
 			FROM test_registrations tr
 			JOIN tests t ON t.id = tr.test_id
@@ -183,11 +195,11 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			WHERE tr.user_id = ? AND t.course_id = ?
 			  AND COALESCE(cr.status, 'active') <> 'demo'
 			  AND res.attended = 1 AND res.passed = 0`,
-			p.UserID, course.ID).Scan(&p.TestsFailed)
+		p.UserID, course.ID).Scan(&p.TestsFailed)
 
-		// Next test: the lowest-numbered test with no recorded passing result;
-		// 0 when the student has passed every test.
-		if err := db.QueryRow(`
+	// Next test: the lowest-numbered test with no recorded passing result;
+	// 0 when the student has passed every test.
+	if err := db.QueryRow(`
 			SELECT t.id FROM tests t
 			WHERE t.course_id = ?
 			  AND NOT EXISTS (
@@ -198,13 +210,13 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 					WHERE tr.user_id = ? AND tr.test_id = t.id AND res.attended = 1 AND res.passed = 1
 					  AND COALESCE(cr.status, 'active') <> 'demo')
 			ORDER BY t.running_number ASC LIMIT 1`,
-			course.ID, p.UserID).Scan(&p.NextTestID); err != nil {
-			p.NextTestID = 0
-		}
+		course.ID, p.UserID).Scan(&p.NextTestID); err != nil {
+		p.NextTestID = 0
+	}
 
-		// Open failures: failed sittings of the student's next test only.
-		if p.NextTestID != 0 {
-			db.QueryRow(`
+	// Open failures: failed sittings of the student's next test only.
+	if p.NextTestID != 0 {
+		db.QueryRow(`
 				SELECT COUNT(*)
 				FROM test_registrations tr
 				JOIN test_results res ON res.test_registration_id = tr.id
@@ -213,13 +225,13 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 				WHERE tr.user_id = ? AND tr.test_id = ?
 				  AND COALESCE(cr.status, 'active') <> 'demo'
 				  AND res.attended = 1 AND res.passed = 0`,
-				p.UserID, p.NextTestID).Scan(&p.OpenFailures)
-		}
+			p.UserID, p.NextTestID).Scan(&p.OpenFailures)
+	}
 
-		// Days since last attended: whole days since the most recent test the
-		// student actually attended; unset when never attended.
-		var lastAttended any
-		db.QueryRow(`
+	// Days since last attended: whole days since the most recent test the
+	// student actually attended; unset when never attended.
+	var lastAttended any
+	db.QueryRow(`
 			SELECT MAX(td.scheduled_at)
 			FROM test_registrations tr
 			JOIN tests t ON t.id = tr.test_id
@@ -229,18 +241,18 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			WHERE tr.user_id = ? AND t.course_id = ?
 			  AND COALESCE(cr.status, 'active') <> 'demo'
 			  AND res.attended = 1`,
-			p.UserID, course.ID).Scan(&lastAttended)
-		if t, ok := parseAnyDate(lastAttended); ok {
-			days := int64(time.Now().Sub(t) / (24 * time.Hour))
-			if days < 0 {
-				days = 0
-			}
-			p.DaysSinceLastAttended = sql.NullInt64{Int64: days, Valid: true}
+		p.UserID, course.ID).Scan(&lastAttended)
+	if t, ok := parseAnyDate(lastAttended); ok {
+		days := int64(time.Now().Sub(t) / (24 * time.Hour))
+		if days < 0 {
+			days = 0
 		}
+		p.DaysSinceLastAttended = sql.NullInt64{Int64: days, Valid: true}
+	}
 
-		// Registered ahead: any registration whose test date is still in the
-		// future. Registrations for past dates do not count.
-		aheadRows, err := db.Query(`
+	// Registered ahead: any registration whose test date is still in the
+	// future. Registrations for past dates do not count.
+	aheadRows, err := db.Query(`
 			SELECT td.scheduled_at
 			FROM test_registrations tr
 			JOIN tests t ON t.id = tr.test_id
@@ -248,37 +260,34 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			LEFT JOIN course_runs cr ON cr.id = td.course_run_id
 			WHERE tr.user_id = ? AND t.course_id = ?
 			  AND COALESCE(cr.status, 'active') <> 'demo'`,
-			p.UserID, course.ID)
-		if err == nil {
-			now := time.Now()
-			for aheadRows.Next() {
-				var scheduled any
-				if err := aheadRows.Scan(&scheduled); err == nil {
-					if t, ok := parseAnyDate(scheduled); ok && now.Before(t) {
-						p.RegisteredAhead = true
-						break
-					}
+		p.UserID, course.ID)
+	if err == nil {
+		now := time.Now()
+		for aheadRows.Next() {
+			var scheduled any
+			if err := aheadRows.Scan(&scheduled); err == nil {
+				if t, ok := parseAnyDate(scheduled); ok && now.Before(t) {
+					p.RegisteredAhead = true
+					break
 				}
 			}
-			aheadRows.Close()
 		}
-
-		status, _ := pc.ParticipantStatus(p.UserID, p.Pace)
-		switch status {
-		case services.ParticipantYellow:
-			p.Status = "Behind"
-			p.StatusClass = "status-yellow"
-		case services.ParticipantRed:
-			p.Status = "At risk"
-			p.StatusClass = "status-red"
-		default:
-			p.Status = "On track"
-			p.StatusClass = "status-green"
-		}
-
-		participants = append(participants, p)
+		aheadRows.Close()
 	}
-	return participants
+
+	status, _ := pc.ParticipantStatus(p.UserID, p.Pace)
+	switch status {
+	case services.ParticipantYellow:
+		p.Status = "Behind"
+		p.StatusClass = "status-yellow"
+	case services.ParticipantRed:
+		p.Status = "At risk"
+		p.StatusClass = "status-red"
+	default:
+		p.Status = "On track"
+		p.StatusClass = "status-green"
+	}
+	return p
 }
 
 // CourseRunOverview is the run's own overview page: exactly the participants
