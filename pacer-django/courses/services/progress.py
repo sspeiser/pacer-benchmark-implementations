@@ -191,6 +191,12 @@ class ParticipantOverviewRow:
     overdue_tests: int
     status: ParticipantStatus
     course_runs: int = 0
+    # Whole-history figures over all runs (run overview page).
+    total_test_failures: int = 0
+    open_failures: int | None = None  # None: no next test (all passed)
+    days_since_last_attended: int | None = None  # None: never attended
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -631,6 +637,41 @@ class ProgressCalculator:
             participant_users, pace_by_user, user_runs_map
         )
 
+    def get_next_test_summary(
+        self, rows: list[ParticipantOverviewRow]
+    ) -> list[dict[str, Any]]:
+        """
+        Per-test summary of a run's next-test distribution.
+
+        For every test of the course (in order), counts how many of the
+        given participants have that test as their next test, and of those
+        how many have at least one failed sitting of it (i.e. are on a
+        second-or-later try).
+        """
+        from courses.models import Test
+
+        tests = list(Test.objects.filter(course=self.course).order_by("running_number"))
+        second_or_later_by_test: dict[int, int] = {}
+        up_next_by_test: dict[int, int] = {}
+        for row in rows:
+            if row.next_test_id is None:
+                continue
+            up_next_by_test[row.next_test_id] = up_next_by_test.get(row.next_test_id, 0) + 1
+            if row.open_failures:
+                second_or_later_by_test[row.next_test_id] = (
+                    second_or_later_by_test.get(row.next_test_id, 0) + 1
+                )
+
+        return [
+            {
+                "test_number": test.running_number,
+                "test_title": test.title,
+                "up_next": up_next_by_test.get(test.id, 0),
+                "second_or_later": second_or_later_by_test.get(test.id, 0),
+            }
+            for test in tests
+        ]
+
     def _runs_by_user(
         self, user_ids: list[int]
     ) -> dict[int, list[CourseRun]]:
@@ -716,6 +757,11 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        # Keep every registration per user (whole history, all retries).
+        all_regs_by_user: dict[int, list[TestRegistration]] = {}
+        for reg in all_registrations:
+            all_regs_by_user.setdefault(reg.user_id, []).append(reg)
+
         # Build schedules cache
         schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
@@ -774,6 +820,8 @@ class ProgressCalculator:
 
             user_registrations = registration_lookup.get(user.id, {})
 
+            next_test_id: int | None = None
+
             for test in tests:
                 due_date = test_schedule.get(test.id)
                 reg = user_registrations.get(test.id)
@@ -805,6 +853,43 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
+
+            # Whole-history figures over every registration the participant
+            # has in the course (all runs, all retry attempts).
+            user_all_regs = all_regs_by_user.get(user.id, [])
+            failed_sittings_by_test: dict[int, int] = {}
+            for reg in user_all_regs:
+                result = getattr(reg, "result", None)
+                if result and result.attended and result.passed is False:
+                    failed_sittings_by_test[reg.test_id] = (
+                        failed_sittings_by_test.get(reg.test_id, 0) + 1
+                    )
+            total_test_failures = sum(failed_sittings_by_test.values())
+            open_failures: int | None = None
+            if next_test_id is not None:
+                open_failures = failed_sittings_by_test.get(next_test_id, 0)
+
+            days_since_last_attended: int | None = None
+            last_attended_at: datetime | None = None
+            for reg in user_all_regs:
+                result = getattr(reg, "result", None)
+                if result and result.attended and reg.test_date and (
+                    last_attended_at is None
+                    or reg.test_date.scheduled_at > last_attended_at
+                ):
+                    last_attended_at = reg.test_date.scheduled_at
+            if last_attended_at is not None:
+                days_since_last_attended = max(
+                    0,
+                    (timezone.localdate()
+                     - timezone.localtime(last_attended_at).date()).days,
+                )
+
+            registered_ahead = any(
+                reg.test_date and reg.test_date.scheduled_at > now
+                for reg in user_all_regs
+            )
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -842,6 +927,11 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs=course_runs_by_user.get(user.id, 0),
+                    total_test_failures=total_test_failures,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    next_test_id=next_test_id,
                 )
             )
 
