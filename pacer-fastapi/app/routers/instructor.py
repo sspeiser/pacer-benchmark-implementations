@@ -1015,6 +1015,36 @@ def course_run_overview(
     return _templates().TemplateResponse(request, "courses/course_run_overview.html", base)
 
 
+# ---- Student detail (read-only) ----
+
+@router.get("/{slug}/instructor/students/{user_id}", response_class=HTMLResponse)
+def student_detail(
+    slug: str,
+    user_id: int,
+    request: Request,
+    response: Response,
+    ctx: CourseContext = Depends(require_instructor),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = db.get(User, user_id)
+    course_user = (
+        db.query(CourseUser)
+        .filter(CourseUser.user_id == user_id, CourseUser.course_id == ctx.course.id)
+        .first()
+    )
+    if user is None or course_user is None or not course_user.is_participant:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    calc = ProgressCalculator(db, ctx.course)
+    detail = calc.get_student_detail(user_id)
+
+    base = _instructor_base_ctx(request, response, ctx, current_user, db)
+    base["detail"] = detail
+    base["status_labels"] = RUN_STATUS_LABELS
+    return _templates().TemplateResponse(request, "courses/student_detail.html", base)
+
+
 # ---- Course run enrollments (per-run roster management) ----
 
 def _run_enrollment(
