@@ -663,6 +663,26 @@ class ProgressCalculator:
 
         return self._build_overview_rows(users, pace_by_user, user_runs_map)
 
+    def get_overview_row_for_user(self, user, pace):
+        """
+        The overview row for a single participant, across their whole
+        history in the course (all runs they are or were enrolled in).
+
+        Returns:
+            ParticipantOverviewRow
+        """
+        from courses.models import CourseRunEnrollment
+
+        enrollments = CourseRunEnrollment.objects.filter(
+            course_run__course=self.course, user=user
+        ).select_related("course_run").order_by("sequence")
+        runs = [e.course_run for e in enrollments]
+
+        rows = self._build_overview_rows(
+            [user], {user.id: pace}, {user.id: runs}
+        )
+        return rows[0]
+
     def _build_overview_rows(self, users, pace_by_user, user_runs_map):
         """Build ParticipantOverviewRow objects for the given roster."""
         from courses.models import CourseRun, Test, TestRegistration, Unit, UnitProgress

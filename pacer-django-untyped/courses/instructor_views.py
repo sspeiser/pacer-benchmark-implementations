@@ -34,6 +34,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -551,6 +552,66 @@ def run_overview(
             "course_run": course_run,
             "participants": participants,
             "next_test_summary": next_test_summary if participants else [],
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request, slug, course_user_id, ctx = None
+):
+    """
+    Read-only detail page for one participant, across their whole history
+    in the course: headline statistics, course runs, unit progress and the
+    complete test history with recorded results.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser, id=course_user_id, course=course, is_participant=True
+    )
+    user = course_user.user
+
+    calc = ProgressCalculator(course)
+    stats = calc.get_overview_row_for_user(user, course_user.pace)
+
+    enrollments = list(
+        CourseRunEnrollment.objects.filter(course_run__course=course, user=user)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    unit_progress = list(
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in unit_progress if p.finished_at]
+    in_progress_units = [p for p in unit_progress if p.started_at and not p.finished_at]
+
+    sittings = list(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number", "-registered_at")
+    )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "course_user": course_user,
+            "student": user,
+            "stats": stats,
+            "enrollments": enrollments,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
         },
     )
 

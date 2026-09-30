@@ -207,3 +207,8 @@ body.sidebar-collapsed .app-sidebar { display: none; }
     body.sidebar-open .app-sidebar { transform: translateX(0); }
     .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Statistics definition list (read-only participant detail page) */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin: 0; }
+.stat dt { font-size: 0.8rem; color: var(--muted); }
+.stat dd { margin: 0; font-weight: 600; }
