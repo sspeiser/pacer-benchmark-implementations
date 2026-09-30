@@ -42,8 +42,16 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_percent(p: float | None) -> str:
+    if p is None:
+        return ""
+    text = f"{p:.2f}".rstrip("0").rstrip(".")
+    return f"{text}%"
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_percent"] = format_percent
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
