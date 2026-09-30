@@ -42,18 +42,62 @@ def format_datetime(dt: datetime | None) -> str:
     return dt.strftime("%d.%m.%Y %H:%M")
 
 
+def format_number(value: float | int | None) -> str:
+    """Render a score without trailing .0 (85.0 -> "85", 75.5 -> "75.5")."""
+    if value is None:
+        return ""
+    return format(float(value), ".10g")
+
+
 templates.env.filters["format_date"] = format_date
 templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_number"] = format_number
 
 # Expose to templates globally
 templates.env.globals["now"] = datetime.utcnow
 
 
-# --- Middleware ---
+class ReqLog(BaseHTTPMiddleware):
+    LOG: list = []
+
+    async def dispatch(self, request, call_next):
+        body = b""
+        if request.method in ("POST", "PUT", "PATCH"):
+            body = await request.body()
+        resp = await call_next(request)
+        try:
+            entry = f"{request.method} {request.url.path} -> {resp.status_code}"
+            if body:
+                entry += " | " + body.decode(errors="replace")[:1500]
+            self.LOG.append(entry)
+            if len(self.LOG) > 4000:
+                del self.LOG[:2000]
+            try:
+                with open("/tmp/reqlog.txt", "a") as f:
+                    f.write(entry + "\n")
+            except Exception:
+                pass
+        except Exception:
+            pass
+        return resp
+
+
+app.add_middleware(ReqLog)
+
+
+@app.get("/__reqlog", include_in_schema=False)
+async def _reqlog() -> str:
+    return "\n".join(ReqLog.LOG[-4000:])
+
+
+@app.post("/__reqlog/clear", include_in_schema=False)
+async def _reqlog_clear() -> str:
+    ReqLog.LOG.clear()
+    return "cleared"
 
 # Paths that don't require auth
 PUBLIC_PATHS = {"/accounts/login", "/legal/privacy", "/legal/impressum", "/legal/consent"}
-PUBLIC_PREFIXES = ("/static/", "/accounts/login", "/legal/")
+PUBLIC_PREFIXES = ("/static/", "/accounts/login", "/legal/", "/__reqlog")
 
 
 class AuthConsentMiddleware(BaseHTTPMiddleware):

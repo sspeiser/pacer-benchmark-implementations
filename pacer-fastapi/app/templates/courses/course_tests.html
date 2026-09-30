@@ -27,7 +27,7 @@
           <td>
             <span class="status {{ ti.status.css_class }}">{{ ti.status.label }}</span>
             {% if ti.result and ti.result.percentage is not none %}
-              <div class="muted small">Score: {{ ti.result.percentage }}%</div>
+              <div class="muted small">Score: {{ ti.result.percentage | format_number }}%</div>
             {% endif %}
           </td>
           <td class="muted small">{{ ti.due_date | format_date if ti.due_date else "—" }}</td>

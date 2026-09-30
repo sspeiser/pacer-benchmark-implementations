@@ -14,18 +14,58 @@
   <a href="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/export" class="btn">Export CSV</a>
 </div>
 
+{# Per-registration "change test" forms; their controls live inside the grid
+   below and are bound to these forms via the form attribute. #}
+{% for reg in registrations %}
+  <form id="change-test-{{ reg.id }}" method="post"
+        action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/registrations/{{ reg.id }}/change-test/"
+        hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  </form>
+{% endfor %}
+
+{% if participants %}
+  <div class="card mb">
+    <h2>Add a walk-in</h2>
+    <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/participants/add/"
+          class="flex flex-nowrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        Participant
+        <select name="user_id">
+          {% for cu in participants %}
+            <option value="{{ cu.user_id }}">{{ cu.user.username }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        Test
+        <select name="test_id">
+          <option value="">Their next not-yet-passed test</option>
+          {% for t in tests %}
+            <option value="{{ t.id }}">{{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary">Add participant</button>
+    </form>
+  </div>
+{% endif %}
+
 {% if registrations %}
-  <form method="post">
+  <form method="post" action="/courses/{{ course.slug }}/instructor/test-dates/{{ test_date.id }}/results/">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <table>
       <thead>
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Score (%)</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +73,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else '' }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -58,6 +99,18 @@
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+            <td>
+              <select name="test_id" form="change-test-{{ reg.id }}">
+                <option value="">—</option>
+                {% for t in tests %}
+                  <option value="{{ t.id }}"
+                    {% if next_tests.get(reg.user_id) and t.id == next_tests.get(reg.user_id).id %}selected{% endif %}>
+                    {{ t.title }}
+                  </option>
+                {% endfor %}
+              </select>
+              <button type="submit" form="change-test-{{ reg.id }}" class="btn btn-small">Change test</button>
             </td>
           </tr>
         {% endfor %}
