@@ -5,65 +5,106 @@
 {{define "content"}}
 {{$testDate := index .Data "TestDate"}}
 {{$registrations := index .Data "Registrations"}}
+{{$tests := index .Data "Tests"}}
+{{$participants := index .Data "Participants"}}
+{{$base := printf "/courses/%s/instructor/test-dates/%d/results/" .Course.Slug $testDate.ID}}
 
 <h1>Record Test Results</h1>
 <h2 style="font-weight:400;color:var(--muted);">{{formatDateTime $testDate.ScheduledAt}}</h2>
 
 <p>
-    <a href="/courses/{{.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/export/" class="btn">Export CSV</a>
+    <a href="{{ $base }}export/" class="btn">Export CSV</a>
 </p>
 
+<h2 style="font-size:1.1rem;">Add a participant to this test date</h2>
+<form method="post" action="{{ $base }}add-participant/">
+    <div style="display:flex;gap:0.75rem;align-items:end;flex-wrap:wrap;">
+        <div>
+            <label>Participant</label>
+            <select name="participant_id" style="min-width:14rem;">
+                {{range $participants}}
+                <option value="{{.User.ID}}">{{.User.Username}}</option>
+                {{end}}
+            </select>
+        </div>
+        <div>
+            <label>Test</label>
+            <select name="test_id" style="min-width:14rem;">
+                <option value="" selected>Next not-yet-passed test</option>
+                {{range $tests}}
+                <option value="{{.ID}}">{{.Title}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn-primary">Add participant</button>
+    </div>
+</form>
+
 {{if not $registrations}}
-<div class="alert alert-info">No registrations for this test date.</div>
+<div class="alert alert-info">No registrations for this test date yet — add a participant above.</div>
 {{else}}
-<form method="post" action="/courses/{{$.Course.Slug}}/instructor/test-dates/{{$testDate.ID}}/results/">
-    <table>
-        <thead>
-            <tr>
-                <th>Student</th>
-                <th>Test</th>
-                <th>Attended</th>
-                <th>Percentage</th>
-                <th>Passed</th>
-                <th>Notes</th>
-            </tr>
-        </thead>
-        <tbody>
-        {{range $registrations}}
-        {{$regID := printf "%d" .Reg.ID}}
+<table>
+    <thead>
         <tr>
-            <td>
-                <strong>{{.User.FirstName}} {{.User.LastName}}</strong><br>
-                <span class="muted small">{{.User.Email}}</span>
-            </td>
-            <td>{{.Test.RunningNumber}}: {{.Test.Title}}</td>
-            <td>
-                <select name="attended_{{$regID}}" style="width:auto;">
-                    <option value="0" {{if .Result}}{{if not .Result.Attended}}selected{{end}}{{end}}>No</option>
-                    <option value="1" {{if .Result}}{{if .Result.Attended}}selected{{end}}{{end}}>Yes</option>
-                </select>
-            </td>
-            <td>
-                <input type="number" name="points_{{$regID}}" min="0" max="100" step="any" style="width:5rem;"
-                    value="{{if .Result}}{{if .Result.Percentage}}{{derefFloatPtr .Result.Percentage}}{{end}}{{end}}">
-            </td>
-            <td>
-                <select name="passed_{{$regID}}" style="width:auto;">
-                    <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>—</option>
-                    <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Pass</option>
-                    <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Fail</option>
-                </select>
-            </td>
-            <td>
-                <input type="text" name="notes_{{$regID}}" style="width:12rem;"
-                    value="{{if .Result}}{{.Result.Notes}}{{end}}">
-            </td>
+            <th>Student</th>
+            <th>Test</th>
+            <th>Change test</th>
+            <th>Attended</th>
+            <th>Score</th>
+            <th>Passed</th>
+            <th>Notes</th>
         </tr>
-        {{end}}
-        </tbody>
-    </table>
+    </thead>
+    <tbody>
+    {{range $registrations}}
+    {{$regID := printf "%d" .Reg.ID}}
+    {{$default := .DefaultTest}}
+    <tr>
+        <td>
+            <strong>{{if .User.Username}}{{.User.Username}}{{else}}{{.User.FirstName}} {{.User.LastName}}{{end}}</strong><br>
+            <span class="muted small">{{.User.Email}}</span>
+        </td>
+        <td>{{.Test.Title}}</td>
+        <td>
+            <form method="post" action="{{ $base }}change-test/" style="display:inline-block;">
+                <input type="hidden" name="registration_id" value="{{$regID}}">
+                <select name="test_id" style="width:auto;min-width:10rem;">
+                    <option value="">Next not-yet-passed test</option>
+                    {{range $tests}}
+                    {{if and $default (eq .ID $default.ID)}}<option value="{{.ID}}" selected>{{.Title}}</option>
+                    {{else}}<option value="{{.ID}}">{{.Title}}</option>
+                    {{end}}
+                    {{end}}
+                </select>
+                <button type="submit" class="btn">Change test</button>
+            </form>
+        </td>
+        <td>
+            <input type="checkbox" name="attended_{{$regID}}" value="1" form="results-save"
+                {{if .Result}}{{if .Result.Attended}}checked{{end}}{{end}}>
+        </td>
+        <td>
+            <input type="number" name="points_{{$regID}}" form="results-save" step="any" style="width:5rem;"
+                value="{{if .Result}}{{if .Result.Percentage}}{{derefFloatPtr .Result.Percentage}}{{end}}{{end}}">
+        </td>
+        <td>
+            <select name="passed_{{$regID}}" form="results-save" style="width:auto;">
+                <option value="" {{if not .Result}}selected{{else}}{{if isNil .Result.Passed}}selected{{end}}{{end}}>Unset</option>
+                <option value="1" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if derefBoolPtr .Result.Passed}}selected{{end}}{{end}}{{end}}>Passed</option>
+                <option value="0" {{if .Result}}{{if not (isNil .Result.Passed)}}{{if not (derefBoolPtr .Result.Passed)}}selected{{end}}{{end}}{{end}}>Failed</option>
+            </select>
+        </td>
+        <td>
+            <input type="text" name="notes_{{$regID}}" form="results-save" style="width:12rem;"
+                value="{{if .Result}}{{.Result.Notes}}{{end}}">
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+<form id="results-save" method="post" action="{{ $base }}">
     <div class="mt">
-        <button type="submit" class="btn-primary">Save Results</button>
+        <button type="submit" class="btn-primary">Save results</button>
     </div>
 </form>
 {{end}}
