@@ -25,6 +25,7 @@
 </div>
 
 <h2>Participants</h2>
+{{$summary := index .Data "Summary"}}
 {{if not $participants}}
 <div class="alert alert-info">No participants enrolled in this run yet.</div>
 {{else}}
@@ -36,9 +37,10 @@
             <th>Email</th>
             <th>Units</th>
             <th>Tests</th>
-            <th>Failed</th>
-            <th>Next unit</th>
-            <th>Next test</th>
+            <th>Test failures</th>
+            <th>Open failures</th>
+            <th>Days since last attended</th>
+            <th>Registered ahead</th>
             <th>Status</th>
         </tr>
     </thead>
@@ -51,14 +53,35 @@
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsDone}} / {{.TotalTests}}</td>
         <td>{{.TestsFailed}}</td>
-        <td>{{if .NextUnit}}{{.NextUnit}}{{else}}—{{end}}</td>
-        <td>{{if .NextTest}}{{.NextTest}}{{else}}—{{end}}</td>
+        <td>{{if .NextTestID}}{{.OpenFailures}}{{else}}—{{end}}</td>
+        <td>{{if .Attended}}{{.DaysSinceAttended}}{{else}}—{{end}}</td>
+        <td>{{if .RegisteredAhead}}✓{{end}}</td>
         <td><span class="status {{.StatusClass}}">{{.Status}}</span></td>
     </tr>
     {{end}}
     </tbody>
 </table>
 {{end}}
+
+<h2>Next test of this run's participants</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Test</th>
+            <th>Up next</th>
+            <th>2nd+ try</th>
+        </tr>
+    </thead>
+    <tbody>
+    {{range $summary}}
+    <tr>
+        <td>{{.Number}}. {{.Title}}</td>
+        <td>{{.UpNext}}</td>
+        <td>{{.SecondTry}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
 
 <div class="mt">
     <a href="/courses/{{.Course.Slug}}/instructor/courseruns" class="btn">← Course runs</a>

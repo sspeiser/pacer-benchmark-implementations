@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"pacer/models"
 	"pacer/services"
@@ -80,11 +81,33 @@ type RunParticipantRow struct {
 	TotalUnits  int
 	TestsDone   int
 	TotalTests  int
-	TestsFailed int
-	NextUnit    string // "" when every unit is completed
-	NextTest    string // "" when every test is passed
-	Status      string // "On track", "Behind" or "At risk"
-	StatusClass string
+	TestsFailed int // total failed sittings over the course's whole history
+	// NextTestID is the participant's lowest-numbered test with no recorded
+	// passing result; 0 when every test of the course is passed.
+	NextTestID int64
+	// OpenFailures counts the failed sittings of the participant's next test.
+	// Meaningful only when NextTestID != 0.
+	OpenFailures int
+	// DaysSinceAttended is the whole days since the most recent test the
+	// participant attended; Valid is false when they never attended one.
+	DaysSinceAttended int
+	Attended          bool
+	// RegisteredAhead marks that they hold at least one registration for a
+	// test date still in the future.
+	RegisteredAhead bool
+	Status          string // "On track", "Behind" or "At risk"
+	StatusClass     string
+}
+
+// NextTestSummaryRow is one row of the run overview's next-test summary:
+// how many of this run's participants have this test up next, and of those,
+// how many are on a second-or-later try (i.e. have a failed sitting of it).
+type NextTestSummaryRow struct {
+	ID        int64
+	Number    int
+	Title     string
+	UpNext    int
+	SecondTry int
 }
 
 // loadRunParticipants computes the figures shown on a run's overview for
@@ -158,10 +181,13 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			  AND COALESCE(cr.status, 'active') <> 'demo'`,
 			p.UserID, course.ID).Scan(&p.TestsDone)
 
-		// Failed means: the student attended and a failing result was recorded.
-		// Ungraded tests and recorded absences never count as failed.
+		// Test failures means: failed sittings — sittings the student attended
+		// and were graded as failing, counted over the whole course history.
+		// Failing the same test twice counts twice; a test that was failed and
+		// later passed still counts those failures. Ungraded tests and recorded
+		// absences never count as failed.
 		db.QueryRow(`
-			SELECT COUNT(DISTINCT t.id)
+			SELECT COUNT(*)
 			FROM test_registrations tr
 			JOIN tests t ON t.id = tr.test_id
 			JOIN test_results res ON res.test_registration_id = tr.id
@@ -172,27 +198,57 @@ func loadRunParticipants(db *sql.DB, course *models.Course, runID int64) []RunPa
 			  AND res.attended = 1 AND res.passed = 0`,
 			p.UserID, course.ID).Scan(&p.TestsFailed)
 
-		db.QueryRow(`
-			SELECT u.title FROM units u
-			WHERE u.course_id = ?
-			  AND NOT EXISTS (
-					SELECT 1 FROM unit_progress up
-					WHERE up.unit_id = u.id AND up.user_id = ? AND up.finished_at IS NOT NULL)
-			ORDER BY u.running_number ASC LIMIT 1`,
-			course.ID, p.UserID).Scan(&p.NextUnit)
+		// Next test: the student's lowest-numbered test with no recorded
+		// passing result, as used elsewhere in Pacer. Students who passed
+		// every test have no next test.
+		if next, ok := services.NextNotYetPassedTest(db, course.ID, p.UserID); ok {
+			p.NextTestID = next.ID
+			db.QueryRow(`
+				SELECT COUNT(*)
+				FROM test_registrations tr
+				JOIN test_results res ON res.test_registration_id = tr.id
+				WHERE tr.user_id = ? AND tr.test_id = ?
+				  AND res.attended = 1 AND res.passed = 0`,
+				p.UserID, next.ID).Scan(&p.OpenFailures)
+		}
 
-		db.QueryRow(`
-			SELECT t.title FROM tests t
-			WHERE t.course_id = ?
-			  AND NOT EXISTS (
-					SELECT 1 FROM test_registrations tr
-					JOIN test_results res ON res.test_registration_id = tr.id
-					LEFT JOIN test_dates td ON td.id = tr.test_date_id
-					LEFT JOIN course_runs cr ON cr.id = td.course_run_id
-					WHERE tr.user_id = ? AND tr.test_id = t.id AND res.attended = 1 AND res.passed = 1
-					  AND COALESCE(cr.status, 'active') <> 'demo')
-			ORDER BY t.running_number ASC LIMIT 1`,
-			course.ID, p.UserID).Scan(&p.NextTest)
+		// Days since the most recent attended test. A recorded no-show does
+		// not count as attendance.
+		var lastAttended sql.NullString
+		if err := db.QueryRow(`
+			SELECT MAX(td.scheduled_at)
+			FROM test_registrations tr
+			JOIN test_dates td ON td.id = tr.test_date_id
+			JOIN tests t ON t.id = tr.test_id
+			JOIN test_results res ON res.test_registration_id = tr.id
+			WHERE tr.user_id = ? AND t.course_id = ? AND res.attended = 1`,
+			p.UserID, course.ID).Scan(&lastAttended); err != nil {
+			err = nil
+		}
+		if lastAttended.Valid {
+			if at := parseStoredTime(lastAttended.String); !at.IsZero() {
+				p.Attended = true
+				p.DaysSinceAttended = int(time.Now().Sub(at).Hours() / 24)
+			}
+		}
+
+		// Registered ahead: at least one registration whose test date is still
+		// in the future.
+		regRows, err := db.Query(`
+			SELECT td.scheduled_at
+			FROM test_registrations tr
+			JOIN test_dates td ON td.id = tr.test_date_id
+			WHERE tr.user_id = ?`, p.UserID)
+		if err == nil {
+			for regRows.Next() {
+				var at time.Time
+				if regRows.Scan(&at) == nil && at.After(time.Now()) {
+					p.RegisteredAhead = true
+					break
+				}
+			}
+			regRows.Close()
+		}
 
 		status, _ := pc.ParticipantStatus(p.UserID, p.Pace)
 		switch status {
@@ -247,18 +303,36 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="run_%d_participants.csv"`, runID))
 			cw := csv.NewWriter(w)
 			cw.Write([]string{"Email", "Username", "Name", "Pace", "Units Done", "Total Units",
-				"Tests Done", "Total Tests", "Failed", "Next Unit", "Next Test", "Status"})
+				"Tests Done", "Total Tests", "Test failures", "Open failures",
+				"Days since last attended", "Registered ahead", "Status"})
 			for _, p := range participants {
+				openFailures := ""
+				if p.NextTestID != 0 {
+					openFailures = strconv.Itoa(p.OpenFailures)
+				}
+				days := ""
+				if p.Attended {
+					days = strconv.Itoa(p.DaysSinceAttended)
+				}
+				ahead := ""
+				if p.RegisteredAhead {
+					ahead = "yes"
+				}
 				cw.Write([]string{
 					p.Email, p.Username, p.Name, p.Pace,
 					strconv.Itoa(p.UnitsDone), strconv.Itoa(p.TotalUnits),
 					strconv.Itoa(p.TestsDone), strconv.Itoa(p.TotalTests),
-					strconv.Itoa(p.TestsFailed), p.NextUnit, p.NextTest, p.Status,
+					strconv.Itoa(p.TestsFailed), openFailures, days, ahead, p.Status,
 				})
 			}
 			cw.Flush()
 			return
 		}
+
+		// Next-test summary: for every test of the course, how many of this
+		// run's participants have it up next, and of those how many already
+		// have a failed sitting of it (i.e. are on a second-or-later try).
+		summary := loadNextTestSummary(db, course, participants)
 
 		tmpl.Render(w, "courses/course_run_overview.html", PageData{
 			User:       user,
@@ -270,9 +344,67 @@ func CourseRunOverview(db *sql.DB, tmpl TemplateRenderer) http.HandlerFunc {
 				"Run":          run,
 				"Instructor":   runInstructorText(db, run),
 				"Participants": participants,
+				"Summary":      summary,
 			},
 		})
 	}
+}
+
+// loadNextTestSummary builds the run overview's next-test summary for the
+// course's tests in order. Each participant contributes to the "up next" of
+// exactly one test — their next — or of none when they passed everything.
+func loadNextTestSummary(db *sql.DB, course *models.Course, participants []RunParticipantRow) []NextTestSummaryRow {
+	rows, err := db.Query(`
+		SELECT id, running_number, title FROM tests
+		WHERE course_id = ? ORDER BY running_number ASC`, course.ID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	upNext := make(map[int64]int)
+	secondTry := make(map[int64]int)
+	for _, p := range participants {
+		if p.NextTestID == 0 {
+			continue
+		}
+		upNext[p.NextTestID]++
+		if p.OpenFailures > 0 {
+			secondTry[p.NextTestID]++
+		}
+	}
+
+	var summary []NextTestSummaryRow
+	for rows.Next() {
+		var s NextTestSummaryRow
+		if err := rows.Scan(&s.ID, &s.Number, &s.Title); err != nil {
+			continue
+		}
+		s.UpNext = upNext[s.ID]
+		s.SecondTry = secondTry[s.ID]
+		summary = append(summary, s)
+	}
+	if summary == nil {
+		summary = []NextTestSummaryRow{}
+	}
+	return summary
+}
+
+// parseStoredTime interprets a date stored by the SQLite driver, which may
+// be an RFC 3339 string or a "2006-01-02 15:04:05.999999999-07:00" one.
+func parseStoredTime(s string) time.Time {
+	for _, layout := range []string{
+		time.RFC3339,
+		"2006-01-02 15:04:05.999999999-07:00",
+		"2006-01-02T15:04:05Z07:00",
+		"2006-01-02 15:04:05",
+		"2006-01-02",
+	} {
+		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
 }
 
 // --- Run enrollments ----------------------------------------------------------
