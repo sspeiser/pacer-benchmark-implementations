@@ -38,6 +38,7 @@ public class InstructorController {
     private final TestRepository testRepository;
     private final TestRegistrationRepository testRegistrationRepository;
     private final TestResultRepository testResultRepository;
+    private final UnitProgressRepository unitProgressRepository;
     private final UserRepository userRepository;
     private final ProgressService progressService;
 
@@ -51,6 +52,7 @@ public class InstructorController {
                                 TestRepository testRepository,
                                 TestRegistrationRepository testRegistrationRepository,
                                 TestResultRepository testResultRepository,
+                                UnitProgressRepository unitProgressRepository,
                                 UserRepository userRepository,
                                 ProgressService progressService) {
         this.courseRepository = courseRepository;
@@ -63,6 +65,7 @@ public class InstructorController {
         this.testRepository = testRepository;
         this.testRegistrationRepository = testRegistrationRepository;
         this.testResultRepository = testResultRepository;
+        this.unitProgressRepository = unitProgressRepository;
         this.userRepository = userRepository;
         this.progressService = progressService;
     }
@@ -309,6 +312,87 @@ public class InstructorController {
         courseUserRepository.save(cu);
         redirectAttributes.addFlashAttribute("successMessage", "Pace updated.");
         return "redirect:/courses/" + slug + "/instructor/participants";
+    }
+
+    // =========================================================================
+    // Student detail (read-only)
+    // =========================================================================
+
+    public record StudentRunEntry(CourseRun run, int sequence) {}
+    public record StudentUnitEntry(Unit unit, String state, LocalDateTime date) {}
+    public record StudentSitting(TestRegistration registration, TestResult result) {}
+
+    @GetMapping("/participants/{userId}/detail")
+    @Transactional(readOnly = true)
+    public String studentDetail(@PathVariable String slug,
+                                @PathVariable Long userId,
+                                @AuthenticationPrincipal UserDetails principal,
+                                Model model) {
+        User user = resolveUser(principal);
+        Course course = resolveCourse(slug);
+        CourseContext ctx = buildContext(user, course);
+        requireInstructor(ctx);
+
+        User student = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        CourseUser cu = courseUserRepository.findByUserAndCourse(student, course)
+                .filter(CourseUser::isParticipant)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        List<ProgressService.ParticipantOverviewRow> rows = progressService.getInstructorOverview(course, List.of(cu));
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found");
+        }
+        ProgressService.ParticipantOverviewRow stats = rows.get(0);
+
+        // Course runs the student is enrolled in (demo runs contribute no figures).
+        List<StudentRunEntry> runs = courseRunEnrollmentRepository
+                .findByUserAndCourseId(student, course.getId()).stream()
+                .filter(e -> !"demo".equalsIgnoreCase(e.getCourseRun().getStatus()))
+                .sorted(Comparator.comparingInt(CourseRunEnrollment::getSequence))
+                .map(e -> new StudentRunEntry(e.getCourseRun(), e.getSequence()))
+                .toList();
+
+        // Units the student has started, in course order: finished or in progress.
+        Map<Long, UnitProgress> progressByUnitId = new HashMap<>();
+        for (UnitProgress up : unitProgressRepository.findByUserAndCourseIdFetchUnit(student, course.getId())) {
+            progressByUnitId.put(up.getUnit().getId(), up);
+        }
+        List<StudentUnitEntry> units = new ArrayList<>();
+        for (Unit unit : unitRepository.findByCourseOrderByRunningNumber(course)) {
+            UnitProgress up = progressByUnitId.get(unit.getId());
+            if (up == null || up.getStartedAt() == null) continue;
+            if (up.getFinishedAt() != null) {
+                units.add(new StudentUnitEntry(unit, "finished", up.getFinishedAt()));
+            } else {
+                units.add(new StudentUnitEntry(unit, "in progress", null));
+            }
+        }
+
+        // Every test sitting (registration), with its recorded result if one exists.
+        List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(student, course.getId()).stream()
+                .filter(r -> !"demo".equalsIgnoreCase(r.getTestDate().getCourseRun().getStatus()))
+                .sorted(Comparator
+                        .<TestRegistration, LocalDateTime>comparing(
+                                r -> r.getTestDate().getScheduledAt(), Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(r -> r.getTest().getRunningNumber()))
+                .toList();
+        List<StudentSitting> sittings = new ArrayList<>();
+        for (TestRegistration reg : registrations) {
+            TestResult result = testResultRepository.findByTestRegistration(reg).orElse(null);
+            sittings.add(new StudentSitting(reg, result));
+        }
+
+        model.addAttribute("ctx", ctx);
+        model.addAttribute("course", course);
+        model.addAttribute("student", student);
+        model.addAttribute("stats", stats);
+        model.addAttribute("runs", runs);
+        model.addAttribute("units", units);
+        model.addAttribute("sittings", sittings);
+        model.addAttribute("myRuns", myActiveRuns(course, user));
+        model.addAttribute("currentUser", user);
+        return "courses/student_detail";
     }
 
     // =========================================================================
