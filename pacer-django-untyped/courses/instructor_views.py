@@ -17,6 +17,7 @@ import math
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import Http404, HttpResponse
@@ -34,6 +35,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -750,6 +752,74 @@ def move_to_another_run(
     messages.success(request, f"Moved {username} to {target_run.title}.")
 
     return redirect(redirect_to, slug=slug, course_run_id=source_run.id)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request, slug, user_id, ctx = None
+):
+    """
+    A participant's whole history in the course: the same headline figures
+    the overview shows for them, the course runs they are enrolled in,
+    their finished and in-progress units, and their complete test history.
+    Reads data only; nothing on this page changes it.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    user = get_object_or_404(get_user_model(), id=user_id)
+    if not CourseUser.objects.filter(
+        course=course, user=user, is_participant=True
+    ).exists():
+        raise Http404
+
+    calc = ProgressCalculator(course)
+    overview = calc.get_detail_for_user(user)
+
+    runs = (
+        CourseRunEnrollment.objects.filter(course_run__course=course, user=user)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    progress_records = (
+        UnitProgress.objects.filter(unit__course=course, user=user)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [
+        {"unit": p.unit, "finished_at": p.finished_at}
+        for p in progress_records
+        if p.finished_at
+    ]
+    in_progress_units = [
+        {"unit": p.unit, "started_at": p.started_at}
+        for p in progress_records
+        if not p.finished_at and p.started_at
+    ]
+
+    sittings = (
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "participant": user,
+            "overview": overview,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
 
 
 @login_required
