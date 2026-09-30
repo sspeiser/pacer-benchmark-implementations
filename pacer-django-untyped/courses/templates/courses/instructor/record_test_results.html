@@ -15,6 +15,29 @@
     {% endfor %}
 {% endif %}
 
+<section class="mb add-participant-section">
+    <form method="post" class="add-participant-form">
+        {% csrf_token %}
+        <div class="add-participant">
+            <label class="add-participant__field">
+                Participant
+                <select name="add_user" id="add-user-select">
+                    <option value="">Choose a participant&hellip;</option>
+                    {% for p in participants %}<option value="{{ p.id }}">{{ p.username }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="add-participant__field">
+                Test
+                <select name="add_test" id="add-test-select">
+                    <option value="">&mdash; next not-yet-passed test &mdash;</option>
+                    {% for t in course_tests %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+                </select>
+            </label>
+            <button type="submit" name="add_action" value="1" class="btn-primary">Add participant</button>
+        </div>
+    </form>
+</section>
+
 {% if registrations %}
 <form method="post">
     {% csrf_token %}
@@ -23,6 +46,7 @@
             <tr>
                 <th>Student</th>
                 <th>Test</th>
+                <th>Change test</th>
                 <th>Attended</th>
                 <th>Score (0-100 %)</th>
                 <th>Passed</th>
@@ -36,6 +60,14 @@
                     {{ reg.user.get_full_name|default:reg.user.username }}
                 </td>
                 <td>{{ reg.test.title }}</td>
+                <td class="change-test-cell">
+                    <select name="change_test_{{ reg.id }}">
+                        {% for t in course_tests %}
+                        <option value="{{ t.id }}" {% if t.id == reg.next_default_id %}selected{% endif %}>{{ t.title }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn-secondary js-change-test" data-reg-id="{{ reg.id }}">Change test</button>
+                </td>
                 <td>
                     <input type="checkbox"
                            name="reg_{{ reg.id }}_attended"
@@ -75,5 +107,36 @@
 <p class="muted">No registrations for this test date.</p>
 <a href="{% url 'courses:manage_course_runs' course.slug %}" class="btn-secondary">Back</a>
 {% endif %}
+
+<script>
+(function () {
+    var nextIds = {{ next_ids_js|safe }};
+    var userSelect = document.getElementById("add-user-select");
+    var testSelect = document.getElementById("add-test-select");
+    if (userSelect && testSelect) {
+        userSelect.addEventListener("change", function () {
+            var nextId = nextIds[userSelect.value];
+            var options = testSelect.options;
+            for (var i = 0; i < options.length; i++) {
+                options[i].selected = options[i].value === String(nextId);
+            }
+        });
+    }
+
+    var changeButtons = document.querySelectorAll(".js-change-test");
+    for (var j = 0; j < changeButtons.length; j++) {
+        changeButtons[j].addEventListener("click", function () {
+            var form = this.closest("form");
+            var hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = "change_reg";
+            hidden.value = this.getAttribute("data-reg-id");
+            form.appendChild(hidden);
+            form.submit();
+            hidden.remove();
+        });
+    }
+})();
+</script>
 
 {% endblock %}
