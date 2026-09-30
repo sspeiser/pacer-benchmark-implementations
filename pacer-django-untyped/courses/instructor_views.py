@@ -17,6 +17,7 @@ import math
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import Http404, HttpResponse
@@ -34,6 +35,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator
 
@@ -1020,6 +1022,65 @@ def participant_overview(
                 "yellow": yellow_count,
                 "red": red_count,
             },
+        },
+    )
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def student_detail(
+    request, slug, username, ctx = None
+):
+    """
+    Read-only detail page for one student, across their whole history
+    in the course: headline statistics, enrolled course runs, unit
+    progress and full test history with recorded results.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    user_model = get_user_model()
+    user = get_object_or_404(user_model, username=username)
+
+    calc = ProgressCalculator(course)
+    stats_row = calc.get_student_overview(user)
+
+    runs = list(
+        CourseRunEnrollment.objects.filter(user=user, course_run__course=course)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    units_progress = list(
+        UnitProgress.objects.filter(user=user, unit__course=course)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+    finished_units = [p for p in units_progress if p.finished_at]
+    in_progress_units = [
+        p for p in units_progress if p.started_at and not p.finished_at
+    ]
+
+    test_history = list(
+        TestRegistration.objects.filter(user=user, test__course=course)
+        .select_related("test", "test_date", "result")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/student_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "participant_overview",
+            "student": user,
+            "stats": stats_row,
+            "runs": runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "test_history": test_history,
         },
     )
 
