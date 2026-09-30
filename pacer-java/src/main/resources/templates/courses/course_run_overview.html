@@ -51,7 +51,10 @@
             </thead>
             <tbody>
                 <tr th:each="row : ${rows}">
-                    <td th:text="${row.user().displayName}">–</td>
+                    <td>
+                        <a th:href="@{/courses/{slug}/instructor/students/{userId}/(slug=${course.slug},userId=${row.user().id})}"
+                           th:text="${row.user().username}">–</a>
+                    </td>
                     <td th:text="${row.courseRuns()}">1</td>
                     <td th:text="${row.user().email}">–</td>
                     <td th:text="${row.unitsCompleted()} + ' / ' + ${row.totalUnits()}">0/0</td>
