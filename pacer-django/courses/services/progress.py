@@ -191,6 +191,19 @@ class ParticipantOverviewRow:
     overdue_tests: int
     status: ParticipantStatus
     course_runs: int = 0
+    # Run-overview figures derived from test registrations and results.
+    # total_failed_sittings: all attended sittings graded as failing.
+    # open_failures: failed sittings of the participant's next test; None if
+    # they have passed every test (no next test).
+    # days_since_last_attended: whole days since the most recent attended
+    # test; None if they have never attended one.
+    # registered_ahead: has at least one registration for a future date.
+    # next_test_id: id of the next not-yet-passed test; None if passed all.
+    total_failed_sittings: int = 0
+    open_failures: int | None = None
+    days_since_last_attended: int | None = None
+    registered_ahead: bool = False
+    next_test_id: int | None = None
 
     @property
     def units_percentage(self) -> int:
@@ -721,6 +734,12 @@ class ProgressCalculator:
         test_schedule_cache: dict[tuple[str, tuple[int, ...]], dict[int, datetime]] = {}
         now = timezone.now()
 
+        # All registrations per user (not collapsed to the latest), used for
+        # failed-sitting totals, next-test figures and attendance history.
+        all_regs_by_user: dict[int, list[TestRegistration]] = {}
+        for reg in all_registrations:
+            all_regs_by_user.setdefault(reg.user_id, []).append(reg)
+
         results: list[ParticipantOverviewRow] = []
 
         for user in participant_users:
@@ -806,6 +825,51 @@ class ProgressCalculator:
                     next_test_number = test.running_number
                     next_test_title = test.title
 
+            # Run-overview figures, computed over the participant's whole
+            # history of registrations and results in this course.
+            total_failed_sittings = 0
+            failed_by_test: dict[int, int] = {}
+            passed_test_ids: set[int] = set()
+            last_attended_at: datetime | None = None
+            registered_ahead = False
+            for reg in all_regs_by_user.get(user.id, []):
+                scheduled_at = (
+                    reg.test_date.scheduled_at if reg.test_date else None
+                )
+                if scheduled_at is not None and scheduled_at > now:
+                    registered_ahead = True
+                result = getattr(reg, "result", None)
+                if result is None or not result.attended:
+                    continue
+                if result.passed is True:
+                    passed_test_ids.add(reg.test_id)
+                elif result.passed is False:
+                    total_failed_sittings += 1
+                    failed_by_test[reg.test_id] = (
+                        failed_by_test.get(reg.test_id, 0) + 1
+                    )
+                if (
+                    scheduled_at is not None
+                    and (
+                        last_attended_at is None
+                        or scheduled_at > last_attended_at
+                    )
+                ):
+                    last_attended_at = scheduled_at
+
+            # Next test: lowest-numbered test with no recorded passing
+            # result; None when the participant has passed every test.
+            next_test = next(
+                (test for test in tests if test.id not in passed_test_ids),
+                None,
+            )
+            open_failures = (
+                failed_by_test.get(next_test.id, 0) if next_test else None
+            )
+            days_since_last_attended: int | None = None
+            if last_attended_at is not None:
+                days_since_last_attended = max((now - last_attended_at).days, 0)
+
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
             # Yellow: 2+ units or 1+ test overdue
@@ -842,6 +906,11 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs=course_runs_by_user.get(user.id, 0),
+                    total_failed_sittings=total_failed_sittings,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=registered_ahead,
+                    next_test_id=next_test.id if next_test else None,
                 )
             )
 

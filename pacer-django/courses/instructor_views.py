@@ -777,6 +777,20 @@ def course_run_overview(
     calc = ProgressCalculator(course)
     participants = calc.get_run_overview(course_run)
 
+    # Per-test next-test distribution over this run's participants:
+    # how many have each test up next, and of those how many have
+    # already failed it at least once.
+    next_test_summary: list[dict[str, Any]] = []
+    for test in Test.objects.filter(course=course).order_by("running_number"):
+        headed = [p for p in participants if p.next_test_id == test.id]
+        next_test_summary.append(
+            {
+                "test": test,
+                "up_next": len(headed),
+                "second_plus": sum(1 for p in headed if (p.open_failures or 0) > 0),
+            }
+        )
+
     # Handle CSV export
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
@@ -797,9 +811,10 @@ def course_run_overview(
             "Tests Completed",
             "Tests Due",
             "Tests %",
-            "Tests Failed",
-            "Next Unit",
-            "Next Test",
+            "Test failures",
+            "Open failures",
+            "Days since last attended",
+            "Registered ahead",
             "Overdue Units",
             "Overdue Tests",
             "Status",
@@ -819,9 +834,10 @@ def course_run_overview(
                 p.tests_completed,
                 p.tests_due,
                 f"{p.tests_percentage}%",
-                p.tests_failed,
-                f"Unit {p.next_unit_number}" if p.next_unit_number else "",
-                f"Test {p.next_test_number}" if p.next_test_number else "",
+                p.total_failed_sittings,
+                "" if p.open_failures is None else p.open_failures,
+                "" if p.days_since_last_attended is None else p.days_since_last_attended,
+                "yes" if p.registered_ahead else "",
                 p.overdue_units,
                 p.overdue_tests,
                 p.status.label,
@@ -838,6 +854,7 @@ def course_run_overview(
             "active_tab": "course_run_overview",
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 
