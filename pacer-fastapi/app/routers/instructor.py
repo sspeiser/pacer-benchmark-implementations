@@ -968,12 +968,24 @@ def course_run_overview(
 
     calc = ProgressCalculator(db, ctx.course)
     participants = calc.get_run_overview(course_run)
+    next_test_summary = calc.get_run_next_test_summary(course_run)
 
     if format == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(
-            ["Name", "Email", "Course runs", "Units", "Tests", "Failed", "Next unit", "Next test", "Status"]
+            [
+                "Name",
+                "Email",
+                "Course runs",
+                "Units",
+                "Tests",
+                "Test failures",
+                "Open failures",
+                "Days since last attended",
+                "Registered ahead",
+                "Status",
+            ]
         )
         for p in participants:
             writer.writerow(
@@ -983,9 +995,10 @@ def course_run_overview(
                     p.course_runs,
                     f"{p.completed_units} / {p.total_units}",
                     f"{p.passed_tests} / {p.total_tests}",
-                    p.failed_tests,
-                    p.next_unit.title if p.next_unit else "",
-                    p.next_test.title if p.next_test else "",
+                    p.failed_sittings,
+                    p.open_failures if p.open_failures is not None else "",
+                    p.days_since_last_attended if p.days_since_last_attended is not None else "",
+                    "x" if p.registered_ahead else "",
                     p.status_label,
                 ]
             )
@@ -1001,6 +1014,7 @@ def course_run_overview(
         {
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
             "needs_review": NEEDS_REVIEW,
             "status_labels": RUN_STATUS_LABELS,
         }
