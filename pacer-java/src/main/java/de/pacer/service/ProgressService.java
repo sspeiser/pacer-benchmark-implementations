@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -411,5 +412,91 @@ public class ProgressService {
                     courseRuns));
         }
         return rows;
+    }
+
+    // =========================================================================
+    // Run overview (per-run management page)
+    // =========================================================================
+
+    // Per-student figures over the student's whole history in the course. openFailures
+    // and daysSinceLastAttended are null when not applicable (no next test / never
+    // attended) so the view can render a non-numeric placeholder.
+    public record RunOverviewRow(
+            User user,
+            int courseRuns,
+            int unitsCompleted,
+            int totalUnits,
+            int testsPassed,
+            ParticipantStatus status,
+            int testFailures,
+            Integer openFailures,
+            Test nextTest,
+            Integer daysSinceLastAttended,
+            boolean registeredAhead
+    ) {}
+
+    public record NextTestSummary(Test test, int upNext, int secondOrLaterTry) {}
+
+    public record RunOverview(List<RunOverviewRow> participants, List<NextTestSummary> nextTests) {}
+
+    @Transactional(readOnly = true)
+    public RunOverview getRunOverview(Course course, List<de.pacer.domain.CourseUser> roster) {
+        List<ParticipantOverviewRow> base = getInstructorOverview(course, roster);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.atZone(BERLIN).toLocalDate();
+
+        List<RunOverviewRow> rows = new ArrayList<>();
+        for (ParticipantOverviewRow p : base) {
+            User user = p.user();
+            List<TestRegistration> registrations = testRegistrationRepository.findByUserAndCourseId(user, course.getId());
+
+            int totalFailedSittings = 0;
+            int failedOfNextTest = 0;
+            LocalDate lastAttended = null;
+            boolean registeredAhead = false;
+            boolean hasNextTest = p.nextTest() != null;
+            for (TestRegistration tr : registrations) {
+                TestDate date = tr.getTestDate();
+                if ("demo".equalsIgnoreCase(date.getCourseRun().getStatus())) continue;
+                LocalDateTime scheduledAt = date.getScheduledAt();
+                if (scheduledAt != null && scheduledAt.isAfter(now)) registeredAhead = true;
+                Optional<TestResult> result = testResultRepository.findByTestRegistration(tr);
+                if (result.isPresent() && result.get().isAttended()) {
+                    // A failed sitting: attended and graded as failing.
+                    if (Boolean.FALSE.equals(result.get().getPassed())) {
+                        totalFailedSittings++;
+                        if (hasNextTest && p.nextTest().getId().equals(tr.getTest().getId())) {
+                            failedOfNextTest++;
+                        }
+                    }
+                    LocalDate attendedOn = scheduledAt != null ? scheduledAt.toLocalDate() : null;
+                    if (attendedOn != null && (lastAttended == null || attendedOn.isAfter(lastAttended))) {
+                        lastAttended = attendedOn;
+                    }
+                }
+            }
+
+            rows.add(new RunOverviewRow(p.user(), p.courseRuns(), p.unitsCompleted(), p.totalUnits(),
+                    p.testsPassed(), p.status(), totalFailedSittings,
+                    hasNextTest ? failedOfNextTest : null,
+                    p.nextTest(),
+                    lastAttended != null ? (int) java.time.temporal.ChronoUnit.DAYS.between(lastAttended, today) : null,
+                    registeredAhead));
+        }
+
+        List<Test> tests = testRepository.findByCourseOrderByRunningNumber(course);
+        List<NextTestSummary> summary = new ArrayList<>();
+        for (Test test : tests) {
+            int upNext = 0;
+            int secondOrLater = 0;
+            for (RunOverviewRow row : rows) {
+                if (row.nextTest() != null && row.nextTest().getId().equals(test.getId())) {
+                    upNext++;
+                    if (row.openFailures() != null && row.openFailures() > 0) secondOrLater++;
+                }
+            }
+            summary.add(new NextTestSummary(test, upNext, secondOrLater));
+        }
+        return new RunOverview(rows, summary);
     }
 }
