@@ -170,6 +170,10 @@ button:hover, .btn:hover { background: var(--bg); }
     margin-bottom: 1rem;
 }
 .grid { display: grid; gap: 1rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem 1rem; margin: 0; }
+.stats > div { display: flex; flex-direction: column; }
+.stats dt { color: var(--muted); font-size: 0.85rem; }
+.stats dd { margin: 0; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .flex { display: flex; gap: 0.5rem; align-items: center; }
 .flex-between { justify-content: space-between; }
