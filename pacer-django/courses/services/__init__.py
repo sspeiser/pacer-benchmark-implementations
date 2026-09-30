@@ -3,6 +3,7 @@ Service layer for course business logic.
 
 This module exports the main service functions and classes:
 - log_activity: Log user activity in a course
+- next_unpassed_test: Find a user's next unpassed test in a course
 - ProgressCalculator: Calculate unit and test status for participants
 - UnitStatus: Enum of possible unit statuses
 - UnitStatusResult: Dataclass with unit status information
@@ -24,6 +25,7 @@ from .progress import (
     UnitStatus,
     UnitStatusResult,
 )
+from .test_registration import next_unpassed_test
 
 __all__ = [
     "ParticipantOverviewRow",
@@ -34,4 +36,5 @@ __all__ = [
     "UnitStatus",
     "UnitStatusResult",
     "log_activity",
+    "next_unpassed_test",
 ]
