@@ -42,6 +42,7 @@ from .models import (
     TestRegistration,
     TestResult,
     Unit,
+    UnitProgress,
 )
 from .services import ProgressCalculator, next_unpassed_tests
 
@@ -318,6 +319,88 @@ def change_participant_pace(
         messages.error(request, "Invalid pace level.")
 
     return redirect("courses:manage_participants", slug=slug)
+
+
+@login_required
+@with_course_context(require_instructor=True)
+def participant_detail(
+    request: HttpRequest, slug: str, user_id: int, ctx: CourseContext | None = None
+) -> HttpResponse:
+    """
+    Read-only detail page for a single participant, covering their whole
+    history in the course.
+
+    Shows the same headline figures as the run overview, the course runs the
+    student is enrolled in, their finished and in-progress units, and their
+    complete test history with recorded results.
+    """
+    assert ctx is not None
+    course = ctx.course
+    assert course is not None
+
+    course_user = get_object_or_404(
+        CourseUser,
+        course=course,
+        is_participant=True,
+        user_id=user_id,
+    )
+    student = course_user.user
+
+    calc = ProgressCalculator(course)
+    stats = calc.get_student_overview(student)
+    if stats.next_test_id:
+        next_test = Test.objects.filter(pk=stats.next_test_id, course=course).first()
+    else:
+        next_test = None
+
+    student_runs = (
+        CourseRunEnrollment.objects.filter(user=student, course_run__course=course)
+        .exclude(course_run__status=CourseRun.Status.DEMO)
+        .select_related("course_run")
+        .order_by("sequence")
+    )
+
+    finished_units = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .exclude(finished_at__isnull=True)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    in_progress_units = (
+        UnitProgress.objects.filter(user=student, unit__course=course)
+        .exclude(started_at__isnull=True)
+        .filter(finished_at__isnull=True)
+        .select_related("unit")
+        .order_by("unit__running_number")
+    )
+
+    sittings = (
+        TestRegistration.objects.filter(user=student, test__course=course)
+        .select_related("test", "test_date",
+                        "result", "result__recorded_by")
+        .order_by("test_date__scheduled_at", "test__running_number")
+    )
+
+    return render(
+        request,
+        "courses/instructor/participant_detail.html",
+        {
+            "course": course,
+            "ctx": ctx,
+            "active_tab": "manage_participants",
+            "student": student,
+            "stats": stats,
+            "next_test": next_test,
+            "pace_label": dict(CourseUser.PaceLevel.choices).get(
+                stats.pace, stats.pace
+            ),
+            "student_runs": student_runs,
+            "finished_units": finished_units,
+            "in_progress_units": in_progress_units,
+            "sittings": sittings,
+        },
+    )
 
 
 @login_required

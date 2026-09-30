@@ -46,8 +46,10 @@
         {% for p in participants %}
             <tr>
                 <td>
-                    <strong>{{ p.display_name }}</strong>
-                    <div class="muted small">{{ p.username }} ({{ p.email }})</div>
+                    <a href="{% url 'courses:participant_detail' course.slug p.user_id %}"><strong>{{ p.display_name }}</strong></a>
+                    <div class="muted small">
+                        {% if p.username != p.display_name %}<a href="{% url 'courses:participant_detail' course.slug p.user_id %}">{{ p.username }}</a>{% else %}{{ p.username }}{% endif %} ({{ p.email }})
+                    </div>
                 </td>
                 <td>{{ p.course_runs }}</td>
                 <td>

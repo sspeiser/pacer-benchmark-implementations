@@ -644,6 +644,29 @@ class ProgressCalculator:
             participant_users, pace_by_user, user_runs_map
         )
 
+    def get_student_overview(self, user: User) -> ParticipantOverviewRow:
+        """
+        Get the overview row for a single participant.
+
+        Same figures as the instructor and run overviews, computed over the
+        student's whole history in the course.
+        """
+        from courses.models import CourseUser
+
+        pace = (
+            CourseUser.objects.filter(
+                course=self.course, user=user, is_participant=True
+            )
+            .values_list("pace", flat=True)
+            .first()
+            or "normal"
+        )
+        user_runs_map = self._runs_by_user([user.id])
+
+        return self._build_overview_rows(
+            [user], {user.id: pace}, user_runs_map
+        )[0]
+
     def _runs_by_user(
         self, user_ids: list[int]
     ) -> dict[int, list[CourseRun]]:
