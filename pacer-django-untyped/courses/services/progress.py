@@ -177,6 +177,10 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=0,
+        total_test_failures=0,
+        open_failures=None,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +202,10 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs_count = course_runs_count
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -651,7 +659,95 @@ class ProgressCalculator:
                 user_runs_map[enrollment.user_id] = []
             user_runs_map[enrollment.user_id].append(enrollment.course_run)
 
-        return self._build_overview_rows(users, pace_by_user, user_runs_map)
+        rows = self._build_overview_rows(users, pace_by_user, user_runs_map)
+        self._enrich_rows_with_run_test_metrics(rows)
+        return rows
+
+    def _enrich_rows_with_run_test_metrics(self, rows):
+        """
+        Attach the per-run test metrics to the overview rows.
+
+        These figures cover the participant's entire history in the course:
+        every registration and result, not just the most recent one.
+        """
+        from courses.models import Test, TestRegistration
+
+        if not rows:
+            return
+
+        participant_ids = [row.user_id for row in rows]
+
+        number_to_test = {
+            test.running_number: test
+            for test in Test.objects.filter(course=self.course).order_by("running_number")
+        }
+
+        registrations_by_user = {}
+        for reg in TestRegistration.objects.filter(
+            test__course=self.course, user_id__in=participant_ids
+        ).select_related("result", "test", "test_date"):
+            registrations_by_user.setdefault(reg.user_id, []).append(reg)
+
+        now = timezone.now()
+        for row in rows:
+            row.total_test_failures = 0
+            row.open_failures = None
+            row.days_since_last_attended = None
+            row.registered_ahead = False
+
+            failures_by_test = {}
+            last_attended = None
+
+            for reg in registrations_by_user.get(row.user_id, []):
+                result = getattr(reg, "result", None)
+                attended = bool(result and result.attended)
+                scheduled_at = (
+                    reg.test_date.scheduled_at if reg.test_date and reg.test_date.scheduled_at else None
+                )
+                if scheduled_at is not None:
+                    if attended and (last_attended is None or scheduled_at > last_attended):
+                        last_attended = scheduled_at
+                    if scheduled_at > now:
+                        row.registered_ahead = True
+                if attended and result.passed is False:
+                    row.total_test_failures += 1
+                    failures_by_test[reg.test_id] = (
+                        failures_by_test.get(reg.test_id, 0) + 1
+                    )
+
+            if last_attended is not None:
+                row.days_since_last_attended = (now.date() - last_attended.date()).days
+
+            if row.next_test_number is not None and row.next_test_number in number_to_test:
+                row.open_failures = failures_by_test.get(number_to_test[row.next_test_number].id, 0)
+
+    def get_run_next_test_summary(self, rows):
+        """
+        Summarise, for each test of the course in order, how many of the
+        given participants have that test next and how many of those have
+        failed it before.
+        """
+        from courses.models import Test
+
+        up_next_by_number = {}
+        second_plus_by_number = {}
+        for row in rows:
+            if row.next_test_number is None:
+                continue
+            up_next_by_number[row.next_test_number] = up_next_by_number.get(row.next_test_number, 0) + 1
+            if row.open_failures and row.open_failures >= 1:
+                second_plus_by_number[row.next_test_number] = (
+                    second_plus_by_number.get(row.next_test_number, 0) + 1
+                )
+
+        summary = []
+        for test in Test.objects.filter(course=self.course).order_by("running_number"):
+            summary.append({
+                "test": test,
+                "up_next": up_next_by_number.get(test.running_number, 0),
+                "second_plus": second_plus_by_number.get(test.running_number, 0),
+            })
+        return summary
 
     def _build_overview_rows(self, users, pace_by_user, user_runs_map):
         """Build ParticipantOverviewRow objects for the given roster."""
