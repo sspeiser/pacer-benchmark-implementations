@@ -19,6 +19,7 @@ from app.models import (
     TestResult,
     Unit,
     UnitProgress,
+    User,
 )
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
@@ -144,6 +145,54 @@ class RunParticipantInfo:
     course_runs: int
     next_test: Test | None
     status: ParticipantStatus
+
+    @property
+    def status_label(self) -> str:
+        return {"green": "On track", "yellow": "Behind", "red": "At risk"}[self.status.value]
+
+
+@dataclass
+class TestSitting:
+    """One test registration together with its recorded result, if any."""
+
+    registration: TestRegistration
+    test: Test
+    test_date: TestDate
+    result: TestResult | None
+
+
+@dataclass
+class RunEnrollmentInfo:
+    """A run the student is enrolled in, with the student's sequence in it."""
+
+    course_run: CourseRun
+    sequence: int
+
+
+@dataclass
+class StudentDetail:
+    """A student's whole history in one course: headline figures plus the
+    enrolled runs, finished/in-progress units, and full test history."""
+
+    user_id: int
+    username: str
+    email: str
+    pace: str
+    course_runs: int
+    enrollments: list[RunEnrollmentInfo]
+    completed_units: int
+    total_units: int
+    passed_tests: int
+    total_tests: int
+    total_failed_sittings: int
+    open_failures: int | None
+    days_since_last_attended: int | None
+    registered_ahead: bool
+    next_test: Test | None
+    status: ParticipantStatus
+    finished_units: list[UnitInfo]
+    in_progress_units: list[UnitInfo]
+    sittings: list[TestSitting]
 
     @property
     def status_label(self) -> str:
@@ -450,6 +499,126 @@ class ProgressCalculator:
             )
 
         return result
+
+    def get_student_detail(self, user_id: int) -> StudentDetail:
+        """Gather a student's whole history in this course for the detail page.
+
+        Figures are computed exactly like the run overview's headline figures
+        (across all enrolled runs, excluding Demo runs).
+        """
+        from app.models import CourseUser
+
+        now = datetime.now(tz=BERLIN_TZ)
+        today = now.date()
+
+        cu = (
+            self.db.query(CourseUser)
+            .filter(CourseUser.user_id == user_id, CourseUser.course_id == self.course.id)
+            .first()
+        )
+        pace = cu.pace if cu else "normal"
+
+        user = self.db.get(User, user_id)
+
+        # Enrolments, ordered by the student's sequence in each run (Demo runs
+        # are excluded so the figure matches the run overview).
+        enrollments = (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRun, CourseRun.id == CourseRunEnrollment.course_run_id)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .order_by(CourseRunEnrollment.sequence)
+            .all()
+        )
+        enrollment_infos = [RunEnrollmentInfo(course_run=e.course_run, sequence=e.sequence) for e in enrollments]
+
+        unit_infos = self.get_unit_progress_for_user(user_id, exclude_demo=True)
+        test_infos = self.get_test_progress_for_user(user_id, exclude_demo=True)
+
+        overdue_units = sum(
+            1 for ui in unit_infos if ui.status in (UnitStatus.NOT_STARTED, UnitStatus.BEHIND)
+        )
+        overdue_tests = sum(1 for ti in test_infos if ti.status == TestStatus.OVERDUE)
+        completed_units = sum(
+            1
+            for ui in unit_infos
+            if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        )
+        passed_tests = sum(
+            1 for ti in test_infos if ti.status in (TestStatus.PASSED_ON_TIME, TestStatus.PASSED_LATE)
+        )
+
+        if overdue_units >= 4 or overdue_tests >= 2:
+            status = ParticipantStatus.RED
+        elif overdue_units >= 2 or overdue_tests >= 1:
+            status = ParticipantStatus.YELLOW
+        else:
+            status = ParticipantStatus.GREEN
+
+        registrations = self._user_course_registrations(user_id)
+        failed_sittings = self._user_failed_sittings(user_id)
+        next_test = self._next_test_for_user(user_id)
+        open_failures: int | None
+        if next_test is None:
+            open_failures = None
+        else:
+            open_failures = sum(1 for r in failed_sittings if r.test_id == next_test.id)
+
+        attended_dates = [
+            r.test_date.scheduled_at
+            for r in registrations
+            if r.result is not None and r.result.attended
+        ]
+        days_since_last_attended = (
+            (today - max(attended_dates).date()).days if attended_dates else None
+        )
+        registered_ahead = any(r.test_date.scheduled_at.date() > today for r in registrations)
+
+        finished_units = [
+            ui
+            for ui in unit_infos
+            if ui.status in (UnitStatus.COMPLETED, UnitStatus.COMPLETED_LATE)
+        ]
+        in_progress_units = [
+            ui
+            for ui in unit_infos
+            if ui.status in (UnitStatus.IN_PROGRESS, UnitStatus.BEHIND)
+        ]
+
+        sittings = [
+            TestSitting(
+                registration=r,
+                test=r.test,
+                test_date=r.test_date,
+                result=r.result,
+            )
+            for r in sorted(registrations, key=lambda r: (r.test_date.scheduled_at, r.registered_at))
+        ]
+
+        return StudentDetail(
+            user_id=user_id,
+            username=user.username if user else "",
+            email=user.email if user else "",
+            pace=pace,
+            course_runs=len(enrollment_infos),
+            enrollments=enrollment_infos,
+            completed_units=completed_units,
+            total_units=len(unit_infos),
+            passed_tests=passed_tests,
+            total_tests=len(test_infos),
+            total_failed_sittings=len(failed_sittings),
+            open_failures=open_failures,
+            days_since_last_attended=days_since_last_attended,
+            registered_ahead=registered_ahead,
+            next_test=next_test,
+            status=status,
+            finished_units=finished_units,
+            in_progress_units=in_progress_units,
+            sittings=sittings,
+        )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
