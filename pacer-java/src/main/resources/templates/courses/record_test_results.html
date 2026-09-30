@@ -18,9 +18,31 @@
             </div>
         </div>
 
+        <!-- Add a walk-in participant (works past the deadline and after the fact) -->
+        <div class="card mb">
+            <h2>Add a walk-in</h2>
+            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/add-participant/(slug=${course.slug},id=${testDate.id})}"
+                  method="post" class="add-participant" style="display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <select name="user_id" style="width:auto; padding:0.25rem;" aria-label="Participant">
+                    <option th:each="cu : ${participants}"
+                            th:value="${cu.user.id}"
+                            th:text="${cu.user.username}">participant</option>
+                </select>
+                <select name="test_id" style="width:auto; padding:0.25rem;" aria-label="Test">
+                    <option value="">Next not-yet-passed test (default)</option>
+                    <option th:each="t : ${tests}"
+                            th:value="${t.id}"
+                            th:text="${t.title}">Test</option>
+                </select>
+                <button type="submit" class="btn btn-primary">Add participant</button>
+            </form>
+        </div>
+
         <div th:if="${registrations.isEmpty()}" class="card muted">No registrations for this test date.</div>
 
         <form th:unless="${registrations.isEmpty()}"
+              th:id="save-results"
               th:action="@{/courses/{slug}/instructor/test-dates/{id}/results/(slug=${course.slug},id=${testDate.id})}"
               method="post">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
@@ -35,6 +57,7 @@
                         <th>Percentage</th>
                         <th>Passed</th>
                         <th>Notes</th>
+                        <th>Change test</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -45,6 +68,7 @@
                         <td>
                             <input type="checkbox"
                                    th:name="|reg_${reg.id}_attended|"
+                                   form="save-results"
                                    th:checked="${results[reg.id] != null and results[reg.id].attended}"
                                    style="width: auto;"/>
                         </td>
@@ -52,10 +76,13 @@
                             <input type="number"
                                    th:name="|reg_${reg.id}_points|"
                                    th:value="${results[reg.id] != null ? results[reg.id].percentage : ''}"
+                                   form="save-results"
                                    min="0" max="100" step="any" title="Percentage (0-100)" style="width:70px; padding: 0.25rem;"/>
                         </td>
                         <td>
-                            <select th:name="|reg_${reg.id}_passed|" style="width:auto; padding:0.25rem; font-size:0.85rem;">
+                            <select th:name="|reg_${reg.id}_passed|"
+                                    form="save-results"
+                                    style="width:auto; padding:0.25rem; font-size:0.85rem;">
                                 <option value="">–</option>
                                 <option value="true"
                                         th:selected="${results[reg.id] != null and results[reg.id].passed == true}">Passed</option>
@@ -67,14 +94,32 @@
                             <input type="text"
                                    th:name="|reg_${reg.id}_notes|"
                                    th:value="${results[reg.id] != null ? results[reg.id].notes : ''}"
+                                   form="save-results"
                                    style="padding: 0.25rem;"/>
+                        </td>
+                        <td>
+                            <!-- One small form per row; applied immediately, independent of the grade grid. -->
+                            <form th:action="@{/courses/{slug}/instructor/test-dates/{id}/change-test/(slug=${course.slug},id=${testDate.id})}"
+                                  method="post" style="display: inline-flex; gap: 0.25rem; align-items: center;">
+                                <input type="hidden" name="reg_id" th:value="${reg.id}"/>
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="test_id" style="width:auto; padding:0.25rem; font-size:0.85rem;" aria-label="New test">
+                                    <option value=""
+                                            th:selected="${nextTestByUserId[reg.user.id] == null}">Choose test…</option>
+                                    <option th:each="t : ${tests}"
+                                            th:value="${t.id}"
+                                            th:text="${t.title}"
+                                            th:selected="${nextTestByUserId[reg.user.id] != null and nextTestByUserId[reg.user.id] == t.id}">Test</option>
+                                </select>
+                                <button type="submit" class="btn">Change test</button>
+                            </form>
                         </td>
                     </tr>
                 </tbody>
             </table>
 
             <div class="mt">
-                <button type="submit" class="btn btn-primary">Save Results</button>
+                <button type="submit" class="btn btn-primary" form="save-results">Save Results</button>
             </div>
         </form>
     </main>
