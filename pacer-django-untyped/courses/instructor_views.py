@@ -475,6 +475,7 @@ def run_overview(
 
     calc = ProgressCalculator(course)
     participants = calc.get_run_overview(course_run)
+    next_test_summary = calc.get_run_next_test_summary(participants)
 
     # Handle CSV export
     if request.GET.get("format") == "csv":
@@ -536,6 +537,7 @@ def run_overview(
             "active_run": course_run,
             "course_run": course_run,
             "participants": participants,
+            "next_test_summary": next_test_summary,
         },
     )
 

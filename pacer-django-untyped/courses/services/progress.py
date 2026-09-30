@@ -177,6 +177,11 @@ class ParticipantOverviewRow:
         overdue_tests,
         status,
         course_runs_count=0,
+        next_test_id=None,
+        total_test_failures=0,
+        open_failures=None,
+        days_since_last_attended=None,
+        registered_ahead=False,
     ):
         self.user_id = user_id
         self.username = username
@@ -198,6 +203,11 @@ class ParticipantOverviewRow:
         self.overdue_tests = overdue_tests
         self.status = status
         self.course_runs_count = course_runs_count
+        self.next_test_id = next_test_id
+        self.total_test_failures = total_test_failures
+        self.open_failures = open_failures
+        self.days_since_last_attended = days_since_last_attended
+        self.registered_ahead = registered_ahead
 
     @property
     def units_percentage(self):
@@ -216,6 +226,17 @@ class ParticipantOverviewRow:
         if self.first_name or self.last_name:
             return f"{self.last_name}, {self.first_name}".strip(", ")
         return self.username
+
+
+class NextTestSummaryRow:
+    """A row in a run's next-test summary table."""
+
+    def __init__(self, test_id, test_number, test_title, up_next, second_or_later):
+        self.test_id = test_id
+        self.test_number = test_number
+        self.test_title = test_title
+        self.up_next = up_next
+        self.second_or_later = second_or_later
 
 
 class ProgressCalculator:
@@ -653,6 +674,37 @@ class ProgressCalculator:
 
         return self._build_overview_rows(users, pace_by_user, user_runs_map)
 
+    def get_run_next_test_summary(self, rows):
+        """
+        Summarise a roster's next-test distribution: for each test of the
+        course, how many of the roster have it up next, and of those how
+        many are on a second-or-later try of it.
+        """
+        from courses.models import Test
+
+        tests = list(
+            Test.objects.filter(course=self.course).order_by("running_number")
+        )
+
+        summary = []
+        for test in tests:
+            up_next = [
+                row for row in rows
+                if row.next_test_id is not None and row.next_test_id == test.id
+            ]
+            second_or_later = sum(1 for row in up_next if row.open_failures)
+            summary.append(
+                NextTestSummaryRow(
+                    test_id=test.id,
+                    test_number=test.running_number,
+                    test_title=test.title,
+                    up_next=len(up_next),
+                    second_or_later=second_or_later,
+                )
+            )
+
+        return summary
+
     def _build_overview_rows(self, users, pace_by_user, user_runs_map):
         """Build ParticipantOverviewRow objects for the given roster."""
         from courses.models import CourseRun, Test, TestRegistration, Unit, UnitProgress
@@ -689,10 +741,38 @@ class ProgressCalculator:
                                     reg.test_date.scheduled_at > existing.test_date.scheduled_at):
                 registration_lookup[reg.user_id][reg.test_id] = reg
 
+        now = timezone.now()
+
+        # Aggregate each user's full test history in the course:
+        # total failed sittings, failed sittings per test, last attended
+        # test date, and whether any registration is still ahead.
+        history_by_user = {}
+        for reg in all_registrations:
+            history = history_by_user.setdefault(reg.user_id, {
+                "total_failed": 0,
+                "failed_by_test": {},
+                "last_attended": None,
+                "registered_ahead": False,
+            })
+            if reg.test_date and reg.test_date.scheduled_at > now:
+                history["registered_ahead"] = True
+            result = getattr(reg, "result", None)
+            if result is not None and result.attended:
+                scheduled_at = reg.test_date.scheduled_at if reg.test_date else None
+                if scheduled_at and (
+                    history["last_attended"] is None
+                    or scheduled_at > history["last_attended"]
+                ):
+                    history["last_attended"] = scheduled_at
+                if result.passed is False:
+                    history["total_failed"] += 1
+                    history["failed_by_test"][reg.test_id] = (
+                        history["failed_by_test"].get(reg.test_id, 0) + 1
+                    )
+
         # Build schedules cache
         schedule_cache = {}
         test_schedule_cache = {}
-        now = timezone.now()
 
         results = []
 
@@ -744,6 +824,7 @@ class ProgressCalculator:
             overdue_tests = 0
             next_test_number = None
             next_test_title = None
+            next_test_id = None
 
             user_registrations = registration_lookup.get(user.id, {})
 
@@ -782,6 +863,7 @@ class ProgressCalculator:
                 if not is_passed and next_test_number is None:
                     next_test_number = test.running_number
                     next_test_title = test.title
+                    next_test_id = test.id
 
             # Determine overall status
             # Red: 4+ units or 2+ tests overdue
@@ -801,6 +883,19 @@ class ProgressCalculator:
             # any figure shown on a run's overview.
             course_runs_count = sum(
                 1 for r in runs if r.status != CourseRun.Status.DEMO
+            )
+
+            history = history_by_user.get(user.id)
+            if next_test_id is not None:
+                if history:
+                    open_failures = history["failed_by_test"].get(next_test_id, 0)
+                else:
+                    open_failures = 0
+            else:
+                open_failures = None
+            last_attended = history["last_attended"] if history else None
+            days_since_last_attended = (
+                (now - last_attended).days if last_attended else None
             )
 
             results.append(
@@ -825,6 +920,11 @@ class ProgressCalculator:
                     overdue_tests=overdue_tests,
                     status=status,
                     course_runs_count=course_runs_count,
+                    next_test_id=next_test_id,
+                    total_test_failures=history["total_failed"] if history else 0,
+                    open_failures=open_failures,
+                    days_since_last_attended=days_since_last_attended,
+                    registered_ahead=history["registered_ahead"] if history else False,
                 )
             )
 
