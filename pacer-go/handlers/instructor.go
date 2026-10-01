@@ -15,8 +15,7 @@ import (
 	"pacer/services"
 )
 
-// requireInstructor checks that the current user is an instructor for the course.
-// Returns course and courseUser or writes error and returns nil, nil.
+// requireInstructor checks that the current user is an instructor for this course OR a staff member (is_staff=1) who has global admin rights. Returns course and cu if authorized, otherwise writes error or returns nil as appropriate.
 func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug string) (*models.Course, *models.CourseUser) {
 	user := MustGetUser(r)
 	course, cu, err := LoadCourseAndCourseUser(db, slug, user.ID)
@@ -24,11 +23,20 @@ func requireInstructor(w http.ResponseWriter, r *http.Request, db *sql.DB, slug 
 		http.NotFound(w, r)
 		return nil, nil
 	}
-	if cu == nil || !cu.IsInstructor {
+
+	// Check if authorized: either enrolled as instructor for THIS course, OR is a staff member globally (is_staff=1). Staff users have full access to all courses per requirements.
+	if cu == nil || (!cu.IsInstructor && !checkStaff(db, user.ID)) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return nil, nil
 	}
 	return course, cu
+}
+
+// checkStaff checks if the given userID is a staff member (is_staff=1). Staff users have global administrative access.
+func checkStaff(db *sql.DB, userID int64) bool {
+	var result sql.NullBool
+	db.QueryRow(`SELECT is_staff FROM users WHERE id = ?`, userID).Scan(&result)
+	return result.Valid && result.Bool
 }
 
 // InstructorDashboard shows the instructor dashboard.
