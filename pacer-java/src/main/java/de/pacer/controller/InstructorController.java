@@ -485,7 +485,7 @@ public class InstructorController {
 
     @GetMapping("/courseruns/{id}/enrollments/")
     public String enrollments(@PathVariable String slug, @PathVariable Long id, @AuthenticationPrincipal UserDetails principal, Model model) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
         CourseRun run = runForCourse(id, course);
         List<CourseRunEnrollment> enrollments = courseRunEnrollmentRepository.findByCourseRun(run);
         Set<Long> ids = new HashSet<>(); for (CourseRunEnrollment enrollment : enrollments) ids.add(enrollment.getUser().getId());
@@ -502,13 +502,21 @@ public class InstructorController {
         model.addAttribute("ctx", ctx); model.addAttribute("course", course); model.addAttribute("run", run); model.addAttribute("enrollments", enrollments);
         model.addAttribute("moveCandidates", moveCandidates);
         model.addAttribute("availableParticipants", courseUserRepository.findParticipantsByCourse(course).stream().filter(cu -> !ids.contains(cu.getUser().getId())).toList());
+        model.addAttribute("canManageEnrollments", ctx.canInstruct());
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", "Only instructors can change enrollments.");
+        }
         return "courses/course_run_enrollments";
     }
 
     @PostMapping("/courseruns/{id}/enrollments/")
     public String enrollInRun(@PathVariable String slug, @PathVariable Long id, @RequestParam("course_user_id") Long courseUserId,
                               @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!ctx.canInstruct()) {
+            ra.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
         CourseRun run = runForCourse(id, course);
         CourseUser participant = courseUserRepository.findWithUserAndCourseById(courseUserId).filter(cu -> cu.getCourse().getId().equals(course.getId()) && cu.isParticipant()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (courseRunEnrollmentRepository.findByUserAndCourseRun(participant.getUser(), run).isEmpty()) {
@@ -521,7 +529,11 @@ public class InstructorController {
     @PostMapping("/courseruns/{id}/enrollments/{enrollmentId}/remove")
     public String removeFromRun(@PathVariable String slug, @PathVariable Long id, @PathVariable Long enrollmentId,
                                 @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!ctx.canInstruct()) {
+            ra.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
         CourseRun run = runForCourse(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithDetailsById(enrollmentId).filter(e -> e.getCourseRun().getId().equals(run.getId())).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         String username = enrollment.getUser().getUsername(); courseRunEnrollmentRepository.delete(enrollment);
@@ -534,7 +546,11 @@ public class InstructorController {
     public String moveToRun(@PathVariable String slug, @PathVariable Long id, @PathVariable Long enrollmentId,
                             @RequestParam("target_run_id") Long targetRunId,
                             @AuthenticationPrincipal UserDetails principal, RedirectAttributes ra) {
-        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course); requireInstructor(ctx);
+        User user = resolveUser(principal); Course course = resolveCourse(slug); CourseContext ctx = buildContext(user, course);
+        if (!ctx.canInstruct()) {
+            ra.addFlashAttribute("errorMessage", "Only instructors can change enrollments.");
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
         CourseRun source = runForCourse(id, course);
         CourseRunEnrollment enrollment = courseRunEnrollmentRepository.findWithDetailsById(enrollmentId)
                 .filter(e -> e.getCourseRun().getId().equals(source.getId()))
