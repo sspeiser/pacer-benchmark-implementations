@@ -88,6 +88,14 @@ public class InstructorController {
         }
     }
 
+    private void requireCourseAccess(CourseContext ctx) {
+        if (!ctx.canAccess()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Course access required");
+        }
+    }
+
+    private static final String ENROLLMENT_CHANGE_DENIED = "Only instructors can change enrollments.";
+
     // =========================================================================
     // Dashboard
     // =========================================================================
@@ -651,7 +659,7 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireCourseAccess(ctx);
 
         CourseRun run = courseRunRepository.findWithCourseAndInstructorById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -676,6 +684,9 @@ public class InstructorController {
             candidateRunsByEnrollmentId.put(e.getId(), candidates);
         }
 
+        if (!ctx.canInstruct()) {
+            model.addAttribute("errorMessage", ENROLLMENT_CHANGE_DENIED);
+        }
         model.addAttribute("ctx", ctx);
         model.addAttribute("course", course);
         model.addAttribute("run", run);
@@ -695,7 +706,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireCourseAccess(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_CHANGE_DENIED);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -731,7 +746,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireCourseAccess(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_CHANGE_DENIED);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
@@ -759,7 +778,11 @@ public class InstructorController {
         User user = resolveUser(principal);
         Course course = resolveCourse(slug);
         CourseContext ctx = buildContext(user, course);
-        requireInstructor(ctx);
+        requireCourseAccess(ctx);
+        if (!ctx.canInstruct()) {
+            redirectAttributes.addFlashAttribute("errorMessage", ENROLLMENT_CHANGE_DENIED);
+            return "redirect:/courses/" + slug + "/instructor/courseruns/" + id + "/enrollments/";
+        }
 
         CourseRun run = courseRunRepository.findWithCourseById(id)
                 .filter(r -> r.getCourse().getId().equals(course.getId()))
