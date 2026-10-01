@@ -22,4 +22,12 @@ public interface CourseRunRepository extends JpaRepository<CourseRun, Long> {
     // displayed there and open-in-view is off).
     @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor WHERE r.course = :course")
     List<CourseRun> findByCourseWithInstructor(@Param("course") Course course);
+
+    // Active runs the signed-in user is the assigned instructor of — the direct
+    // menu entries into each run's overview.
+    @Query("SELECT r FROM CourseRun r JOIN FETCH r.course LEFT JOIN FETCH r.instructor " +
+           "WHERE r.course = :course AND r.instructor.id = :instructorId AND r.status = 'active' " +
+           "ORDER BY r.startDate")
+    List<CourseRun> findActiveRunsByCourseAndInstructor(@Param("course") Course course,
+                                                        @Param("instructorId") Long instructorId);
 }
