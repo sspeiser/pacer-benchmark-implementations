@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from accounts.models import User
     from courses.models import (
         Course,
+        CourseRun,
         Test,
         TestDate,
         TestRegistration,
@@ -552,9 +553,11 @@ class ProgressCalculator:
             "at_risk": at_risk_count,
         }
 
-    def get_instructor_overview(self) -> list[ParticipantOverviewRow]:
+    def get_instructor_overview(
+        self, course_run: CourseRun | None = None
+    ) -> list[ParticipantOverviewRow]:
         """
-        Get comprehensive overview data for all participants.
+        Get comprehensive overview data for participants.
 
         Returns data for the instructor overview table including:
         - Unit and test completion counts and percentages
@@ -563,11 +566,14 @@ class ProgressCalculator:
         - Next unit and test
         - Overall status (green/yellow/red)
 
+        When ``course_run`` is given, only participants enrolled in that run
+        are included; per-participant figures are computed the same way as for
+        the course-wide overview.
+
         Returns:
             List of ParticipantOverviewRow sorted by participant name
         """
         from courses.models import (
-            CourseRun,
             CourseRunEnrollment,
             CourseUser,
             Test,
@@ -576,10 +582,17 @@ class ProgressCalculator:
             UnitProgress,
         )
 
-        # Get all participants
+        # Get participants (optionally scoped to a single course run)
         participants = CourseUser.objects.filter(
             course=self.course, is_participant=True
-        ).select_related("user").order_by("user__last_name", "user__first_name", "user__username")
+        )
+        if course_run is not None:
+            participants = participants.filter(
+                user__course_run_enrollments__course_run=course_run
+            )
+        participants = participants.select_related("user").order_by(
+            "user__last_name", "user__first_name", "user__username"
+        )
 
         if not participants:
             return []

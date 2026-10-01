@@ -3,7 +3,7 @@
 {% block course_content %}
 
 <div>
-    <h1>Test dates</h1>
+    <h1>Test dates — {{ course_run.title }}</h1>
 
     {% if messages %}
         {% for message in messages %}
@@ -11,7 +11,9 @@
         {% endfor %}
     {% endif %}
 
-    <p class="muted mb">{{ course_run.title }}</p>
+    <div class="flex mb">
+        <a href="{% url 'courses:course_run_overview' course.slug course_run.id %}" class="btn">Back to course run</a>
+    </div>
 
     <section class="card mb">
         <h2>Generate test dates</h2>
