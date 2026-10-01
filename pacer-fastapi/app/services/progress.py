@@ -136,6 +136,7 @@ class ParticipantInfo:
     passed_tests: int
     total_tests: int
     failed_tests: int
+    course_runs: int
     next_unit: UnitInfo | None
     next_test: TestInfo | None
 
@@ -362,12 +363,18 @@ class ProgressCalculator:
         pace = cu.pace if cu else "normal"
         unit_schedule = self._build_schedule(pace, runs)
 
-        # Build test registrations and results
+        # Build test registrations and results. Results recorded through a
+        # *Demo* run are excluded: a demo-run enrollment must never leak into a
+        # real run's figures (R12), and the per-test badges aggregate across
+        # every non-demo run the participant has ever been enrolled in (R9).
         registrations = (
             self.db.query(TestRegistration)
             .filter(TestRegistration.user_id == user_id)
             .join(TestRegistration.test)
             .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
             .all()
         )
         reg_by_test: dict[int, TestRegistration] = {}
@@ -410,6 +417,23 @@ class ProgressCalculator:
             )
 
         return result
+
+    def _course_runs_count(self, user_id: int) -> int:
+        """Number of runs of this course the user is enrolled in.
+
+        Demo-run enrollments are excluded (R12): they must never contribute to a
+        count shown on a real run's overview.
+        """
+        return (
+            self.db.query(CourseRunEnrollment)
+            .join(CourseRunEnrollment.course_run)
+            .filter(
+                CourseRunEnrollment.user_id == user_id,
+                CourseRun.course_id == self.course.id,
+                CourseRun.status != "demo",
+            )
+            .count()
+        )
 
     def _build_participant_info(
         self,
@@ -478,17 +502,26 @@ class ProgressCalculator:
             passed_tests=passed_tests,
             total_tests=len(test_infos),
             failed_tests=failed_tests,
+            course_runs=self._course_runs_count(user.id),
             next_unit=next_unit,
             next_test=next_test,
         )
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
-        """Return overview of all participants for instructor dashboard."""
+        """Return overview of all participants for instructor dashboard.
+
+        Staff-role users never appear on an overview (R12).
+        """
         from app.models import CourseUser
 
         course_users = (
             self.db.query(CourseUser)
-            .filter(CourseUser.course_id == self.course.id, CourseUser.is_participant == True)  # noqa: E712
+            .join(CourseUser.user)
+            .filter(
+                CourseUser.course_id == self.course.id,
+                CourseUser.is_participant == True,  # noqa: E712
+                User.is_staff == False,  # noqa: E712
+            )
             .all()
         )
 
@@ -508,6 +541,7 @@ class ProgressCalculator:
 
         Progress is still computed the course-wide way — this spec does not
         change what enrollment means — but the roster is scoped to the run.
+        Staff-role users never appear on an overview (R12).
         """
         from app.models import CourseUser
 
@@ -520,7 +554,11 @@ class ProgressCalculator:
 
         enrollments = (
             self.db.query(CourseRunEnrollment)
-            .filter(CourseRunEnrollment.course_run_id == course_run.id)
+            .join(CourseRunEnrollment.user)
+            .filter(
+                CourseRunEnrollment.course_run_id == course_run.id,
+                User.is_staff == False,  # noqa: E712
+            )
             .order_by(CourseRunEnrollment.enrolled_at, CourseRunEnrollment.id)
             .all()
         )
