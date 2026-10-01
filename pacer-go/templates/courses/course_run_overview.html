@@ -33,6 +33,7 @@
     <thead>
         <tr>
             <th>Participant</th>
+            <th>Course runs</th>
             <th>Units</th>
             <th>Tests</th>
             <th>Failed</th>
@@ -48,6 +49,7 @@
             {{if or .User.FirstName .User.LastName}}{{.User.FirstName}} {{.User.LastName}}{{else}}{{.User.Username}}{{end}}
             <br><span class="muted small">{{.User.Email}}</span>
         </td>
+        <td>{{.RunCount}}</td>
         <td>{{.UnitsDone}} / {{.TotalUnits}}</td>
         <td>{{.TestsPassed}} / {{.TotalTests}}</td>
         <td>{{.Failed}}</td>
