@@ -3,8 +3,23 @@
 {% block breadcrumb_extra %} / Instructor / Overview{% endblock %}
 
 {% block course_content %}
+{% if course_run %}
+<h1>{{ course_run.title }}</h1>
+<p>
+    {{ course_run.semester|default:"Needs review" }} ·
+    {{ course_run.get_study_program_display|default:"Needs review" }} ·
+    {{ course_run.get_course_level_display|default:"Needs review" }} ·
+    {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %} ·
+    <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span>
+</p>
+<nav>
+    <a href="{% url 'courses:course_run_schedule' course.slug course_run.id %}">View schedule</a>
+    <a href="{% url 'courses:course_run_test_dates' course.slug course_run.id %}">Test dates</a>
+    <a href="{% url 'courses:course_run_enrollments' course.slug course_run.id %}">Enrollments</a>
+</nav>
+{% endif %}
 <div class="flex flex-between mb">
-    <h1>Participant Overview</h1>
+    {% if not course_run %}<h1>Participant Overview</h1>{% endif %}
     <a href="?format=csv" class="btn">Export CSV</a>
 </div>
 
@@ -144,6 +159,6 @@ th.sort-desc::after { content: ' \2193'; }
 </style>
 
 {% else %}
-<p class="muted">No participants enrolled in this course.</p>
+<p class="muted">No participants enrolled{% if course_run %} in this course run{% else %} in this course{% endif %}.</p>
 {% endif %}
 {% endblock %}
