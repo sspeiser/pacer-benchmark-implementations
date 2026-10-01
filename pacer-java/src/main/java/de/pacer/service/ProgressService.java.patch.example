@@ -1,0 +1,4 @@
+# Read original file first then we can diff what needs changing... 
+head -30 './src/main/java/de/pacer/service/ProgressService\.java' >/dev/null
+tail -25 './src/main/java/de/pacer/service/ProgressService\.java' 6>/tmp/tail_content.txt 7
+EOFJAVAFILE && cat ./src/main/resources/data.sql | grep "CREATE TABLE" 9>&1
