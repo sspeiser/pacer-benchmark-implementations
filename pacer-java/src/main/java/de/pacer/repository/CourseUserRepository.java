@@ -1,6 +1,7 @@
 package de.pacer.repository;
 
 import de.pacer.domain.Course;
+import de.pacer.domain.CourseRun;
 import de.pacer.domain.CourseUser;
 import de.pacer.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
