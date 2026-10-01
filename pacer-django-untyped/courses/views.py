@@ -483,6 +483,26 @@ def course_tests(
         .order_by("running_number")
     )
 
+    # Show one course-level result per test number. A pass from any run wins
+    # over later retakes; otherwise show the latest graded/registered attempt.
+    for test in tests:
+        registrations = test.user_registrations
+        passed = [
+            reg
+            for reg in registrations
+            if hasattr(reg, "result") and reg.result.passed is True
+        ]
+        graded = [reg for reg in registrations if hasattr(reg, "result")]
+        test.display_registration = (
+            passed[0]
+            if passed
+            else graded[0]
+            if graded
+            else registrations[0]
+            if registrations
+            else None
+        )
+
     # Get course runs the user is enrolled in
     user_enrollments = CourseRunEnrollment.objects.filter(
         user=user, course_run__course=course
