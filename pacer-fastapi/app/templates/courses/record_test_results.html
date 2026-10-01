@@ -22,10 +22,12 @@
         <tr>
           <th>Participant</th>
           <th>Email</th>
+          <th>Test</th>
           <th>Attended</th>
           <th>Percentage</th>
           <th>Passed</th>
           <th>Notes</th>
+          <th>Change test</th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +35,7 @@
           <tr>
             <td>{{ reg.user.full_name }}</td>
             <td>{{ reg.user.email }}</td>
+            <td>{{ reg.test.title if reg.test else "—" }}</td>
             <td style="text-align:center">
               <input type="checkbox" name="attended_{{ reg.id }}"
                 {% if reg.result and reg.result.attended %}checked{% endif %}>
@@ -44,7 +47,7 @@
             </td>
             <td>
               <select name="passed_{{ reg.id }}" style="width:100px">
-                <option value="">—</option>
+                <option value="">Unset</option>
                 <option value="true" {% if reg.result and reg.result.passed == true %}selected{% endif %}>Passed</option>
                 <option value="false" {% if reg.result and reg.result.passed == false %}selected{% endif %}>Failed</option>
               </select>
@@ -52,6 +55,22 @@
             <td>
               <input type="text" name="notes_{{ reg.id }}"
                 value="{{ reg.result.notes if reg.result else '' }}" style="min-width:150px">
+            </td>
+            <td style="white-space:nowrap">
+              <form method="post" class="inline-flex">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="change_test">
+                <input type="hidden" name="reg_id" value="{{ reg.id }}">
+                <select name="test" style="width:120px;font-size:0.85rem;" id="change-test-{{ reg.id }}">
+                  {% for t in course_tests %}
+                    <option value="{{ t.id }}"
+                      {% if next_test_map.get(reg.user.id, 0) == t.id %}selected{% endif %}>
+                      {{ t.title }}
+                    </option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm" style="font-size:0.85rem;padding:0.15rem 0.4rem;">Change test</button>
+              </form>
             </td>
           </tr>
         {% endfor %}
@@ -63,8 +82,62 @@
       <a href="/courses/{{ course.slug }}/instructor/courseruns" class="btn">Back to Course Runs</a>
     </div>
   </form>
+
+  <div class="mt lg">
+    <h2>Add participant</h2>
+    <form method="post" id="add-participant-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="walkin">
+      <div class="flex" style="gap:0.75rem;align-items:flex-end;">
+        <label style="display:flex;flex-direction:column;gap:0.25rem;">
+          Participant
+          <select name="participant" id="participant-select" style="width:180px;">
+            {% for cu in participants %}
+              <option value="{{ cu.id }}" data-next="{{ next_test_map.get(cu.user_id, 0) }}">{{ cu.user.username }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label style="display:flex;flex-direction:column;gap:0.25rem;">
+          Test
+          <select name="test" id="test-select" style="width:180px;">
+            {% for t in course_tests %}
+              <option value="{{ t.id }}">{{ t.title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn">Add participant</button>
+      </div>
+    </form>
+  </div>
 {% else %}
   <div class="alert alert-info">No participants registered for this test date.</div>
   <p><a href="/courses/{{ course.slug }}/instructor/courseruns">&larr; Back to course runs</a></p>
 {% endif %}
+
+<script>
+(function() {
+  var participantSelect = document.getElementById('participant-select');
+  var testSelect = document.getElementById('test-select');
+  if (!participantSelect || !testSelect) return;
+
+  function updateDefault() {
+    var opt = participantSelect.options[participantSelect.selectedIndex];
+    var defaultTest = opt.getAttribute('data-next') || '';
+    for (var i = 0; i < testSelect.options.length; i++) {
+      var o = testSelect.options[i];
+      if (o.value === defaultTest) {
+        o.selected = true;
+      }
+    }
+  }
+
+  participantSelect.addEventListener('change', updateDefault);
+  // Initial: set the default for the first participant.
+  if (testSelect.options.length > 0 && participantSelect.options[0].getAttribute('data-next')) {
+    updateDefault();
+  } else if (testSelect.options.length > 0) {
+    testSelect.selectedIndex = 0;
+  }
+})();
+</script>
 {% endblock %}
