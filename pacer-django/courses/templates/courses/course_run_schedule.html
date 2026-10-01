@@ -5,6 +5,8 @@
 <section>
     <h2>Schedule Overview: {{ course_run.title }}</h2>
 
+    {% include 'courses/_course_run_meta.html' %}
+
     <p class="muted">
         {{ course_run.start_date|date }} - {{ course_run.end_date|date }}
         ({{ course_run.weeks }} weeks{% if course_run.excluded_weeks %}, {{ course_run.excluded_weeks|length }} excluded{% endif %})

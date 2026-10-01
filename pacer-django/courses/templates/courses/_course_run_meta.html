@@ -1,0 +1,11 @@
+{% comment %}
+Identity and status of a course run, shown wherever the run is opened.
+Each unset identity attribute is surfaced as "Needs review"; the status is a badge.
+{% endcomment %}
+<div class="run-meta muted">
+    <span class="run-meta-item">Semester: {% if course_run.semester %}{{ course_run.semester }}{% else %}Needs review{% endif %}</span>
+    <span class="run-meta-item">Study program: {% if course_run.study_program %}{{ course_run.study_program }}{% else %}Needs review{% endif %}</span>
+    <span class="run-meta-item">Course level: {% if course_run.course_level %}{{ course_run.course_level }}{% else %}Needs review{% endif %}</span>
+    <span class="run-meta-item">Instructor: {% if course_run.instructor %}{{ course_run.instructor.username }}{% else %}Needs review{% endif %}</span>
+    <span class="run-meta-item">Status: <span class="status status-{{ course_run.status }}">{{ course_run.get_status_display }}</span></span>
+</div>
