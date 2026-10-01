@@ -60,9 +60,9 @@ def get_course_context(
     return CourseContext(course=course, course_user=course_user)
 
 
-def require_instructor(
-    ctx: CourseContext = Depends(get_course_context),
-) -> CourseContext:
-    if not ctx.is_instructor:
-        raise HTTPException(status_code=403, detail="Instructor access required")
-    return ctx
+def is_staff_or_instructor(current_user):  # type: ignore
+    """
+    Returns True if user qualifies for modifying enrollments.
+    
+    Staff users (User.is_staff=True) have authority on all runs,
+The same applies to instructors with a CourseUser record marked as instructor=true.
