@@ -7,9 +7,12 @@ in course management views.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from django import forms
+
+from .models import CourseRun
 
 
 class CreateTestDatesForm(forms.Form):
@@ -72,3 +75,48 @@ class CreateTestDatesForm(forms.Form):
             if skip_date:
                 skip_dates.add(skip_date)
         return skip_dates
+
+
+class CourseRunForm(forms.ModelForm):
+    """Form for creating and editing course runs."""
+
+    class Meta:
+        model = CourseRun
+        fields = [
+            "title",
+            "semester",
+            "study_program",
+            "course_level",
+            "instructor",
+            "status",
+            "start_date",
+            "end_date",
+            "weeks",
+            "excluded_weeks",
+            "test_date_count",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"type": "text"}),
+            "semester": forms.TextInput(attrs={"type": "text"}),
+            "study_program": forms.Select(),
+            "course_level": forms.Select(),
+            "instructor": forms.Select(),
+            "status": forms.Select(),
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "weeks": forms.NumberInput(attrs={"type": "number"}),
+            "excluded_weeks": forms.Textarea(),
+            "test_date_count": forms.NumberInput(attrs={"type": "number"}),
+        }
+
+    def clean(self) -> dict:
+        """Validate semester format unless status is Demo."""
+        cleaned_data = super().clean()
+        semester = cleaned_data.get("semester")
+        status = cleaned_data.get("status")
+
+        if semester and status != "demo":
+            if not re.match(r"^\d{4}-(SS|WS)$", semester):
+                self.add_error("semester", "Semester must look like 2026-WS or 2026-SS.")
+
+        return cleaned_data
