@@ -10,7 +10,40 @@
         <div th:replace="~{base :: flash}"></div>
         <div class="flex flex-between mb">
             <h1 th:text="${run.title}">Course Run</h1>
-            <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            <div class="flex" style="gap:0.5rem;">
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
+                   class="btn">Test dates</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/edit(slug=${course.slug},id=${run.id})}"
+                   class="btn">Edit</a>
+                <a th:href="@{/courses/{slug}/instructor/courseruns(slug=${course.slug})}" class="btn">← Back</a>
+            </div>
+        </div>
+
+        <div class="grid grid-3 mb">
+            <div class="card">
+                <label>Semester</label>
+                <p th:text="${run.semester != null and !run.semester.isBlank() ? run.semester : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Study program</label>
+                <p th:text="${run.studyProgram != null and !run.studyProgram.isBlank() ? run.studyProgram : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Course level</label>
+                <p th:text="${run.courseLevel != null and !run.courseLevel.isBlank() ? run.courseLevel : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Instructor</label>
+                <p th:text="${run.instructor != null ? run.instructor.username : 'Needs review'}">–</p>
+            </div>
+            <div class="card">
+                <label>Status</label>
+                <p>
+                    <span class="status"
+                          th:classappend="${run.status == 'completed'} ? 'status-completed' : (${run.status == 'demo'} ? 'status-demo' : 'status-active')"
+                          th:text="${run.status != null ? #strings.capitalize(run.status) : 'Active'}">Active</span>
+                </p>
+            </div>
         </div>
 
         <div class="grid grid-2 mb">
@@ -33,13 +66,13 @@
         </div>
 
         <div class="flex" style="gap: 1rem; margin-bottom: 1.5rem;">
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}"
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}"
                class="btn btn-primary">Manage Test Dates</a>
         </div>
 
         <h2>Test Dates</h2>
         <div th:if="${testDates.isEmpty()}" class="muted mb">No test dates yet.
-            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/create-test-dates(slug=${course.slug},id=${run.id})}">Create test dates</a>
+            <a th:href="@{/courses/{slug}/instructor/courseruns/{id}/testdates(slug=${course.slug},id=${run.id})}">Create test dates</a>
         </div>
         <table th:unless="${testDates.isEmpty()}">
             <thead>
