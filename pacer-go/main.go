@@ -298,11 +298,17 @@ func parseTemplates() (*template.Template, error) {
 			}
 			return *b
 		},
-		"derefIntPtr": func(i *int) int {
-			if i == nil {
-				return 0
+		"formatPercent": func(p *float64) string {
+			if p == nil {
+				return ""
 			}
-			return *i
+			return handlers.FormatPercentage(*p) + "%"
+		},
+		"formatPercentValue": func(p *float64) string {
+			if p == nil {
+				return ""
+			}
+			return handlers.FormatPercentage(*p)
 		},
 		"safeURL": func(s string) template.URL {
 			return template.URL(s)
