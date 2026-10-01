@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     Course,
@@ -448,6 +448,40 @@ class ProgressCalculator:
             )
 
         return result
+
+    def get_passed_test_ids(self) -> dict[int, set[int]]:
+        """Map user_id -> set of course test ids the user has a recorded pass on.
+
+        A passing result is one where the participant attended and was graded as
+        having passed. A test that was failed, missed, or is merely registered
+        for or ungraded is not a pass. Registrations made on a Demo run's test
+        dates are excluded, matching how the rest of the app keeps Demo-run
+        records out of a participant's figures.
+        """
+        registrations = (
+            self.db.query(TestRegistration)
+            .join(TestRegistration.test)
+            .filter(Test.course_id == self.course.id)
+            .join(TestRegistration.test_date)
+            .join(TestDate.course_run)
+            .filter(CourseRun.status != "demo")
+            .options(selectinload(TestRegistration.result))
+            .all()
+        )
+        passed: dict[int, set[int]] = {}
+        for reg in registrations:
+            result = reg.result
+            if result is not None and result.attended and result.passed is True:
+                passed.setdefault(reg.user_id, set()).add(reg.test_id)
+        return passed
+
+    def next_not_yet_passed_test(self, user_id: int) -> Test | None:
+        """The lowest-numbered course test the user has not yet passed."""
+        passed = self.get_passed_test_ids().get(user_id, set())
+        for test in self.course.tests:  # already ordered by running_number
+            if test.id not in passed:
+                return test
+        return None
 
     def get_participant_overview(self) -> list[ParticipantInfo]:
         """Return overview of all participants for instructor dashboard."""
